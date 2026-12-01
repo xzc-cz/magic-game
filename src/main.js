@@ -30,6 +30,7 @@ import { createHole } from './hole.js';
 import { createGather } from './gather.js';
 import { createZenith } from './zenith.js';
 import { createDoom } from './doom.js';
+import { createDomain } from './domain.js';
 import { createTwister } from './twister.js';
 import { createSpells, SPELLS, COLOSSUS, KEYS, CODES } from './spells.js';
 import { createSound } from './sound.js';
@@ -40,7 +41,7 @@ import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
-import { createMusic, createHymn, createAnthem, createDirge } from './music.js';
+import { createMusic, createHymn, createAnthem, createDirge, createChant } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGiant } from './giant.js';
@@ -275,8 +276,13 @@ const time = createTime({ air, world, fx, fire, ruin, blast, hole, twister, scen
 fitting.push(() => time.resize(innerHeight * renderer.getPixelRatio()));
 // (the Cleave draws its stroke in the scene and runs its own instant; its sounds go to the sound, which is made further down)
 const cutTip = document.getElementById('cut-tip');
+// (what it says: how the Cleave is drawn; or, while the Shrine waits, how it is told which of its two)
+let cutSay = 'Drag to cut', domainSay = '1 Slow &middot; 2 Fast';
 const giant = staff && !duelling && COLOSSUS ? createGiant({ air, world, ruin, fx, scene, wizards, heard: (what, o) => sound?.cue(what, o) }) : null;
 const cleave = staff && !duelling ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
+// The Shrine (pmar's): a dome in which the Cleave cuts by itself, over and over
+const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low') }) : null;
+const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
 const keptBar = !capture && !testing;
@@ -291,7 +297,7 @@ let bookSounds = 'paper', book = null, wheelHeld = false;
 // (the keys spells are on, as they are said in a line; and the key one spell is on now, or its name if it is on none)
 const keysSaid = () => { const n = spells?.bar.length ?? 0; return n > 11 ? '1 to 0, - and =' : n > 10 ? '1 to 0 and -' : n > 9 ? '1 to 0' : `1 to ${n}`; };
 const keyOf = (key) => { const i = SPELLS.findIndex((s) => s.key === key), slot = spells?.bar.indexOf(i) ?? -1; return slot >= 0 ? KEYS[slot] : SPELLS[i]?.name ?? ''; };
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom, camera, walker, dom: renderer.domElement, carried, onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom, domain, camera, walker, dom: renderer.domElement, carried, onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); } }) : null;
 if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
@@ -392,7 +398,7 @@ function tick(dt) {
   // (and the book of spells all but stops it for as long as it is up)
   const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (doom?.pace ?? 1) * (book?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + hole.fov + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
   const inp = input.read(dt);
@@ -416,7 +422,7 @@ function tick(dt) {
     if (book.steer(inp.mouse?.x ?? 0, inp.mouse?.y ?? 0, null, dt)) { inp.look.x = 0; inp.look.y = 0; inp.jump = false; inp.dash = false; inp.strafe = false; inp.spell = 0; inp.zoom = 0; if (inp.cast !== null) { inp.cast = false; inp.move.x = 0; inp.move.y = 0; } spells.release(); }
     book.update(dt);
   }
-  if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.spell) spells.step(inp.spell); }
+  if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.pick && domain?.phase === 'choose') domain.choose(inp.pick < 0 ? 0 : 1); if (inp.spell) { if (domain?.phase === 'choose') domain.choose(inp.spell < 0 ? 0 : 1); else spells.step(inp.spell); } }
   if (inp.any) sound?.wake();
   if (inp.reset && !deaf) resetMeadow();
   if (resetTip && !resetTip.hidden) resetTip.style.setProperty('--g', inp.resetHold ?? 0);
@@ -424,7 +430,7 @@ function tick(dt) {
   // (and while its brush is out he stands where he is; the right button, or a pad's left trigger, puts it away)
   if (cleave?.locked && inp.strafe) cleave.cancel();
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
-  if (cutTip) cutTip.hidden = cleave?.phase !== 'aim';
+  if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domainSay : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
   // (while the giant stands they stand where they are, and turn: he turns with them)
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while Zenith holds them in the sky they hang where they are, and look about)
@@ -462,7 +468,7 @@ function tick(dt) {
   const farView = giant && giant.view.k > 0 ? giant.view : zenith && zenith.view.k > 0 ? zenith.view : doom && doom.view.k > 0 ? doom.view : null, wide = !free && farView ? farView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (domain?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
@@ -495,10 +501,11 @@ function tick(dt) {
   duel?.update(dt * pace);
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, zenith });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
+  if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   anthem?.drive(zenith, sound ? sound.quiet : true, dt);
   if (doom) dirge?.drive(doom, sound ? sound.quiet : true, dt);
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
@@ -508,11 +515,14 @@ function tick(dt) {
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
   // (and a deep gold for Gather, while something stands before the sun)
   if (gather && gather.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doomWarm = 1; post.doom = gather.dark; post.doomTint(0.3, 0.23, 0.13, 0.55); }
+  // (and red and black under the Shrine)
+  // (before it rises the world goes out altogether: `black`)
+  if (domain && (domain.black > 0 || domain.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0))) { const b = domain.black; post.doomWarm = 0; post.doom = Math.max(domain.dark, 0.985 * b); post.doomTint(0.5 * (1 - b), 0.03 * (1 - b), 0.035 * (1 - b), 0.14 * (1 - b)); }
   // (and to blood for Doom, all of it)
   if (doom && doom.dark > 0) { post.doomWarm = 0; post.doom = 0.62 * doom.dark; post.doomTint(1.0, 0.07, 0.19, 0.45); }
-  post.sunDim = (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0));
-  if (doom?.ink) post.inkTint(1, 0.05, 0.14); else post.inkTint();
-  post.ink = doom?.ink ? doom.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, duel?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0);
+  post.sunDim = (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0));
+  if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
+  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, duel?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0);
   if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
   else if (gather?.shockP > 0) post.shock(camera, gather.shockAt, gather.shockR, gather.shockP);
@@ -523,6 +533,7 @@ function tick(dt) {
   else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   { const cp = gather?.post.on ? gather.post : cleave?.post; if (cp) post.cleave(cp); }
   post.dust(camera, zenith?.dust.on ? zenith.dust : gather?.dust);
+  post.shrine(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
   post.nova(zenith?.nova);
   post.sear(camera, zenith?.sear, air.uniforms.uNow.value);
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
@@ -552,7 +563,7 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
-  grade, regrade, giant, gather, zenith, doom, dirge, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, giant, gather, zenith, doom, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -658,7 +669,8 @@ if (!capture) {
     if (bookTip) { bookTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">Tab</span>' : G('book'); bookTip.querySelector('.w').textContent = 'Spellbook'; }
     if (resetTip) { resetTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = as === 'keys' ? 'Reset' : 'Hold to reset'; }
     resume.textContent = as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
-    if (cutTip) cutTip.innerHTML = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
+    cutSay = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
+    domainSay = as === 'keys' ? '1 Slow &middot; 2 Fast' : `${G('l1')} Slow${dot}${G('r1')} Fast`;
     // (how the book is chosen from; and how its page is turned, where it has more than the one)
     { const many = (book?.leaves ?? 1) > 1, keys = as === 'keys';
       // (by the mouse: a click takes it up, the right button held is the wheel of keys. By a pad: stepped through, and the four on the right)
@@ -743,6 +755,7 @@ if (!capture) {
     if (sound) { sound.quiet = !SET.sound; sound.master = loud; }
     if (music) { music.quiet = !SET.sound; music.off = !SET.music; music.piece = SET.piece; music.master = loud; }
     if (hymn) { hymn.off = !SET.music; hymn.master = loud; }
+    if (chant) { chant.off = !SET.music; chant.master = loud; }
     if (anthem) { anthem.off = !SET.music; anthem.master = loud; }
     if (dirge) { dirge.off = !SET.music; dirge.master = loud; }
     bookSounds = SET.menu;

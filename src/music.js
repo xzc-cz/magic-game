@@ -197,3 +197,45 @@ export function createDirge({ base = 'music/', file = 'doom.ogg', hit = 5, opens
     get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: gain ? gain.gain.value : a.volume, wired: Boolean(gain), paused: a.paused }; },
   };
 }
+
+/**
+ * The Shrine's music (domain.js): one piece, begun at the instant the dome is called and played while it stands,
+ * faded as it falls. (Made with a music model: its first beat is its blow. It is always played from its beginning.)
+ */
+export function createChant({ base = 'music/', file = 'shrine.ogg', boost = 1.3, ctx = null } = {}) {
+  const a = new Audio();
+  a.preload = 'none'; a.src = base + file; a.volume = 0;
+  let off = false, was = 'idle', v = 0, got = false, gain = null, tried = false, master = 1;
+  const wire = () => {
+    if (tried) return;
+    tried = true;
+    try {
+      const c = ctx?.();
+      if (!c || !c.createMediaElementSource) return;
+      const src = c.createMediaElementSource(a), g = c.createGain(), lid = c.createDynamicsCompressor();
+      g.gain.value = 0;
+      Object.assign(lid.threshold, { value: -4 }); Object.assign(lid.knee, { value: 4 }); Object.assign(lid.ratio, { value: 12 }); Object.assign(lid.attack, { value: 0.004 }); Object.assign(lid.release, { value: 0.25 });
+      src.connect(g); g.connect(lid); lid.connect(c.destination);
+      gain = g; a.volume = 1;
+    } catch { gain = null; }
+  };
+  const fetched = () => { if (!got) { got = true; a.preload = 'auto'; a.load(); } };
+  return {
+    set off(x) { off = Boolean(x); },
+    set master(x) { master = Math.min(1, Math.max(0, Number(x) || 0)); },
+    /** The spell has been taken up: the piece is fetched, so that it is there when it is cast. */
+    ready: fetched,
+    /** Each frame: what the Shrine is doing, and whether all sound is silenced. */
+    drive(d, quiet, dt) {
+      const ph = d.phase;
+      if (ph === 'hush' && was !== 'hush') { fetched(); wire(); a.pause(); try { a.currentTime = 0; } catch { /* as it is */ } }
+      if (ph === 'rise' && was !== 'rise') { try { a.currentTime = 0; } catch { /* as it is */ } a.play().catch(() => {}); }
+      was = ph;
+      const to = off || quiet ? 0 : ph === 'rise' || ph === 'live' || ph === 'finale' ? 1 : 0;
+      v += (to - v) * Math.min(1, dt * (to > v ? 40 : 2.4));
+      if (gain) gain.gain.value = Math.max(0, v) * boost * master; else a.volume = Math.max(0, Math.min(1, v * master));
+      if (v < 0.004 && to === 0 && !a.paused) a.pause();
+    },
+    get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: gain ? gain.gain.value : a.volume, wired: Boolean(gain), paused: a.paused }; },
+  };
+}

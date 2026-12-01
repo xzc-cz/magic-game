@@ -11,11 +11,12 @@ const port = process.argv[2] ?? '5556';
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 let bad = 0;
 const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok   ' : 'FAIL '} ${what}${more ? `: ${more}` : ''}`); };
-const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom'];
+const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom', 'shrine'];
 try {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-  await p.addInitScript(() => { try { localStorage.removeItem('small-magic.bar'); } catch { /* none */ } });
+  // (the bar as a player of 2.7 left it, Fire on the first key: as made, the Shrine is there now, which tools/shrine-check.mjs looks at)
+  await p.addInitScript(() => { try { if (!sessionStorage.getItem('begun')) { sessionStorage.setItem('begun', '1'); localStorage.setItem('small-magic.bar', JSON.stringify(['fire', 'doom', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith'])); } } catch { /* none */ } });
   await p.goto(`http://127.0.0.1:${port}/?sandbox&nopad&nomusic&q=high`);
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 240000 });
   await p.mouse.click(960, 540); await p.waitForTimeout(2200);
@@ -26,7 +27,7 @@ try {
   const away = () => p.evaluate(() => { const at = window.lab.book.point; window.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(innerWidth * 0.97 - at.x), movementY: Math.round(innerHeight * 0.5 - at.y) })); });
   const tick = (ms = 160) => p.waitForTimeout(ms);
   let s = await st();
-  check(!s.shown && s.bar === 'fire doom explosion singularity tornado time cleave gather zenith', 'nine are carried as made, Frost, Wind and Growth are not', s.bar);
+  check(!s.shown && s.bar === 'fire doom explosion singularity tornado time cleave gather zenith', 'nine are carried, as they were left: Frost, Wind and Growth are not', s.bar);
   await p.keyboard.press('Tab'); await tick(500); s = await st(); check(s.shown && s.at === 'fire', 'Tab: the book is up, on the spell in hand', JSON.stringify({ shown: s.shown, at: s.at }));
   await tick(900); s = await st(); check(s.shown, 'and it stays up with nothing held', String(s.shown));
   await toSpell('tornado'); await tick(); s = await st(); check(s.pointed === 'tornado', 'the mouse moves the light to a spell', String(s.pointed));

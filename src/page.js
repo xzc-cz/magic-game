@@ -14,11 +14,11 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
       uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt;
@@ -319,6 +319,50 @@ export function createPage(renderer, samples = 4) {
         // (stopped time drains the colour from everything but what is warm: fire, embers and red flowers keep theirs)
         float warm = uDoomWarm * smoothstep(0.25, 0.6, (c.r - c.b) / max(c.r, 0.001)) * smoothstep(0.0, 0.25, (c.r - c.g) / max(c.r, 0.001)) * smoothstep(0.015, 0.06, c.r);
         c = mix(c, dl * uDoomCol + c * uDoomKeep, uDoom * (1.0 - smoothstep(1.5, 3.0, dl)) * (1.0 - 0.9 * warm) * (uWave > 8.0 ? 1.0 : 1.0 - smoothstep(uWave - 0.2, uWave, length((vUv - 0.5) * asp0))));
+        // The Shrine, from inside it (domain.js): what stands in it is nearly black, and cold, so that the red over it
+        // and the light of its cuts are all the colour there is; what is red keeps its red; and mist lies on its floor
+        // out toward its wall. (Only what is inside it: its wall, and what is beyond, are left as they were drawn.)
+        if (uShrineB.x > 0.0) {
+          vec4 zq = uShrineInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 zd = normalize(zq.xyz / zq.w - uShrineCam);
+          vec4 zf = uShrineInvVP * vec4(0.0, 0.0, 1.0, 1.0); vec3 zfw = normalize(zf.xyz / zf.w - uShrineCam);
+          float zdep = textureLod(tDepth, vUv, 0.0).r, zz = uShrineNF.x * uShrineNF.y / (uShrineNF.y - zdep * (uShrineNF.y - uShrineNF.x));
+          vec3 zw = uShrineCam + zd * (zz / max(dot(zd, zfw), 0.05)) - uShrine.xyz;
+          // Its floor of water (which gives nothing to the picture's alpha: that is how it is known here). What stands
+          // in it is seen in it: back along the look thrown off the water, a few steps, each further than the last,
+          // until something is nearer the eye than the step is; and what is drawn there is put in the water.
+          if (uShrineB.y > 0.5 && zd.y < -0.02 && textureLod(tDrawn, vUv, 0.0).a < 0.5) {
+            vec3 zp = zw + uShrine.xyz;
+            // (the water is never quite still)
+            vec2 zwob = vec2(sin(zp.x * 2.3 + zp.z * 1.1 + uShrineB.z * 1.7), sin(zp.z * 2.7 - zp.x * 0.9 - uShrineB.z * 1.3)) * 0.02;
+            vec3 zr = normalize(vec3(zd.x + zwob.x, -zd.y, zd.z + zwob.y));
+            float zt = 0.3, zt0 = 0.0, zhit = 0.0; vec2 zuv = vUv;
+            for (int i = 0; i < 18; i++) {
+              vec3 zq3 = zp + zr * zt;
+              if (length(zq3 - uShrine.xyz) > uShrine.w * 0.95) break;
+              vec4 zc = uShrineVP * vec4(zq3, 1.0); if (zc.w <= 0.0) break;
+              vec2 zs = zc.xy / zc.w * 0.5 + 0.5; if (zs.x < 0.0 || zs.x > 1.0 || zs.y < 0.0 || zs.y > 1.0) break;
+              float zsz = uShrineNF.x * uShrineNF.y / (uShrineNF.y - textureLod(tDepth, zs, 0.0).r * (uShrineNF.y - uShrineNF.x)), zqz = dot(zq3 - uShrineCam, zfw);
+              if (zsz < zqz - 0.04 && zqz - zsz < 1.2 + 0.3 * zt && textureLod(tDrawn, zs, 0.0).a > 0.5) {
+                // (found: and where, more nearly, between the last step and this)
+                float za = zt0, zb = zt;
+                for (int j = 0; j < 5; j++) {
+                  float zm = 0.5 * (za + zb); vec3 zq4 = zp + zr * zm; vec4 zc4 = uShrineVP * vec4(zq4, 1.0); vec2 zs4 = zc4.xy / zc4.w * 0.5 + 0.5;
+                  if (uShrineNF.x * uShrineNF.y / (uShrineNF.y - textureLod(tDepth, zs4, 0.0).r * (uShrineNF.y - uShrineNF.x)) < dot(zq4 - uShrineCam, zfw) - 0.04) { zb = zm; zs = zs4; } else za = zm;
+                }
+                zhit = smoothstep(0.0, 0.05, zs.y) * (1.0 - smoothstep(0.93, 1.0, zs.y)) * smoothstep(0.0, 0.04, zs.x) * (1.0 - smoothstep(0.96, 1.0, zs.x)); zuv = zs; break;
+              }
+              zt0 = zt;
+              zt *= 1.33;
+            }
+            if (zhit > 0.0) c = mix(c, textureLod(tDrawn, zuv, 0.0).rgb, zhit * (0.3 + 0.7 * pow(1.0 - clamp(-zd.y, 0.0, 1.0), 3.0)) * 0.9);
+          }
+          float zin = 1.0 - smoothstep(0.93, 0.99, length(zw) / uShrine.w), zl = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float zred = smoothstep(0.5, 0.8, (c.r - max(c.g, c.b)) / max(c.r, 0.001)) * smoothstep(0.02, 0.1, c.r);
+          vec3 zg = mix(zl * vec3(0.07, 0.2, 0.22), c, max(zred, smoothstep(1.3, 2.6, zl)));
+          float zmist = smoothstep(0.4, 0.98, length(zw.xz) / uShrine.w) * exp(-max(zw.y, 0.0) / (0.06 * uShrine.w));
+          zg = mix(zg, vec3(0.2, 0.33, 0.36), zmist * 0.6 * (uShrineB.y > 0.5 ? 0.03 : 1.0));
+          c = mix(c, zg, uShrineB.x * zin);
+        }
         // (time stopping: the edge of that wave, as it goes out from the middle of the view)
         if (uWave < 8.0) { float wd = (length((vUv - 0.5) * asp0) - uWave) / 0.018; c += vec3(1.0, 0.85, 0.55) * exp(-wd * wd) * 0.5 * (1.0 - uWave / 1.5); }
         // Zenith: a second sun. All that is seen is brighter and warmer for it, what was light already gone to white-gold, and its glare stands in the air about it
@@ -405,7 +449,8 @@ export function createPage(renderer, samples = 4) {
         // white, with what is dark in black; (3) black, with white streaks bursting from the line; (4) back again
         // from white with black streaks. And as it is let go, a thin ring round the view.
         // The Cleave's own colours: the indigo and the parchment gold of the game's circles and its frames.
-        vec3 INDIGO = vec3(0.055, 0.04, 0.12), VIOLET = vec3(0.3, 0.22, 0.5), GOLD = vec3(0.96, 0.84, 0.56), LIGHT = vec3(1.0, 0.97, 0.88);
+        // (or, struck by the Shrine, its own: black, and red)
+        vec3 INDIGO = mix(vec3(0.055, 0.04, 0.12), vec3(0.018, 0.004, 0.006), uCutPal), VIOLET = mix(vec3(0.3, 0.22, 0.5), vec3(0.32, 0.02, 0.03), uCutPal), GOLD = mix(vec3(0.96, 0.84, 0.56), vec3(0.95, 0.1, 0.07), uCutPal), LIGHT = mix(vec3(1.0, 0.97, 0.88), vec3(1.0, 0.32, 0.24), uCutPal);
         // (after: the rings, written in gold, on a shade of their own so that they are read against a bright day)
         if (cutBand > 0.0) c = mix(c, c * 0.42 + INDIGO * 0.5, min(cutBand * 0.72, 0.8));
         if (cutGold > 0.0) { c = mix(c, GOLD, min(cutGold, 1.0)); c += LIGHT * max(cutGold - 1.0, 0.0) * 0.5; }
@@ -552,6 +597,7 @@ export function createPage(renderer, samples = 4) {
       const u = print.uniforms;
       u.uCutLine.value.set(o.a.x, o.a.y, o.b.x, o.b.y);
       u.uCutFx.value.set(o.mode, o.k, o.written, o.fringe);
+      u.uCutPal.value = o.red ?? 0;
       if (o.atlas && !u.tRunes.value) u.tRunes.value = o.atlas;
       u.uCutRing.value.set(o.ring, o.ringPower);
       u.uCutDraw.value.set(o.focus, o.pulse, o.up ?? 1, o.camera?.far ?? 6000);
@@ -563,6 +609,14 @@ export function createPage(renderer, samples = 4) {
       if (o.age > 0 && o.camera) { u.uCutInvVP.value.multiplyMatrices(o.camera.matrixWorld, o.camera.projectionMatrixInverse); u.uCutCam.value.copy(o.camera.position); }
     },
     set white(v) { print.uniforms.uWhite.value = v; },
+    /** The Shrine, seen from inside it (domain.js): o: how far (`k`), its middle `C`, how wide `R`. Nothing, and it is off. */
+    shrine(camera, o) {
+      const u = print.uniforms;
+      if (!o || !(o.k > 0)) { u.uShrineB.value.x = 0; return; }
+      u.uShrine.value.set(o.C.x, o.C.y, o.C.z, o.R); u.uShrineB.value.set(o.k, o.wet ? 1 : 0, o.now ?? 0);
+      u.uShrineVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      u.uShrineInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.uShrineCam.value.copy(camera.position); u.uShrineNF.value.set(camera.near, camera.far);
+    },
     /** Gather's shock, a ball of dust (o: `on`, where its middle is `C`, how far out its front `R`, how thick `T`, how dense `power`, the ground's height `floor`, how high it stands `tall`). */
     dust(camera, o) {
       const u = print.uniforms;

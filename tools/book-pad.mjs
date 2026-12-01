@@ -22,8 +22,10 @@ try {
   const hold = (name, down = true) => p.evaluate(([i, down]) => { const x = window.pretend.buttons[i]; x.pressed = down; x.touched = down; x.value = down ? 1 : 0; }, [B[name], down]);
   const press = async (name, ms = 90) => { await hold(name, true); await p.waitForTimeout(ms); await hold(name, false); await p.waitForTimeout(110); };
   const stick = (x, y) => p.evaluate(([x, y]) => { window.pretend.axes[0] = x; window.pretend.axes[1] = y; }, [x, y]);
-  const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom'];
+  const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom', 'shrine'];
   const st = () => p.evaluate((N) => { const L = window.lab, S = (i) => (i >= 0 ? N[i] : null); return { shown: L.book.shown, at: S(L.book.at), keying: L.book.keying, slot: L.book.slot, hand: L.spells.cast.key, bar: L.spells.bar.map(S).join(' '), note: document.querySelector('#book .keynote')?.textContent ?? '', tip: document.querySelector('#book .tip')?.textContent ?? '', feetY: +L.walker.feet.y.toFixed(2) }; }, NAMES);
+  // (the bar as a player of 2.7 left it, Fire on the first key: see tools/book-keys.mjs)
+  await p.addInitScript(() => { try { if (!sessionStorage.getItem('begun')) { sessionStorage.setItem('begun', '1'); localStorage.setItem('small-magic.bar', JSON.stringify(['fire', 'doom', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith'])); } } catch { /* none */ } });
   await p.goto(`http://127.0.0.1:${port}/?sandbox&nomusic&q=high`);
   await p.waitForFunction(() => window.lab?.ready, null, { timeout: 240000 });
   await press('south'); await p.waitForTimeout(2500);

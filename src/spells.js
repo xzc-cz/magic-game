@@ -15,6 +15,8 @@
 //           (zenith.js); let go, it is thrown at where they look.
 //   Doom    said: pressed once. A word, an answer, and then a hole in the sky that takes the meadow, the other
 //           wizard and whoever said it (doom.js). It cannot be stopped; afterwards the meadow is as it was.
+//   Shrine  held, and then told which of its two it is to be (domain.js, pmar's): a dome of dark red closes over
+//           everything near, and all that stands in it is cut, over and over, by the Cleave.
 //   Cleave  drawn: held while the staff is swept across what is to be cut, let go to cut it (cleave.js): a line, a
 //           frozen instant, and everything it crossed comes apart along it.
 // Every spell is a light, and where a poured one works it draws its seal on the ground.
@@ -41,12 +43,13 @@ export const SPELLS = [
   { key: 'gather', name: 'Gather', colour: '#f1e6c8', pour: false, sides: 11, sandbox: true, says: 'A dark bead goes up before the sun, and the meadow goes up to it: stones, trees, the land. Then it falls.', cast: 'Hold, facing the sun; let go to drop it' },
   { key: 'zenith', name: 'Zenith', colour: '#ffb42a', pour: false, sides: 6, sandbox: true, says: 'A sun made over the staff. It carries you up into the sky under it, and is thrown at where you look.', cast: 'Hold, and it lifts you; look where it should go; let go to throw it' },
   { key: 'doom', name: 'Doom', colour: '#e8262a', pour: false, sides: 13, sandbox: true, says: 'One word, said as if it were nothing. Then a hole opens in the sky and takes everything: the meadow, the other wizard, and you.', cast: 'Press once. There is no stopping it' },
+  { key: 'domain', name: 'Shrine', colour: '#ff3b3b', pour: false, sides: 5, sandbox: true, says: 'A dome of dark red closes over everything near, and all that stands in it is cut, over and over.', cast: { keys: 'Hold, then press 1 for the slow one, 2 for the fast', pad: 'Hold, then a shoulder or the d-pad: left for the slow one, right for the fast' } },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true, says: 'A giant written in light stands up behind you, and brings his staff down the way you face.', cast: 'Hold to raise him, let go for the blow' },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
-/** The spells the staff carries as made, in the order of their keys. (Frost, Wind and Growth are in the book.) */
-export const AS_MADE = ['fire', 'doom', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith'];
+/** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
+export const AS_MADE = ['domain', 'doom', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith'];
 /**
  * How many the staff carries: one to a key, which is fewer than there are spells. (`?keys=8` in the address leaves it
  * so many keys and no more, for looking into the book of spells. Not for players.)
@@ -54,7 +57,7 @@ export const AS_MADE = ['fire', 'doom', 'explosion', 'singularity', 'tornado', '
 export const CARRIED = ((n) => (n >= 1 && n < KEYS.length ? Math.floor(n) : KEYS.length))(Number(new URLSearchParams(location.search).get('keys')));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom = null, camera, walker, dom, onSelect, carried, onBar, own = () => true }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom = null, domain = null, camera, walker, dom, onSelect, carried, onBar, own = () => true }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
@@ -66,15 +69,16 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // of the one that was in hand.
   const bar = [...new Set((carried ?? AS_MADE.map((k) => SPELLS.findIndex((s) => s.key === k))).filter((i) => Number.isInteger(i) && i >= 0 && i < SPELLS.length))].slice(0, CARRIED);
   for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
-  const select = (i) => { if (doom?.locked) return; const was = selected; if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } cleave?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  const select = (i) => { if (doom?.locked) return; const was = selected; if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
     dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
-    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && n < bar.length && own()) select(bar[n]); });
-    dom.addEventListener('wheel', (e) => { if (own()) step(Math.sign(e.deltaY)); });
+    // (while the Shrine is held and waits to be told which of its two, a key says that, and calls no spell)
+    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && own() && domain?.choose(n)) return; if (n >= 0 && n < bar.length && own()) select(bar[n]); });
+    dom.addEventListener('wheel', (e) => { if (own() && domain?.phase !== 'choose') step(Math.sign(e.deltaY)); });
   }
   let lit = false;
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
@@ -154,10 +158,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     from(v) { origin = v ? (origin ?? new THREE.Vector3()).copy(v) : null; },
     get busy() { return bolts.length + gusts.length; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); domain?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, gather, zenith, doom,
+    blast, hole, twister, cleave, giant, gather, zenith, doom, domain,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -177,7 +181,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -215,6 +219,12 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         if (giant.aiming) { target = giant.aim; seal = 0.4 + 0.6 * giant.charge; U.uSeal.value.z = 5.5; }
         if (giant.kick > 1.5) { kick = 1.7; cooldown = 3.2; }
         if (giant.phase === 'strike') { power = 2.6; circle = 1; }
+        hold = 0;
+      } else if (spell.key === 'domain' && domain) {
+        // The Shrine: held, it waits to be told which of its two; told, it rises where they stand (domain.js)
+        domain.hold(down && cooldown <= 0, walker.feet, dt);
+        if (domain.phase === 'choose') { power = 1.6 + 0.4 * Math.sin(U.uNow.value * 9); circle = 1; target = domain.centre; seal = 1; U.uSeal.value.z = 2.6; }
+        else if (domain.phase === 'hush' || domain.phase === 'rise' || domain.phase === 'live' || domain.phase === 'finale') { power = 2.4; circle = 1; target = domain.centre; seal = domain.phase === 'live' || domain.phase === 'finale' ? 0.22 : 1; U.uSeal.value.z = Math.max(2.6, domain.radius * domain.spread); if (domain.phase === 'rise') kick = Math.max(kick, 1.2); }
         hold = 0;
       } else if (spell.key === 'doom' && doom) {
         // Doom: pressed once. It is said, and after that it is not theirs to stop (doom.js)
@@ -438,8 +448,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       gather?.update(dt, realDt, camera);
       zenith?.update(dt, realDt, camera);
       doom?.update(dt, realDt, camera);
+      domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'), walker.feet);
       twister.update(dt, realDt, camera.position);
-      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1 = gather && gather.light.power > bl0.power ? gather.light : bl0, bl2 = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl = doom && doom.light.power > bl2.power ? doom.light : bl2;
+      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1 = gather && gather.light.power > bl0.power ? gather.light : bl0, bl2 = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl = domain && domain.light.power > bl3.power ? domain.light : bl3;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);

@@ -47,6 +47,12 @@ const EMBLEMS = {
     { d: 'M-6.4 -9 H6.4 M-6.4 9 H6.4 M-5 -9 C-5 -3.4 -1.2 -1.6 0 0 C1.2 -1.6 5 -3.4 5 -9 M-5 9 C-5 3.4 -1.2 1.6 0 0 C1.2 1.6 5 3.4 5 9' },
     { d: 'M-3.4 8 Q0 2.6 3.4 8 Z', fill: true },
   ],
+  // a dome over the ground, and cuts across it
+  domain: [
+    { d: 'M-9.4 5.4 H9.4 M-7.6 5.4 A7.6 7.6 0 0 1 7.6 5.4' },
+    { d: 'M-5.6 -1.6 L5.8 2.2', thin: true },
+    { d: 'M-4.4 3.6 L3.8 -5', thin: true },
+  ],
   // a cut across the disc: one thin line, tapering to points, and the disc moved a little along it
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
   // a ball in the sky, and what is going up to it

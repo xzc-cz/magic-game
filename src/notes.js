@@ -153,6 +153,17 @@ export const NOTES = {
     foot: ['wizard', 'me, falling back in.'],
     by: { say: 'do not.', ink: 'red' },
   },
+  domain: {
+    tried: [['The Room', 'too cosy.'], ['Indoors', 'no.']],
+    warn: 'do NOT stand near me.', after: '(the tower stood near me.)',
+    pet: ['cat', 'cat. would not come in. wise.'],
+    red: 'it cuts EVERYTHING in it. it does not ask what.',
+    count: ['towers left:', 0, '(was 1)'],
+    gold: 'the water is not deep. it only looks it.',
+    side: 'pmar showed me this one. blame pmar.',
+    then: 'then say which: slow, or fast.',
+    foot: ['bucket', 'for the water. did not help.'],
+  },
   gather: {
     tried: [['Moon', 'no.'], ['The Big Lift', 'no.']],
     warn: 'do NOT stand under it.', after: '(the hill is shorter now.)',

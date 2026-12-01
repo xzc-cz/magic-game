@@ -290,5 +290,85 @@
   "impact": {
     "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/3maze%20-%20IMPACTUS/mixed_impact_013.wav",
     "bytes": 1554306
+  },
+  "splash": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Splash/Bluezone_BC0256_water_splash_008.wav",
+    "bytes": 3130948
+  },
+  "splashsmall": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Splash/Bluezone_BC0256_water_splash_small_008.wav",
+    "bytes": 1074292
+  },
+  "splashdrop": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Splash/Bluezone_BC0256_water_splash_drop_006.wav",
+    "bytes": 754216
+  },
+  "splashfar": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Splash/Bluezone_BC0256_water_splash_distant_007.wav",
+    "bytes": 1864744
+  },
+  "drips": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2018/individual/Soundrangers%20-%20Hydrology%20Bubbles%20and%20Splashes/cave_drips_05_30_loop.wav",
+    "bytes": 17390944
+  },
+  "surge": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/David%20Dumais%20Audio%20-%20Water%20Magic%201/Magic_Spells_CastLong_Water_General05.wav",
+    "bytes": 842184
+  },
+  "waterhit": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/David%20Dumais%20Audio%20-%20Water%20Magic%201/Magic_Spells_Impact_Water_Low23.wav",
+    "bytes": 553470
+  },
+  "rocksplash": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2016/individual/Mattia%20Cellotto%20-%20Rocks%20Momentum/Glacial%20Lake%20-%20Large%20Size%20Rock%20Splashes%20-%205%20Meters.%20Water%2CSplash%2CLarge%2CRock%2CImpact%2CVarious_06.wav",
+    "bytes": 15646134
+  },
+  "wadestep1": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep2": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep3": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep4": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep5": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep6": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep7": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "wadestep8": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Footsteps/0014_Footsteps_water_puddle_single_splashes.wav",
+    "bytes": 7462198
+  },
+  "plash1": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Water/0002_Water_Splashes_2.wav",
+    "bytes": 7015036
+  },
+  "plash2": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Water/0002_Water_Splashes_2.wav",
+    "bytes": 7015036
+  },
+  "plash3": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Water/0002_Water_Splashes_2.wav",
+    "bytes": 7015036
+  },
+  "plash4": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Water/0002_Water_Splashes_2.wav",
+    "bytes": 7015036
   }
 }

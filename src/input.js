@@ -61,6 +61,8 @@ export class Input {
       // (from a pad only: the cast held, a step to the next spell or the last, pause pressed, any button down;
       // the view changed; and the duel's own buttons, `duel`: fire, ward and frost held, the rest pressed this frame)
       cast: null, spell: 0, pause: false, any: false, view: false, duel: null,
+      // (`pick`: a pad's d-pad struck left (-1) or right (1): which of a spell's two, where it has two: the Shrine)
+      pick: 0,
       // (the book of spells, in the sandbox: `bookHit`, Tab struck this frame, which opens it or shuts it; `book`,
       // a shoulder of a pad held on, which holds it open; `aim`, where a pad's right stick is held, for what is pointed at with it)
       // (and `mouse`, how far the mouse itself has gone this frame, whatever the looking is set to: the book's pointer goes by it)
@@ -96,6 +98,8 @@ export class Input {
       // (a shoulder struck is a step to the next spell carried, or the last)
       if (btn(5) && !this.pad.rb) s.spell = 1; else if (btn(4) && !this.pad.lb) s.spell = -1;
       this.pad.rb = btn(5); this.pad.lb = btn(4);
+      if (btn(14) && !this.pad.dl) s.pick = -1; else if (btn(15) && !this.pad.dr) s.pick = 1;
+      this.pad.dl = btn(14); this.pad.dr = btn(15);
       // (the book of spells: the touchpad pressed, or the button where an Xbox pad has View, opens it and shuts it)
       { const b = btn(8) || btn(17); if (b && !this.pad.bookB) s.bookHit = true; this.pad.bookB = b; }
       // (`nav`: a step up, down, left or right, by the d-pad or the left stick pushed over: one as it is pushed,

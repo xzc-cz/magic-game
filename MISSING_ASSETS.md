@@ -7,7 +7,7 @@ the first spells still sound, more plainly, and what came later is silent). Both
 | | Without it | To get it |
 | --- | --- | --- |
 | The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
-| 73 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 900 MB down, 10 MB kept). [The recordings](#the-recordings), below |
+| 83 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
 
 Rules for both: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
 people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
@@ -69,10 +69,10 @@ black hole, time stopped and wound back), footsteps and the meadow's own air eac
 this repo, and five footsteps on grass that are CC0 are in `public/sfx`. So a copy of this repo sounds, with nothing
 added, in those.
 
-What came later has no part made in code and is silent without the recordings: the Cleave, Gather's, Zenith's and Doom's effects (their
+What came later has no part made in code and is silent without the recordings: the Cleave, Gather's, Zenith's and Doom's effects and the Shrine's water (their
 music is music, and is here), a duel's lightning, ward, wall of stone and hits, and the menus' sounds.
 
-The published game also lays **73 recordings** over those parts, cut into the 110 small files listed below. They come
+The published game also lays **83 recordings** over those parts, cut into the 130 small files listed below. They come
 from the Sonniss GDC Game Audio Bundles. Their licence (https://sonniss.com/gdc-bundle-license/) lets anyone use them in
 a game, free, with no credit needed, but does not let anyone pass the recordings on as files. Say in your game's
 credits that its sound uses Sonniss recordings, and don't call its sound CC0 or CC BY.
@@ -82,9 +82,9 @@ The music is not one of them: the title's three pieces, Gather's choir and Zenit
 
 ### Getting them
 
-1. **Ask the person first.** It downloads 73 files, about 960 MB, from `ftpmirror.your.org`, Sonniss's official mirror.
+1. **Ask the person first.** It downloads 83 files, about 1 GB, from `ftpmirror.your.org`, Sonniss's official mirror.
 2. Run `node tools/sounds.mjs fetch`. It needs Node 20 or later, and ffmpeg with libvorbis on the path. It puts the
-   recordings in `sonniss/`, skips any already there, and cuts them into `public/audio` (about 10 MB).
+   recordings in `sonniss/`, skips any already there, and cuts them into `public/audio` (about 11 MB).
 3. Run `node tools/sounds.mjs check`. It names every file and says `ok` or `MISSING`; it exits 0 when all are there.
 4. Build (`npm run build`). The build lists what is in `public/audio`, and the game asks only for what is listed.
 
@@ -185,3 +185,23 @@ column, and build. Each row says what the sound is for, so that a replacement ca
 | `bubbles.ogg` | A menu (soft clicks), a game gone into: a few bubbles | GDC 2018 | Glitchedtones - User Interface | User Interface Notification Bubbles 04.wav | 0.72 s from its first sound |
 | `balafon.ogg` | A menu (balafon): two notes on a balafon, the second an octave up | GDC 2020 | Scoba Sounds - Scoba Ui Essentials | BALAFON - NOTIF OCT UP.wav | 0.8 s from 0.22 s in |
 | `knock.ogg` | A spell stopped by a ward: a dull knock of metal | GDC 2015 | Timothy McHugh - Gorification [HD] | gore - large metal knife muted ring - 34.wav | all of it |
+| `wadestep1.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 3.82 s in |
+| `wadestep2.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 5.27 s in |
+| `wadestep3.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 7.15 s in |
+| `wadestep4.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 8.87 s in |
+| `wadestep5.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 10.62 s in |
+| `wadestep6.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 13.84 s in |
+| `wadestep7.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 15.06 s in |
+| `wadestep8.ogg` | A single step in shallow water | GDC 2020 | Wav Junction Sound Effects - Footsteps | 0014_Footsteps_water_puddle_single_splashes.wav | 0.7 s from 16.75 s in |
+| `plash1.ogg` | A small splash: a cut run through the water | GDC 2020 | Wav Junction Sound Effects - Water | 0002_Water_Splashes_2.wav | 0.8 s from 0.08 s in |
+| `plash2.ogg` | A small splash: a cut run through the water | GDC 2020 | Wav Junction Sound Effects - Water | 0002_Water_Splashes_2.wav | 0.8 s from 2.45 s in |
+| `plash3.ogg` | A small splash: a cut run through the water | GDC 2020 | Wav Junction Sound Effects - Water | 0002_Water_Splashes_2.wav | 0.6 s from 4.05 s in |
+| `plash4.ogg` | A small splash: a cut run through the water | GDC 2020 | Wav Junction Sound Effects - Water | 0002_Water_Splashes_2.wav | 0.9 s from 5.02 s in |
+| `splash.ogg` | A big splash, close: a great Cleave across the water | GDC 2020 | Bluezone - Splash | Bluezone_BC0256_water_splash_008.wav | 3.6 s from its first sound |
+| `splashsmall.ogg` | A small splash | GDC 2020 | Bluezone - Splash | Bluezone_BC0256_water_splash_small_008.wav | all of it |
+| `splashdrop.ogg` | Something dropped into water | GDC 2020 | Bluezone - Splash | Bluezone_BC0256_water_splash_drop_006.wav | all of it |
+| `splashfar.ogg` | A splash a way off | GDC 2020 | Bluezone - Splash | Bluezone_BC0256_water_splash_distant_007.wav | all of it |
+| `drips.ogg` | Water dripping in a cave: the room the Shrine is | GDC 2018 | Soundrangers - Hydrology Bubbles and Splashes | cave_drips_05_30_loop.wav | a 24 s loop from 1 s in |
+| `surge.ogg` | A designed rush of water: the floor of it running out | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_CastLong_Water_General05.wav | all of it |
+| `waterhit.ogg` | A designed blow in water, low: the last Cleave across it | GDC 2020 | David Dumais Audio - Water Magic 1 | Magic_Spells_Impact_Water_Low23.wav | all of it |
+| `rocksplash.ogg` | A large rock thrown into a lake: the pieces of the dome coming down into it | GDC 2016 | Mattia Cellotto - Rocks Momentum | Glacial Lake - Large Size Rock Splashes - 5 Meters. Water,Splash,Large,Rock,Impact,Various_06.wav | 3.5 s from 0.15 s in |

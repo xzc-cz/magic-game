@@ -26,6 +26,8 @@ const PLACE = /* glsl */ `
   // (it thins out toward the edge of its tile, each blade at its own distance, so there is no line where grass stops)
   float gKeep = 1.0 - smoothstep(uFade.x, uFade.y, gDist + (seed.z - 0.5) * uFade.z);
   gKeep *= smoothstep(uFade.w - 2.0, uFade.w + 2.0, gDist + (seed.w - 0.5) * 3.0);
+  // (under the Shrine's water it is gone)
+  if (uFlood.w > 0.0) gKeep *= 1.0 - uFlood.w * (1.0 - smoothstep(uFlood.z - 0.8, uFlood.z, distance(gW, uFlood.xy)));
 `;
 const LEAN = /* glsl */ `
   float gAng = seed.z * 18.85;

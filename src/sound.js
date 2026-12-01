@@ -854,7 +854,7 @@ export function createSound({ offline = 0 } = {}) {
   /** Something that happens at an instant. */
   let bite = null;
   const wards = { you: null, foe: null };
-  let cleaveDraw = null;
+  let cleaveDraw = null, domainHum = null, domainCut = 0, domainWater = null, domainPlash = 0;
   // ---- Gather: the ground groaning as it is pulled up, stone grinding in the air, the wind going up to the ball; slab
   // after slab tearing out of the meadow and striking it; then nothing at all; then it lands. All of it recordings
   // (the ones the hill and the Cleave have), none of it made here.
@@ -1185,6 +1185,35 @@ export function createSound({ offline = 0 } = {}) {
       else { play('boom', { at, gain: 0.9, rate: 0.7 }); play('slam', { at, gain: 1.0, rate: 0.4 }); }
       return;
     }
+    // The Shrine (domain.js): a low gathering while it waits; as it is called, a deep boom and a blade drawn; within
+    // it, the hiss of its cuts, a few to the second, and stone breaking where they meet it; a breath out as it falls.
+    if (what === 'domain') {
+      if (o.what === 'gather') { domainHum?.stop(at + 0.05); domainHum = play('glint', { at, gain: 0.25, rate: 0.4, low: 1800, shape: [[0, 0.1], [1, 1], [8, 0.8]] }); return; }
+      if (o.what === 'none') { domainHum?.stop(at + 0.1); domainHum = null; return; }
+      // (the world goes out: everything else is hushed, and one breath drawn in to the instant it is called)
+      if (o.what === 'hush') { domainHum?.stop(at + 0.05); domainHum = null; duck(at, 0.06, 0.78); play('glint', { at, gain: 0.3, rate: 0.7, rev: true, low: 2400, shape: [[0, 0.05], [0.68, 1], [0.75, 0.001]] })?.stop(at + 0.8); return; }
+      if (o.what === 'expand') { domainHum?.stop(at + 0.05); domainHum = null; duck(at, 0.15, 1.2); play('boom', { at, gain: 1.0, rate: 0.6 }); play('slam', { at, gain: 0.7, rate: 0.5 }); play('shing', { at: at + 0.9, gain: 0.7, rate: 0.8, to: head }); return; }
+      if (o.what === 'cut') { if (at - domainCut > 0.09) { domainCut = at; play('slash', { at, gain: 0.18 + 0.15 * Math.random(), rate: 1.2 + 0.6 * Math.random(), air: 0.2 }); } return; }
+      // (its floor of black water: a rush as it runs out, and the dripping of a great room while it lies there; a
+      // small splash where a cut runs into it; a great one where a Cleave comes down across it; and as the dome
+      // breaks, its pieces coming down into it one on another, and the last of it running away)
+      if (o.what === 'flood') { play('surge', { at, gain: 0.5, rate: 0.85, air: 0.3 }); domainWater?.stop(at + 0.05); domainWater = play('drips', { at: at + 0.25, loop: true, gain: 0.55, fadeIn: 1.2, air: 0.35 }); return; }
+      if (o.what === 'plash') { if (at - domainPlash > 0.1) { domainPlash = at; const n = Math.floor(Math.random() * 6); play(n < 4 ? `plash${n + 1}` : n < 5 ? 'splashsmall' : 'splashdrop', { at, gain: 0.14 + 0.12 * Math.random(), rate: 0.9 + 0.5 * Math.random(), pan: o.p ? hear(o.p).pan : 0, air: 0.2 }); } return; }
+      if (o.what === 'splash') { play('splash', { at, gain: Math.min(0.85, 0.4 * o.big), rate: 0.85 + 0.25 * Math.random(), pan: o.p ? hear(o.p).pan : 0, air: 0.3 }); if (o.big > 1.5) play('waterhit', { at, gain: 0.7, air: 0.3 }); return; }
+      if (o.what === 'drain') {
+        if (domainWater) { env(domainWater.level.gain, at, [[0, 0.55], [1.2, 0.0001]], true); domainWater.stop(at + 1.3); domainWater = null; }
+        play('rocksplash', { at: at + 0.3, gain: 0.5, rate: 0.9, air: 0.3 });
+        for (let k = 0; k < 9; k++) play(k % 3 === 0 ? 'splashdrop' : k % 3 === 1 ? 'splashsmall' : `plash${1 + (k % 4)}`, { at: at + 0.3 + 0.11 * k + 0.07 * Math.random(), gain: 0.2 + 0.2 * Math.random(), rate: 0.75 + 0.5 * Math.random(), pan: Math.random() - 0.5, air: 0.25 });
+        play('rush', { at: at + 0.5, loop: true, gain: 0.3, low: 1800, shape: [[0, 0.01], [0.35, 1], [1.5, 0.001]] })?.stop(at + 2.1);
+        return;
+      }
+      if (o.what === 'dry') { domainWater?.stop(at + 0.05); domainWater = null; return; }
+      if (o.what === 'hit') { play('rockbreak', { at, gain: Math.min(0.6, 0.15 + o.n / 40), rate: 0.9 + 0.3 * Math.random() }); return; }
+      // (it breaks: ice let go all at once, a crack, and a blade's ring dying away)
+      if (o.what === 'shatter') { play('ice', { at, gain: 0.9, rate: 0.75, to: head }); play('crack', { at: at + 0.03, gain: 0.8, rate: 0.9 }); play('bladering', { at, gain: 0.4, air: 0.4, to: head, shape: [[0, 1], [1.4, 0.001]] })?.stop(at + 1.5); return; }
+      if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }
+      return;
+    }
     if (what === 'cleave') {
       if (o.what === 'draw') { cleaveDraw?.stop(at + 0.05); cleaveDraw = play('glint', { at, gain: 0.3, rate: 1.05, air: 0.25, shape: [[0, 0.2], [0.25, 1], [1.4, 0.8], [2.8, 0.001]] }); return; }
       if (o.what === 'cancel') { cleaveDraw?.stop(at + 0.12); cleaveDraw = null; play('glint', { at, gain: 0.12, rate: 0.8, rev: true, low: 2500, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); return; }
@@ -1362,14 +1391,16 @@ export function createSound({ offline = 0 } = {}) {
   }
 
   // ---- their own footsteps
-  const STEPS = { grass: 'grassstep', stone: 'stonestep', dirt: 'dirtstep', snow: 'snowstep', ash: 'ashstep', water: 'dirtstep' };
+  const STEPS = { grass: 'grassstep', stone: 'stonestep', dirt: 'dirtstep', snow: 'snowstep', ash: 'ashstep', water: 'dirtstep', wade: 'wadestep' };
   // (with no recordings: the five steps on grass that come with the game, shaped to stand for the rest)
-  const SHAPED = { grass: {}, dirt: { low: 2600, rate: 0.9 }, stone: { rate: 1.25 }, snow: { low: 3500, rate: 0.72 }, ash: { rate: 1.1 }, water: { low: 2600, rate: 0.9 } };
+  const SHAPED = { grass: {}, dirt: { low: 2600, rate: 0.9 }, stone: { rate: 1.25 }, snow: { low: 3500, rate: 0.72 }, ash: { rate: 1.1 }, water: { low: 2600, rate: 0.9 }, wade: { low: 2600, rate: 0.9 } };
   const lastTake = {};
   let foot = 1, dipWas = null, groundedWas = true;
   /** What is under their feet: water, ground a spell froze or burnt, something built, the path, or grass. */
   function underfoot(world, walker) {
     const f = walker.feet, S = world.state, g = world.ground(f.x, f.z);
+    // (the Shrine's floor of water: domain.js)
+    if (world.flooded?.(f.x, f.z)) return 'wade';
     if (g < world.water - 0.02) return 'water';
     const i = Math.floor((f.x - S.x0) / S.cell), j = Math.floor((f.z - S.z0) / S.cell);
     if (i >= 0 && j >= 0 && i < S.N && j < S.N) { const k = (j * S.N + i) * 4; if (S.data[k + 1] > 110) return 'snow'; if (S.data[k] > 110) return 'ash'; }

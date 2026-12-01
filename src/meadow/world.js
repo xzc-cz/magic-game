@@ -983,7 +983,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
      * its middle, its sides thrown up a little, wider in some places than others. Put back with the rest (`unbare`).
      * `small`: how finely the physics is to follow it (m).
      */
-    gash(pts, w, depth, { lip = 0.16 * depth, small = 2, later = false } = {}) {
+    gash(pts, w, depth, { lip = 0.16 * depth, small = 2, later = false, relay = true } = {}) {
       if (pts.length < 2) return 0;
       const at = (v, o) => Math.floor(((v - o) / MAP.size) * DN), far = w * 2.4;
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -1015,7 +1015,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       }
       dugAny = true;
       U.tHeight.value.needsUpdate = true; U.tKind.value.needsUpdate = true;
-      if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box, small);
+      // (`relay` false: a scratch, the Shrine's. It is seen, but the physics' ground is not laid again for it)
+      if (!relay) { /* seen, and that is all */ } else if (later) world_.dugLater.push(kept.box); else world_.onDig?.(kept.box, small);
       return kept.dug.c.length;
     },
     /**

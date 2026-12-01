@@ -3,10 +3,10 @@
 // them the game still sounds, in part: the first spells, footsteps and the place have a part made in code
 // (src/sound.js), and what came later (the Cleave, Gather, a duel's sounds, the menus') is silent.
 //
-//   node tools/sounds.mjs fetch   downloads the 73 recordings, about 960 MB, one by one from Sonniss's official mirror
+//   node tools/sounds.mjs fetch   downloads the 83 recordings, about 1 GB, one by one from Sonniss's official mirror
 //                                 into ./sonniss (skipping any already there), then cuts them
 //   node tools/sounds.mjs check   says which of the game's sound files are in public/audio and which are missing
-//   node tools/sounds.mjs         cuts them from recordings already on disk (also: `cut`)
+//   node tools/sounds.mjs         cuts them from recordings already on disk (also: `cut`; `cut a,b`: only those)
 //   node tools/sounds.mjs list    prints the table of what each recording is and where it comes from
 //
 // The recordings are looked for in ./sonniss, or in the folders named by SONNISS_DIR (several: joined as PATH is), laid
@@ -101,6 +101,27 @@ export const SOUNDS = [
   { id: 'bubbles', what: 'A menu (soft clicks), a game gone into: a few bubbles', length: 0.72, year: 2018, library: 'Glitchedtones - User Interface', file: 'User Interface Notification Bubbles 04.wav' },
   { id: 'balafon', what: 'A menu (balafon): two notes on a balafon, the second an octave up', from: 0.22, length: 0.8, year: 2020, library: 'Scoba Sounds - Scoba Ui Essentials', file: 'BALAFON - NOTIF OCT UP.wav' },
   { id: 'knock', what: 'A spell stopped by a ward: a dull knock of metal', year: 2015, library: 'Timothy McHugh - Gorification [HD]', file: 'gore - large metal knife muted ring - 34.wav' },
+  // The Shrine's floor of black water (domain.js): steps in it, what its cuts throw up, the room it is
+  { id: 'wadestep1', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 3.82, length: 0.7 },
+  { id: 'wadestep2', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 5.27, length: 0.7 },
+  { id: 'wadestep3', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 7.15, length: 0.7 },
+  { id: 'wadestep4', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 8.87, length: 0.7 },
+  { id: 'wadestep5', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 10.62, length: 0.7 },
+  { id: 'wadestep6', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 13.84, length: 0.7 },
+  { id: 'wadestep7', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 15.06, length: 0.7 },
+  { id: 'wadestep8', what: 'A single step in shallow water', year: 2020, library: 'Wav Junction Sound Effects - Footsteps', file: '0014_Footsteps_water_puddle_single_splashes.wav', from: 16.75, length: 0.7 },
+  { id: 'plash1', what: 'A small splash: a cut run through the water', year: 2020, library: 'Wav Junction Sound Effects - Water', file: '0002_Water_Splashes_2.wav', from: 0.08, length: 0.8 },
+  { id: 'plash2', what: 'A small splash: a cut run through the water', year: 2020, library: 'Wav Junction Sound Effects - Water', file: '0002_Water_Splashes_2.wav', from: 2.45, length: 0.8 },
+  { id: 'plash3', what: 'A small splash: a cut run through the water', year: 2020, library: 'Wav Junction Sound Effects - Water', file: '0002_Water_Splashes_2.wav', from: 4.05, length: 0.6 },
+  { id: 'plash4', what: 'A small splash: a cut run through the water', year: 2020, library: 'Wav Junction Sound Effects - Water', file: '0002_Water_Splashes_2.wav', from: 5.02, length: 0.9 },
+  { id: 'splash', what: 'A big splash, close: a great Cleave across the water', year: 2020, library: 'Bluezone - Splash', file: 'Bluezone_BC0256_water_splash_008.wav', length: 3.6 },
+  { id: 'splashsmall', what: 'A small splash', year: 2020, library: 'Bluezone - Splash', file: 'Bluezone_BC0256_water_splash_small_008.wav' },
+  { id: 'splashdrop', what: 'Something dropped into water', year: 2020, library: 'Bluezone - Splash', file: 'Bluezone_BC0256_water_splash_drop_006.wav' },
+  { id: 'splashfar', what: 'A splash a way off', year: 2020, library: 'Bluezone - Splash', file: 'Bluezone_BC0256_water_splash_distant_007.wav' },
+  { id: 'drips', what: 'Water dripping in a cave: the room the Shrine is', loop: true, span: 24, year: 2018, library: 'Soundrangers - Hydrology Bubbles and Splashes', file: 'cave_drips_05_30_loop.wav', from: 1, loudness: -26 },
+  { id: 'surge', what: 'A designed rush of water: the floor of it running out', year: 2020, library: 'David Dumais Audio - Water Magic 1', file: 'Magic_Spells_CastLong_Water_General05.wav' },
+  { id: 'waterhit', what: 'A designed blow in water, low: the last Cleave across it', year: 2020, library: 'David Dumais Audio - Water Magic 1', file: 'Magic_Spells_Impact_Water_Low23.wav' },
+  { id: 'rocksplash', what: 'A large rock thrown into a lake: the pieces of the dome coming down into it', year: 2016, library: 'Mattia Cellotto - Rocks Momentum', file: 'Glacial Lake - Large Size Rock Splashes - 5 Meters. Water,Splash,Large,Rock,Impact,Various_06.wav', from: 0.15, length: 3.5 },
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -108,7 +129,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cmd = process.argv[2] ?? 'cut';
   if (!['cut', 'fetch', 'check', 'list'].includes(cmd)) throw new Error('fetch, check, cut or list');
   const roots = process.env.SONNISS_DIR ? process.env.SONNISS_DIR.split(path.delimiter) : [path.join(here, '..', 'sonniss')];
-  const out = path.join(here, '..', 'public', 'audio');
+  const out = path.join(here, '..', 'public', 'audio'), only = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
   // where each recording is on Sonniss's mirror, and how big
   const sources = JSON.parse(fs.readFileSync(path.join(here, 'sound-sources.json'), 'utf8'));
   const made = (s) => (s.steps ? Array.from({ length: s.steps }, (_, i) => `${s.id}${i + 1}.ogg`) : [`${s.id}.ogg`]);
@@ -135,6 +156,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`${SOUNDS.length - todo.length} of ${SOUNDS.length} recordings already here; fetching ${todo.length} (${(todo.reduce((a, s) => a + sources[s.id].bytes, 0) / 1048576).toFixed(0)} MB) from ftpmirror.your.org`);
     for (const s of todo) {
       const f = path.join(roots[0], String(s.year), s.library, s.file);
+      // (several sounds are cut from one recording: it is fetched once)
+      if (fs.existsSync(f) && fs.statSync(f).size === sources[s.id].bytes) continue;
       fs.mkdirSync(path.dirname(f), { recursive: true });
       const r = await fetch(sources[s.id].url);
       if (!r.ok) { console.log(`could not get ${s.id}: ${r.status} ${sources[s.id].url}`); continue; }
@@ -147,6 +170,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const take = path.join(os.tmpdir(), `magic-take-${process.pid}.wav`);
   const ffmpeg = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
   for (const s of SOUNDS) {
+    if (only && !only.has(s.id)) continue;
     const source = roots.map((root) => path.join(root, String(s.year), s.library, s.file)).find((f) => fs.existsSync(f)) ?? path.join(roots[0], String(s.year), s.library, s.file);
     if (!fs.existsSync(source)) {
       console.log(`not found, skipped: ${s.id} (${source})`);

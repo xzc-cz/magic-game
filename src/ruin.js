@@ -974,6 +974,53 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       }
     },
     /** How far along a line from o (the meadow's own measures) the first block is, within `max`; or null. */
+    /**
+     * A thin cut from a to b (the Shrine's, domain.js): the blocks within `wide` of it are let go and thrown off to
+     * either side of it, a tree it crosses is felled. Says how many blocks.
+     */
+    slash(a, b, wide, speed) {
+      const A = toPhys(a), Bp = toPhys(b), E = [Bp[0] - A[0], Bp[1] - A[1], Bp[2] - A[2]], L2 = E[0] * E[0] + E[1] * E[1] + E[2] * E[2] || 1e-6;
+      // across the cut: square to it and as level as may be
+      let N = [-E[1], E[0], 0]; const nl = Math.hypot(...N); N = nl > 1e-4 ? N.map((v) => v / nl) : [1, 0, 0];
+      let n = 0;
+      for (const g of groves) {
+        if (g.state !== 'stand') continue;
+        // (its trunk, from its foot up: is the cut near it at a height the trunk is)
+        const px = g.x0 - ox, py = -(g.z0 - oz), t = Math.max(0, Math.min(1, ((px - A[0]) * E[0] + (py - A[1]) * E[1]) / Math.max(1e-6, E[0] * E[0] + E[1] * E[1])));
+        const qx = A[0] + E[0] * t, qy = A[1] + E[1] * t, qz = A[2] + E[2] * t;
+        if (Math.hypot(qx - px, qy - py) > wide + 0.5 || qz < g.pivot[2] - 0.3 || qz > g.pivot[2] + g.H * 0.8) continue;
+        const side = (px - qx) * N[0] + (py - qy) * N[1] >= 0 ? 1 : -1;
+        fall(g, N[0] * side, N[1] * side);
+      }
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || (partOfK[k] && !logK[k]) || cap[k]) continue;
+        const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+        if (z < -60) continue;
+        const t = Math.max(0, Math.min(1, ((x - A[0]) * E[0] + (y - A[1]) * E[1] + (z - A[2]) * E[2]) / L2)), dx = x - A[0] - E[0] * t, dy = y - A[1] - E[1] * t, dz = z - A[2] - E[2] * t;
+        const sz = s.pieces[ids[k]].size;
+        if (Math.hypot(dx, dy, dz) > wide + Math.max(sz[0], sz[1], sz[2]) * 0.5) continue;
+        s.release(ids[k]);
+        const side = dx * N[0] + dy * N[1] >= 0 ? 1 : -1, m = s.mass[ids[k]], v = speed * (0.6 + 0.8 * Math.random());
+        body.applyImpulse([N[0] * side * v * m, N[1] * side * v * m, (0.3 + Math.random()) * v * 0.4 * m]);
+        body.applyAngularImpulse([(Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2]);
+        n++;
+      }
+      wake();
+      rouse((A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2, (A[2] + Bp[2]) / 2, Math.sqrt(L2) / 2 + 3);
+      return n;
+    },
+    /** Where some block within r of c is (the meadow's measures), or null: one picked at random. */
+    someNear(c, r) {
+      const pc = toPhys(c);
+      for (let tries = 0; tries < 40; tries++) {
+        const k = Math.floor(Math.random() * ids.length);
+        if (partOfK[k] && !logK[k]) continue;
+        const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+        if (z > -60 && Math.hypot(x - pc[0], y - pc[1]) < r) return { x: ox + x, y: z, z: oz - y };
+      }
+      return null;
+    },
     ray(o, d, max) {
       const po = toPhys(o), best = { t: max, any: false };
       for (let k = 0; k < ids.length; k++) {
@@ -1181,7 +1228,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
      * sliding along it (`slide`), what is below is barely moved, and a tree whose trunk it crosses loses all of it above
      * the cut, which slides off and goes over. Says how much it cut.
      */
-    cleave({ eye, n, e1, e2, theta, reach, slide }) {
+    cleave({ eye, n, e1, e2, theta, reach, slide, hang = true }) {
       wake();
       const E = toPhys(eye), N = toPhys(n), A = toPhys(e1), B = toPhys(e2), SL = toPhys(slide);
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d0 = dot(N, E);
@@ -1290,7 +1337,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           pieces++;
         }
         if (slab.ks.length) {
-          slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; hung.push(slab);
+          // (the Shrine's Cleaves, one on another: what each cuts falls at once, not lifted and held a second and let go late)
+          if (hang) slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; else { slab.D = [0, 0, 0]; slab.t = HANG; }
+          hung.push(slab);
         }
         // (what is below is left exactly as it stands. And every piece the cut passed through is shown cut, clean:
         // none is torn out of it. A little dust comes off the cut.)
