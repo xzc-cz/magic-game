@@ -7,6 +7,7 @@
 //             do      what choosing it does (handed to `act`); 'back' is also what Esc does
 //             value   what it is set to now, written beside it
 //             off     it cannot be chosen (and is passed over)
+//             soon    it is not in the game yet: these words are written beside it, lit, and it cannot be chosen
 //             on      it is the one in force (of a list to pick one from)
 //             slide   it is a slider, and this is where its mark stands along it (0 to 1). It is not chosen: left
 //                     and right (or A and D) hand it to `act` with `by` (-1 or 1), and the mouse, pressed or drawn
@@ -20,9 +21,9 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   const kept = {};
   root.innerHTML = `<div class="col"><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
   const el = { page: root.querySelector('.page'), body: root.querySelector('.body'), foot: root.querySelector('.foot') };
-  const can = (i) => lines[i] && !lines[i].off;
+  const can = (i) => lines[i] && !lines[i].off && !lines[i].soon;
   const pc = (v) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
-  const inner = (l) => `${l.slide !== undefined ? `<span class="name">${l.text}</span><span class="bar">${l.home !== undefined ? `<b style="left:${pc(l.home)}"></b>` : ''}<i style="width:${pc(l.slide)}"></i></span>` : l.text}${l.value ? `<small>${l.value}</small>` : ''}`;
+  const inner = (l) => `${l.slide !== undefined ? `<span class="name">${l.text}</span><span class="bar">${l.home !== undefined ? `<b style="left:${pc(l.home)}"></b>` : ''}<i style="width:${pc(l.slide)}"></i></span>` : l.soon ? `<span class="what">${l.text}</span><em>${l.soon}</em>` : l.text}${l.value ? `<small>${l.value}</small>` : ''}`;
   const mark = () => { for (const b of el.body.querySelectorAll('button')) b.classList.toggle('at', Number(b.dataset.i) === at); };
   function draw() {
     if (!page || !pages[page]) return;
@@ -30,13 +31,13 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     lines = (p.lines ?? []).filter(Boolean); esc = p.esc ?? 'back';
     // (where it was left; or, the first time, on the one in force, if the page is a list to pick one from)
     at = kept[page] ?? Math.max(0, lines.findIndex((l) => l.on));
-    if (!can(at)) { const i = lines.findIndex((l) => !l.off); at = i < 0 ? 0 : i; }
+    if (!can(at)) { const i = lines.findIndex((l) => !l.off && !l.soon); at = i < 0 ? 0 : i; }
     el.page.textContent = p.title ?? '';
     // (the same page with other values on it: its lines are changed where they stand, so that the one chosen does not
     // settle into its place again each time, and a slider can be drawn along while it is redrawn under the mouse)
     const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
-    if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off); b.classList.toggle('on', Boolean(l.on)); });
-    else el.body.innerHTML = `${p.text ?? ''}<div class="list">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
+    if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
+    else el.body.innerHTML = `${p.text ?? ''}<div class="list">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
     drawn = sig; had = htmls;
     mark();
   }
@@ -44,7 +45,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
   function step(by) { for (let k = 1; k <= lines.length; k++) { const i = (at + by * k + lines.length * k) % lines.length; if (can(i)) return go(i); } }
   function choose(i = at) {
     const l = lines[i];
-    if (!l || l.off || l.slide !== undefined) return;
+    if (!l || l.off || l.soon || l.slide !== undefined) return;
     kept[page] = i;
     hear(l.do === 'back' ? 'back' : 'choose', l);
     act(l, page);

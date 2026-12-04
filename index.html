@@ -54,6 +54,11 @@
       #lobby button.at::before { transform: rotate(45deg) scale(1); }
       #lobby button[disabled] { cursor: default; opacity: 0.34; }
       #lobby button.on { color: #ffe2a0; opacity: 0.9; }
+      /* (what is not in the game yet: its name in the game's gold, and beside it a small light and two words, breathing) */
+      #lobby button.soon[disabled] { opacity: 1; }
+      #lobby button.soon .what { color: #f4dca6; opacity: 0.82; }
+      #lobby button.soon em { display: inline-block; position: relative; margin-left: 2.6vh; padding-left: 2.1vh; vertical-align: 0.4vh; font-style: normal; font-size: 1.6vh; letter-spacing: 0.36em; text-transform: uppercase; color: #ffe2a0; text-shadow: 0 0 1.4vh rgba(255, 200, 110, 0.55), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); animation: soon 3.2s ease-in-out infinite; }
+      #lobby button.soon em::before { content: ''; position: absolute; left: 0; top: 50%; width: 0.62vh; height: 0.62vh; margin-top: -0.36vh; transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 1.1vh 0.3vh rgba(255, 200, 110, 0.8); }
       #lobby button.slider .name { display: inline-block; min-width: 29vh; margin-right: 3vh; }
       #lobby button .bar { display: inline-block; position: relative; vertical-align: middle; width: 24vh; height: 3vh; margin: -0.6vh 0 -0.2vh 0; cursor: ew-resize; touch-action: none; }
       #lobby button .bar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 0.28vh; margin-top: -0.14vh; border-radius: 0.2vh; background: rgba(246, 234, 208, 0.3); box-shadow: 0 0.2vh 1vh rgba(10, 7, 22, 0.8); }
@@ -102,6 +107,7 @@
       @keyframes turn { to { transform: rotate(360deg); } }
       @keyframes glint { 50% { box-shadow: 0 0 3vh 0.9vh rgba(255, 210, 140, 0.95); } }
       @keyframes breathe { 50% { opacity: 0.45; } }
+      @keyframes soon { 50% { opacity: 0.6; } }
       [hidden] { display: none !important; }
 
       /* Stopped: over the picture as it stood. */

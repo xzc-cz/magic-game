@@ -776,6 +776,8 @@ if (!capture) {
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
       lines: [
+        // (not in the game yet: said, so that it is looked for)
+        { text: 'Boss fights', soon: 'Coming soon' },
         { do: 'sandbox', text: 'Sandbox' },
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
