@@ -13,6 +13,8 @@ font, the wizard's hand in his book of spells (all other text uses the fonts alr
 | Five footsteps on grass | `public/sfx/step1.ogg` to `step5.ogg` | Kenney's Impact Sounds, CC0 1.0 (`public/LICENSES/CC0-1.0.txt`) |
 | Seven spell medallions | `public/ui/1.webp` to `4.webp`, `6.webp` to `8.webp` | Made for this game with an image model (Nano Banana 2.1), from Patch's direction and the game's cover; no other source |
 | The fifth (painted again), ninth, tenth and eleventh medallions | `public/ui/5.webp`, `9.webp`, `10.webp`, `11.webp` | Made for this game with an image model (GPT Image 2.6), from three of the first eight and Patch's direction; no other source |
+| Nadir's medallion | `public/ui/nadir.webp` | Made for this game with an image model (Nano Banana 2.1), from two of the others and Patch's direction; no other source |
+| Nadir's music | `public/music/nadir.ogg` | Made for this game with a music model (ElevenLabs Music), from Patch's direction |
 | The book of spells: the book, his drawing of each spell, his doodles | `public/book/book.webp`, `study-*.webp`, `doodle-*.webp` | Made for this game with an image model (Nano Banana 2.1), from Patch's direction in words alone; no other source |
 | The wizard's hand in the book | `public/book/DrSugiyama-Regular.ttf` | "Dr Sugiyama" by Alejandro Paul (Sudtipos), SIL Open Font License 1.1 (`public/book/DrSugiyama-OFL.txt`); the file as Google Fonts publishes it, unchanged |
 | Gather's music | `public/music/agnus-dei-x.ogg` | "Agnus Dei X" by Kevin MacLeod, CC BY 4.0 (credit in `public/CREDITS.md`) |

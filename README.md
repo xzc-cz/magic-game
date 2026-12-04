@@ -59,6 +59,7 @@ The sandbox:
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
+| Nadir (in the book) | hold: power is gathered, then you go up past the clouds; look where to land and let go (or, let go on the way up, click again) | right trigger held; aim with the right stick; let go |
 | Reset the meadow | R | hold the top one of the four |
 | Pause | P | Start |
 
@@ -138,7 +139,7 @@ Node 20 or later. `dist/` is what is published: `index.html` at its top, every p
 | `src/menu.js`, `src/pads.js`, `src/music.js` | the menus, a controller's marks, the title's music, Gather's choir, Zenith's anthem and Doom's cue |
 | `src/quality.js` | the measures of quality (low, medium, high) and what each is made of; `regrade` and `findGrade` in `src/main.js` change it and find it |
 | `src/meadow/world.js`, `src/structures.js` | the meadow, its trees, and the hamlet built piece by piece; `world.dig`, `gash` and `cap` are the ground being dug, a ravine cut and a hilltop taken off; `world.slide` moves what was taken off, as blocks worked out by hand, not by the engine; grass rides them (`PLACE` in `src/grass.js`) |
-| `src/spells.js` | casting; `blast.js`, `hole.js`, `twister.js`, `cleave.js`, `gather.js`, `zenith.js`, `doom.js`, `domain.js`, `giant.js` are the explosion, the singularity, the tornado, the Cleave, Gather, Zenith, Doom, the Shrine (pmar's: a dome that cuts all that stands in it, on a floor of black water), and the Colossus (a fourteenth spell, not finished: a giant who brings his staff down; only with `?colossus` in the address) |
+| `src/spells.js` | casting; `blast.js`, `hole.js`, `twister.js`, `cleave.js`, `gather.js`, `zenith.js`, `doom.js`, `domain.js`, `nadir.js`, `giant.js` are the explosion, the singularity, the tornado, the Cleave, Gather, Zenith, Doom, the Shrine (pmar's: a dome that cuts all that stands in it, on a floor of black water), Nadir (whoever casts it goes up past the clouds and comes down as the blow), and the Colossus (a fourteenth spell, not finished: a giant who brings his staff down; only with `?colossus` in the address) |
 | `src/time.js` | the spell of time: what is written down as the world runs, and how it is put back |
 | `src/fire.js`, `src/flames.js`, `src/billows.js`, `src/fx.js` | fire that spreads, its flames, an explosion's billows, and every particle |
 | `src/ruin.js`, `src/physics/`, `vendor/three-avbd` | destruction: what breaks, the engine that works it out, and what rests until it is touched; where the ground is dug its solid floor is laid again as tiles (`relay`), and sods and clods are thrown out as pieces (`heave`) |
@@ -159,6 +160,7 @@ All run the built page in a headless, muted browser that never takes the mouse (
 | | |
 | --- | --- |
 | `tools/cast.mjs` | casts spells with the clock stepped by hand, for stills and films; `--sound` puts the sound on the film |
+| `tools/nadir-perf.mjs` | times a cast of Nadir frame by frame, and what each part of it costs |
 | `tools/hear.mjs` | writes down what would be heard, with no sound card: a WAV, a picture of it, loudness by the second |
 | `tools/gaps.mjs` | plays in real time and reports any frame slower than 30 ms, and any error |
 | `tools/screens.mjs` | a still of each screen: loading, title, playing, paused |

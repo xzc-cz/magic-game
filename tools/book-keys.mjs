@@ -11,7 +11,7 @@ const port = process.argv[2] ?? '5556';
 const b = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu'] });
 let bad = 0;
 const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok   ' : 'FAIL '} ${what}${more ? `: ${more}` : ''}`); };
-const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom', 'shrine'];
+const NAMES = ['fire', 'frost', 'wind', 'growth', 'explosion', 'singularity', 'tornado', 'time', 'cleave', 'gather', 'zenith', 'doom', 'shrine', 'nadir'];
 try {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));

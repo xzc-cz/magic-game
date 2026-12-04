@@ -164,6 +164,16 @@ export const NOTES = {
     then: 'then say which: slow, or fast.',
     foot: ['bucket', 'for the water. did not help.'],
   },
+  nadir: {
+    tried: [['Stomp', 'no.'], ['Falling Over', 'NO.']],
+    warn: 'do NOT stand under me.', after: '(I was under me.)',
+    pet: ['frog', 'frog. had a pond here.'],
+    red: 'up is the easy part. up is NOT the spell.',
+    count: ['ponds I owe the frog:', 3],
+    gold: 'it is quiet above the clouds. look where you are going anyway.',
+    side: 'note to self: pick the spot BEFORE falling on it.',
+    then: 'then climb out.',
+  },
   gather: {
     tried: [['Moon', 'no.'], ['The Big Lift', 'no.']],
     warn: 'do NOT stand under it.', after: '(the hill is shorter now.)',

@@ -41,6 +41,8 @@ const MOVES = {
 // where in those recordings each part of a spell is (seconds)
 const QUICK = { from: 0.62, to: 1.5, rate: 1.7 };
 const BIG = { low: 0.25, high: 1.05, to: 2.25, rate: 1.5 };
+// how far his hips turn on his thighs when he is sunk to spring (radians; his knees, twice that)
+const HIP = 1.12;
 // A spell poured has no recorded move: his arms are stilled, his other arm stays at his side, and the hand with the
 // staff is brought before him, the staff tipped forward at what it is poured on. Where that hand is held, as he
 // faces (m forward, to his right, and above his hips), and how far the staff's head is raised from level (degrees).
@@ -51,14 +53,14 @@ const UPPER = /Spine[12]|Neck|Head|Shoulder|Arm|Hand/;
 /** The meadow's paint on a figure that has a picture for its colours. */
 function painted(air, map) {
   const m = new THREE.MeshLambertMaterial();
-  const own = { tFigure: { value: map }, uStruck: { value: 0 } };
+  const own = { tFigure: { value: map }, uStruck: { value: 0 }, uCharge: { value: 0 } };
   m.onBeforeCompile = (s) => {
     air.share(s);
     Object.assign(s.uniforms, own);
     s.vertexShader = 'varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.vertexShader
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n  vNw = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz); vAt = uv;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = AIR + GROUND + 'uniform sampler2D tFigure; uniform float uStruck; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
+    s.fragmentShader = AIR + GROUND + 'uniform sampler2D tFigure; uniform float uStruck; uniform float uCharge; varying vec3 vWorld; varying vec3 vNw; varying vec2 vAt;\n' + s.fragmentShader
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = directionalLights[0].direction;')
       .replace('#include <opaque_fragment>', /* glsl */ `
   vec3 fN = normalize(vNw), fA = texture2D(tFigure, vAt).rgb, fV = normalize(cameraPosition - vWorld);
@@ -67,6 +69,8 @@ function painted(air, map) {
   // (a light along his edges, as a painter puts on a round thing to turn it)
   fC += fA * uSunCol * pow(1.0 - abs(dot(fN, fV)), 3.0) * 0.4 * outgoingLight.g;
   fC += fA * lamps(vWorld) * (0.4 + 0.6 * max(dot(fN, normalize(uLamp[0].xyz - vWorld)), 0.0));
+  // (a spell gathered in all of him, not only in his staff: its light along his edges, and some of it over all of him)
+  fC += (vec3(0.3, 0.7, 1.6) * pow(1.0 - abs(dot(fN, fV)), 1.8) * 1.5 + fA * vec3(0.3, 0.55, 1.0) * 0.35) * uCharge;
   fC = mix(fC, vec3(1.0, 0.95, 0.9), uStruck);
   gl_FragColor = vec4(air(fC, vWorld), 1.0);`);
   };
@@ -134,13 +138,14 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
   }
 
   function make() {
-    const figure = cloneFigure(gltf.scene), body = new THREE.Group();
+    // (each has his own paint, of the one kind: what a spell puts on one of them is not on the other)
+    const figure = cloneFigure(gltf.scene), body = new THREE.Group(), mine = painted(air, map);
     body.add(figure);
     scene.add(body);
     const bones = {};
     figure.traverse((o) => {
       if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o;
-      if (o.isMesh) { o.material = material; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
+      if (o.isMesh) { o.material = mine; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
     });
 
     // --- the staff, in his right hand ---
@@ -149,6 +154,8 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     figure.updateMatrixWorld(true);
     const hand = bones.RightHand, at = (b) => b.getWorldPosition(V());
     const wrist = at(hand), knuckle = at(bones.RightHandMiddle1), reach = knuckle.distanceTo(wrist);
+    // (how long his leg is, hip to ankle, and where he stands in himself: for sinking him on his knees)
+    const legLong = at(bones.LeftUpLeg).distanceTo(at(bones.LeftFoot)), figureY = figure.position.y, bend = new THREE.Quaternion(), ACROSS = V(1, 0, 0);
     const fingersWay = knuckle.clone().sub(wrist).normalize();
     const thumb = at(bones.RightHandThumb2).sub(wrist); thumb.addScaledVector(fingersWay, -thumb.dot(fingersWay)).normalize();
     const palm = V().crossVectors(fingersWay, thumb); if (palm.y > 0) palm.negate();
@@ -292,7 +299,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     const sway = (key, phase) => { const f = (((phase / 2) % 1) + 1) % 1; return (1 - Math.abs(2 * f - 1)) * acts[key].seconds; };
 
     // how he is: what is asked of him (set by `drive`), and what he has made of it so far
-    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1 };
+    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0 };
     const got = { f: 0, l: 0, step: 0, breath: 0, air: 0, off: 0, spell: null, last: 'quick', t: 0, share: 0, aim: 0, kicked: 0, gathered: 0, ward: 0, hurt: 9, seen: 0, dead: 0, fell: 0 };
     let shown = null;
     // (His joints as the moves left them, before his staff was stood up, pointed or closed on. three's mixer writes a joint
@@ -365,7 +372,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         if (to.yaw !== undefined) body.rotation.y = to.yaw;
         // (how far he is tipped, forward and to his left, as by a gust that carries him)
         if (to.lean) { body.rotation.order = 'YXZ'; body.rotation.x = to.lean[0]; body.rotation.z = -to.lean[1]; }
-        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead']) if (to[k] !== undefined) is[k] = to[k];
+        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge']) if (to[k] !== undefined) is[k] = to[k];
         if (to.colour) is.colour.set(to.colour);
       },
       /** For looking at one recorded move by itself, at a moment (seconds) into it; with no name, he is driven again. */
@@ -382,6 +389,15 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         for (const j of joints) j.o.quaternion.copy(j.q);
         mixer.update(0);
         for (const j of joints) j.q.copy(j.o.quaternion);
+        // (sunk to spring, as far as is asked (`crouch`): his knees bent and his feet kept flat, his hips let down by as
+        // much, and his back bowed over them. And a spell's light on him (`charge`).)
+        const hip = is.crouch > 0.003 ? HIP * is.crouch : 0;
+        if (hip) {
+          for (const side of ['Left', 'Right']) { bones[`${side}UpLeg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); bones[`${side}Leg`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, 2 * hip)); bones[`${side}Foot`].quaternion.multiply(bend.setFromAxisAngle(ACROSS, -hip)); }
+          bones.Spine.quaternion.multiply(bend.setFromAxisAngle(ACROSS, 0.45 * hip));
+        }
+        figure.position.y = figureY - legLong * (1 - Math.cos(hip));
+        mine.own.uCharge.value = is.charge;
         body.updateMatrixWorld(true);
         if (got.aim > 0.003) pointStaff(ramp(got.aim, 0, 1));
         carryStaff(dt);

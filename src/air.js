@@ -38,7 +38,7 @@ export function createAir() {
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
-    uSeal: { value: new THREE.Vector4(0, 0, 1, 0) }, uSealCol: { value: new THREE.Vector3(1, 1, 1) }, uSealSides: { value: 3 },
+    uSeal: { value: new THREE.Vector4(0, 0, 1, 0) }, uSealCol: { value: new THREE.Vector3(1, 1, 1) }, uSealSides: { value: 3 }, uSealWritten: { value: 1 },
     // (and six more circles, each its own colour: a duel has several on the ground at once)
     uRing: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uRingCol: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3(1, 1, 1)) }, uRingSides: { value: [3, 3, 3, 3, 3, 3] },
     uMap: { value: new THREE.Vector4(MAP.x0, MAP.z0, 1 / MAP.size, MAP.size) },
@@ -122,17 +122,19 @@ vec2 mapUv(vec2 xz) { return (xz - uMap.xy) * uMap.z; }
 vec4 stateAt(vec2 xz) { return texture2D(tState, mapUv(xz + vec2(sin(xz.y * 1.31 + sin(xz.x * 0.53) * 2.0), sin(xz.x * 1.17 + sin(xz.y * 0.61) * 2.0)) * 0.55 + vec2(sin(xz.y * 4.3), sin(xz.x * 3.9)) * 0.16)); }
 // A seal: the circle a spell draws on the ground where it works. Rings, a three-cornered figure turning inside
 // them, and runes round the rim, in light.
-uniform vec4 uSeal; uniform vec3 uSealCol; uniform float uSealSides; uniform vec4 uRing[6]; uniform vec3 uRingCol[6]; uniform float uRingSides[6]; uniform sampler2D tRunes;
+uniform vec4 uSeal; uniform vec3 uSealCol; uniform float uSealSides; uniform float uSealWritten; uniform vec4 uRing[6]; uniform vec3 uRingCol[6]; uniform float uRingSides[6]; uniform sampler2D tRunes;
 ` + SIGIL + /* glsl */ `
-float sealOf(vec2 xz, vec4 s, float sides) {
+float sealOf(vec2 xz, vec4 s, float sides, float written) {
   if (s.w <= 0.0) return 0.0;
   vec2 q = (xz - s.xy) / s.z;
   if (dot(q, q) > 1.0) return 0.0;
+  // (fewer than no corners: the circle in its heavier hand, and as much of it as is written yet)
+  if (sides < 0.0) return min(sigilBold(q, uNow * 0.45, written, 0.014), 1.6) * s.w;
   return min(sigil(q, sides, uNow * 0.45, 1.0, 0.014), 1.6) * s.w;
 }
-float seal(vec2 xz) { return sealOf(xz, uSeal, uSealSides); }
+float seal(vec2 xz) { return sealOf(xz, uSeal, uSealSides, uSealWritten); }
 // the light of every circle there is at a place
-vec3 sealLight(vec2 xz) { vec3 c = uSealCol * sealOf(xz, uSeal, uSealSides); for (int i = 0; i < 6; i++) c += uRingCol[i] * sealOf(xz, uRing[i], uRingSides[i]); return c; }
+vec3 sealLight(vec2 xz) { vec3 c = uSealCol * sealOf(xz, uSeal, uSealSides, uSealWritten); for (int i = 0; i < 6; i++) c += uRingCol[i] * sealOf(xz, uRing[i], uRingSides[i], 1.0); return c; }
 // the meadow's colour at a place: at the foot of its grass, and at the tips
 void meadow(vec2 xz, out vec3 root, out vec3 tip) {
   float a = aNoise(xz * 0.03 + 3.0) * 0.65 + aNoise(xz * 0.09 + 31.0) * 0.35, lush = aNoise(xz * 0.07 + 17.0), dry = aNoise(xz * 0.016 + 40.0);

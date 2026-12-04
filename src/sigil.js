@@ -15,6 +15,37 @@ float sgGlyph(float id, vec2 uv) {
 }
 // a stroke of half-width w, d away: never thinner than can be drawn, and fainter for it instead
 float sgLine(float d, float w, float px) { float ww = max(w, px * 0.75); return (1.0 - smoothstep(ww - px * 0.75, ww + px * 0.75, d)) * min(1.0, w / ww); }
+// The same circle in a heavier hand, for one that has to be read from far off and at a glance (Nadir's: in the sky,
+// under their feet, and where they will land). Every part that says whose circle it is, drawn broad: the rim with the
+// marks of a dial, the band of runes (fewer, and larger), a broken ring, the figure with the same figure turned
+// through it and a rune in a roundel at each corner, and the heart. None of the fine work between. Written as the
+// other is, from the rim inward.
+float sigilBold(vec2 c, float turn, float written, float px) {
+  float r = length(c);
+  if (r > 1.0 || written <= 0.0) return 0.0;
+  float a = atan(c.y, c.x), seg = 2.0944, I = 0.0;
+  // the rim: a broad ring with its own light about it, the marks of a dial (every fourth one longer), a fine ring
+  I += sgLine(abs(r - 0.955), 0.03, px) * 1.3 + exp(-abs(r - 0.955) * 16.0) * 0.35 * (1.0 - smoothstep(0.975, 1.0, r)) + sgLine(abs(r - 0.862), 0.009, px);
+  float ta = (a + turn * 0.3) / 6.2832 * 48.0;
+  I += sgLine(abs(fract(ta) - 0.5) / 48.0 * 6.2832 * r, 0.007, px) * step(0.875, r) * step(r, 0.893 + 0.022 * step(mod(floor(ta), 4.0), 0.5));
+  // a band of runes: fourteen, large
+  float k1 = (a + turn) / 6.2832 * 14.0;
+  I += sgGlyph(floor(k1) * 5.0 + 3.0, vec2(fract(k1) * 1.3 - 0.15, (r - 0.672) / 0.17)) * 1.25;
+  I += sgLine(abs(r - 0.652), 0.009, px);
+  // a broken ring, turning the other way
+  I += sgLine(abs(r - 0.607), 0.008, px) * step(0.4, fract((a - turn * 0.9) / 6.2832 * 9.0));
+  // the figure, turning the other way: al is the angle from the nearest corner, am from the middle of the nearest side
+  float R = 0.555, a2 = a - turn * 0.7, f = floor(a2 / seg + 0.5), al = a2 - f * seg, am = a2 + seg * 0.5; am -= floor(am / seg + 0.5) * seg;
+  vec2 q = r * vec2(cos(al), sin(al)) - vec2(R, 0.0);
+  float dR = length(q), clear = smoothstep(0.118, 0.132, dR) * step(r, R + 0.012);
+  I += sgLine(abs(r * cos(am) - R * 0.5), 0.012, px) * clear + sgLine(abs(r * cos(al) - R * 0.5), 0.007, px) * clear * 0.8;
+  // a roundel at each corner, with its rune
+  I += sgLine(abs(dR - 0.118), 0.01, px) + sgGlyph(f * 7.0 + 11.0, vec2(q.y, q.x) / 0.17 + 0.5) * step(dR, 0.105) * 1.25;
+  // within: a ring, a faint light across all of it, and the heart
+  I += sgLine(abs(r - 0.2), 0.008, px) + 0.05 * step(r, 0.955) + exp(-r * r * 60.0) * 1.4;
+  float zone = r > 0.85 ? 0.0 : r > 0.63 ? 1.0 : r > 0.23 ? 2.0 : 3.0, pz = clamp(written * 4.6 - zone, 0.0, 1.0), af = fract(a / 6.2832 + 0.27 * zone + 0.5);
+  return I * (step(af, pz) + (1.0 - step(1.0, pz)) * step(0.001, pz) * exp(-(af - pz) * (af - pz) * 1600.0) * 2.5);
+}
 // c: -1 to 1 across the circle. sides: the corners of its figure. turn: how far its parts have turned. written: 0 to 1.
 float sigil(vec2 c, float sides, float turn, float written, float px) {
   float r = length(c);

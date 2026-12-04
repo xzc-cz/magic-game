@@ -148,6 +148,65 @@ export function createAnthem({ base = 'music/', file = 'fate-and-fortune.ogg', f
 }
 
 /**
+ * Nadir's music (nadir.js): a cue of its own, made with a music model. It is begun as it is gathered, at such a place
+ * in it that its blow falls as they leave the ground (`drop`: where in the piece that blow is, s; `form`: how long it
+ * is gathered, s): low while it is gathered, full from the leap to the end of the fall, and cut dead in the stillness
+ * before they land. As the frames of the landing let go, its last chord (`end`: where in the piece that is, s), left
+ * to ring.
+ */
+export function createDescent({ base = 'music/', file = 'nadir.ogg', drop = 3.55, form = 3.0, end = 20.42, boost = 1.25, ctx = null } = {}) {
+  const a = new Audio();
+  a.preload = 'none'; a.src = base + file; a.volume = 0;
+  // (part: 0, none of it; 1, its body; 2, held at its last chord; 3, that chord)
+  let off = false, was = 'idle', v = 0, got = false, gain = null, tried = false, master = 1, part = 0, rung = 0;
+  const wire = () => {
+    if (tried) return;
+    tried = true;
+    try {
+      const c = ctx?.();
+      if (!c || !c.createMediaElementSource) return;
+      const src = c.createMediaElementSource(a), g = c.createGain(), lid = c.createDynamicsCompressor();
+      g.gain.value = 0;
+      Object.assign(lid.threshold, { value: -4 }); Object.assign(lid.knee, { value: 4 }); Object.assign(lid.ratio, { value: 12 }); Object.assign(lid.attack, { value: 0.004 }); Object.assign(lid.release, { value: 0.25 });
+      src.connect(g); g.connect(lid); lid.connect(c.destination);
+      gain = g; a.volume = 1;
+    } catch { gain = null; }
+  };
+  const seek = (s) => { try { a.currentTime = s; } catch { /* where it is, then */ } };
+  const put = () => { if (gain) gain.gain.value = Math.max(0, v) * boost * master; else a.volume = Math.max(0, Math.min(1, v * master)); };
+  return {
+    get piece() { return 'Nadir'; },
+    /** Turned off with the rest of the music, in the settings. */
+    set off(x) { off = Boolean(x); },
+    /** How loud, of how loud it was made (0 to 1): the player's own setting. */
+    set master(x) { master = Math.min(1, Math.max(0, Number(x) || 0)); },
+    /** The spell has been taken up: the piece is fetched, so that it is there when it is cast. */
+    ready() { if (!got) { got = true; a.preload = 'auto'; a.load(); } },
+    /** Each frame: what Nadir is doing, whether all sound is silenced, and how long the frame was by the clock on the wall. */
+    drive(n, quiet, dt) {
+      const ph = n.phase;
+      if (ph === 'form' && was !== 'form') { got = true; wire(); seek(Math.max(0, drop - form)); a.play().catch(() => {}); part = 1; }
+      // (let go early: the piece is brought to its blow as they leave the ground)
+      if (ph === 'rise' && was === 'form' && part === 1 && Math.abs(a.currentTime - drop) > 0.3) seek(drop - 0.04);
+      // (the stillness before they land: cut dead, and held at its last chord)
+      if (part === 1 && (n.still || ph === 'after')) { part = 2; v = 0; put(); a.pause(); seek(end); }
+      // (the frames of the landing let go: that chord)
+      if (part === 2 && n.since >= 0) { part = 3; rung = performance.now(); if (!(off || quiet)) a.play().catch(() => {}); }
+      if (part === 2 && ph === 'idle') part = 0;
+      was = ph;
+      const since = part === 3 ? (performance.now() - rung) / 1000 : 0, strong = 0.6 + 0.4 * Math.min(1, (n.might ?? 10.5) / 10.5);
+      if (part === 3 && since > 12) { part = 0; a.pause(); }
+      const to = off || quiet ? 0 : part === 1 ? (ph === 'form' ? 0.62 : ph === 'rise' || ph === 'aloft' || ph === 'dive' ? 1 : 0) : part === 3 ? strong * Math.min(1, Math.max(0, (12 - since) / 4)) : 0;
+      v += (to - v) * Math.min(1, dt * (part === 3 ? 40 : to > v ? 3 : ph === 'idle' ? 9 : 1.6));
+      put();
+      if (part === 1 && v < 0.004 && to === 0 && !a.paused) { a.pause(); part = 0; }
+    },
+    /** For the checks: what is playing, how far in, and how loud. */
+    get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: gain ? gain.gain.value : a.volume, wired: Boolean(gain), paused: a.paused, part }; },
+  };
+}
+
+/**
  * Doom's music (doom.js): a cue of its own. It is begun with the word, at such a place in it that its blow falls as
  * the hole opens (`hit`: where in the piece that blow is, s; `opens`: how long after the word the hole opens, s): low
  * under what is said, full while it pulls, and cut dead as they go into it.

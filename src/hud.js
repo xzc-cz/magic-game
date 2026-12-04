@@ -65,6 +65,13 @@ const EMBLEMS = {
     { d: 'M-6.4 9.4 L-4.6 6.8 M-1.2 9.6 L-0.6 5.2 M4.2 9.4 L3.2 6.4 M7.8 8.6 L6 5.6', thin: true },
     { d: 'M-3.2 4.2 h1.8 v1.6 h-1.8 Z M1.6 3 h1.5 v1.4 h-1.5 Z', fill: true },
   ],
+  // someone come down on the ground: the line they came by, and the ground giving under them
+  nadir: [
+    { d: 'M0 -11.4 L1.4 1 L-1.4 1 Z', fill: true },
+    { d: 'M0 0.4 A3 3 0 1 1 0 6.4 A3 3 0 1 1 0 0.4 Z', fill: true },
+    { d: 'M-10.4 6.4 Q-5.4 6.4 -3.6 8.8 Q0 10.8 3.6 8.8 Q5.4 6.4 10.4 6.4' },
+    { d: 'M-6.6 2.8 L-8.6 0.2 M6.6 2.8 L8.6 0.2 M-4.4 -1.4 L-5.4 -4 M4.4 -1.4 L5.4 -4', thin: true },
+  ],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
 };

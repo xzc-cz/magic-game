@@ -415,6 +415,8 @@ export function createPage(renderer, samples = 4) {
           float nfine = step(0.6, nh2) * step(abs(fract(nbt2) - 0.5) * 2.0, 0.5) * step(0.32 + 0.4 * nh2, nr);
           float ncore = 1.0 - smoothstep(nR * 0.82, nR, nr + (hash(vec2(nid, nf)) - 0.5) * nR * 0.45);
           vec3 INK = vec3(0.035, 0.012, 0.0), EMBER = vec3(0.72, 0.09, 0.01), FLAME = vec3(1.0, 0.44, 0.04), SUN = vec3(1.0, 0.8, 0.24), HOT = vec3(1.0, 0.98, 0.9);
+          // (Nadir's: the same frames in its own colours, indigo and a pale blue)
+          if (uNova.w > 0.5) { INK = vec3(0.004, 0.01, 0.045); EMBER = vec3(0.05, 0.13, 0.7); FLAME = vec3(0.12, 0.5, 1.0); SUN = vec3(0.58, 0.87, 1.0); HOT = vec3(0.93, 0.98, 1.0); }
           if (nm < 1.5) {
             float shade = 1.0 - smoothstep(0.3, 0.34, nlum);
             c = mix(HOT, INK, max(shade, nedge * 0.75));
@@ -625,7 +627,7 @@ export function createPage(renderer, samples = 4) {
       u.uDustInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.uDustCam.value.copy(camera.position); u.uDustNF.value.set(camera.near, camera.far);
     },
     /** Zenith's landing (zenith.js `nova`): which frame of its instant, and where on the picture it struck. */
-    nova(o) { const u = print.uniforms.uNova.value; if (!o || !o.on) { u.x = 0; return; } u.set(o.mode, o.k, o.frame, 0); print.uniforms.uNovaAt.value.set(o.at.x, o.at.y, o.r); },
+    nova(o) { const u = print.uniforms.uNova.value; if (!o || !o.on) { u.x = 0; return; } u.set(o.mode, o.k, o.frame, o.cold ? 1 : 0); print.uniforms.uNovaAt.value.set(o.at.x, o.at.y, o.r); },
     /** Zenith (zenith.js `sear`): where its sun is and how big, how hard the air wavers with it (`power`), and how far the day has gone white-gold (`noon`). `now`: the world's clock. */
     sear(camera, o, now) {
       const u = print.uniforms.uSear.value, b = print.uniforms.uSearB.value;

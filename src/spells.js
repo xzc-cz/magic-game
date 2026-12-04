@@ -45,6 +45,7 @@ export const SPELLS = [
   { key: 'doom', name: 'Doom', colour: '#e8262a', pour: false, sides: 13, sandbox: true, says: 'One word, said as if it were nothing. Then a hole opens in the sky and takes everything: the meadow, the other wizard, and you.', cast: 'Press once. There is no stopping it' },
   { key: 'domain', name: 'Shrine', colour: '#ff3b3b', pour: false, sides: 5, sandbox: true, says: 'A dome of dark red closes over everything near, and all that stands in it is cut, over and over.', cast: { keys: 'Hold, then press 1 for the slow one, 2 for the fast', pad: 'Hold, then a shoulder or the d-pad: left for the slow one, right for the fast' } },
   { key: 'colossus', name: 'Colossus', colour: '#ffd27a', pour: false, sides: 10, sandbox: true, says: 'A giant written in light stands up behind you, and brings his staff down the way you face.', cast: 'Hold to raise him, let go for the blow' },
+  { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
 ].filter((s) => s.key !== 'colossus' || COLOSSUS);
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
@@ -57,19 +58,19 @@ export const AS_MADE = ['domain', 'doom', 'explosion', 'singularity', 'tornado',
 export const CARRIED = ((n) => (n >= 1 && n < KEYS.length ? Math.floor(n) : KEYS.length))(Number(new URLSearchParams(location.search).get('keys')));
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom = null, domain = null, camera, walker, dom, onSelect, carried, onBar, own = () => true }) {
+export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir = null, doom = null, domain = null, camera, walker, dom, onSelect, carried, onBar, own = () => true }) {
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
   let aimed = null, origin = null;
-  let selected = 0, down = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false, moon = false, noon = false;
+  let selected = 0, down = false, gripped = false, spent = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false, moon = false, noon = false, dove = false;
   const beamTo = V(0, 0, -1);
   // The bar: the spells the staff carries, one to a key, out of all there are (`carried`: which, as they were left;
   // without it, those it carries as made, `AS_MADE`). A spell taken up that is not on it takes the place
   // of the one that was in hand.
   const bar = [...new Set((carried ?? AS_MADE.map((k) => SPELLS.findIndex((s) => s.key === k))).filter((i) => Number.isInteger(i) && i >= 0 && i < SPELLS.length))].slice(0, CARRIED);
   for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
-  const select = (i) => { if (doom?.locked) return; const was = selected; if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  const select = (i) => { if (doom?.locked) return; const was = selected; if (time && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
@@ -158,10 +159,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     from(v) { origin = v ? (origin ?? new THREE.Vector3()).copy(v) : null; },
     get busy() { return bolts.length + gusts.length; },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); domain?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
+    reset() { bolts.length = 0; gusts.length = 0; if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
-    blast, hole, twister, cleave, giant, gather, zenith, doom, domain,
+    blast, hole, twister, cleave, giant, gather, zenith, nadir, doom, domain,
     update(dt, realDt = dt) {
       const spell = SPELLS[selected], col = cols[selected];
       camera.getWorldDirection(dir);
@@ -181,7 +182,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // Time: pressed it stops, held it is wound back, pressed again it is let go (time.js)
         time?.hold(down, realDt, walker.feet, tip);
         // (a bolt or a gust that was on its way when time was wound back is unmade)
-        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); domain?.clear(); }
+        if (time?.phase === 'back') { bolts.length = 0; gusts.length = 0; gather?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); }
         hold = 0;
         // (the seal another spell left on the ground would stand there for as long as time did: it goes out)
         if (time && time.phase !== 'idle') { power = 1.6 + 0.5 * time.back; circle = 1; sealPower = Math.max(0, sealPower - realDt * 2.5); }
@@ -243,6 +244,25 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
           if (zenith.aiming) { target = zenith.aim; seal = 0.45 + 0.55 * h; U.uSeal.value.z = zenith.reach; }
         }
         if (zenith.kick > 0) kick = Math.max(kick, 1.7 * zenith.kick);
+        hold = 0;
+      } else if (spell.key === 'nadir' && nadir) {
+        // Nadir: held, power is drawn in and they go up, and wait there. Let go then (having held all the way up), or
+        // pressed again (having let go on the way), they come down where they look (nadir.js). Let go while it is
+        // still being gathered: a leap, and a smaller blow. (A press that sent them down does not begin the next.)
+        const pressed = down && !gripped, loosed = !down && gripped; gripped = down;
+        if (!down) spent = false;
+        if (!dove) { if (down && !spent && cooldown <= 0 && !nadir.busy) { dove = true; nadir.begin(walker); } }
+        else if (nadir.phase === 'form') { if (!down) { dove = false; nadir.release(); cooldown = 3; } }
+        else if (nadir.phase === 'aloft') { if (pressed || loosed || nadir.hold(dt)) { spent = down; dove = false; nadir.release(); cooldown = 3; } }
+        else if (nadir.phase !== 'rise') dove = false;
+        nadir.grip(down);
+        if (dove || nadir.aiming) {
+          const h = nadir.heat; power = 1.2 + 1.6 * h + 0.25 * Math.sin(U.uNow.value * 23); circle = nadir.phase === 'form' ? nadir.reach : 0.3 + 0.7 * h;
+          // (its circle: under their feet while it is gathered, then on the ground where they will land, as wide as what it will break)
+          if (nadir.aiming) { target = nadir.aim; seal = 0.45 + 0.55 * h; U.uSeal.value.z = nadir.mark; }
+          else { target = nadir.under; seal = nadir.padOn; U.uSeal.value.z = nadir.pad; }
+        }
+        if (nadir.kick > 0) kick = Math.max(kick, 1.7 * nadir.kick);
         hold = 0;
       } else if (spell.key === 'gather' && gather) {
         // Gather: held, the meadow goes up to the bead before the sun; let go, what it has made falls (gather.js)
@@ -447,10 +467,11 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       hole.update(dt, realDt, camera.position);
       gather?.update(dt, realDt, camera);
       zenith?.update(dt, realDt, camera);
+      nadir?.update(dt, realDt, camera, tip);
       doom?.update(dt, realDt, camera);
       domain?.update(dt, realDt, camera.position, Boolean(time && time.phase !== 'idle'), walker.feet);
       twister.update(dt, realDt, camera.position);
-      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1 = gather && gather.light.power > bl0.power ? gather.light : bl0, bl2 = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl = domain && domain.light.power > bl3.power ? domain.light : bl3;
+      const hl = hole.light.power >= twister.light.power ? hole.light : twister.light, bl0 = blast.light.power >= hl.power ? blast.light : hl, bl1 = gather && gather.light.power > bl0.power ? gather.light : bl0, bl2z = zenith && zenith.light.power > bl1.power ? zenith.light : bl1, bl2 = nadir && nadir.light.power > bl2z.power ? nadir.light : bl2z, bl3 = doom && doom.light.power > bl2.power ? doom.light : bl2, bl = domain && domain.light.power > bl3.power ? domain.light : bl3;
       if (bl.power > flash.power * flash.power) lamp(1, bl.x, bl.y, bl.z, bl.r, bl.c, bl.power); else lamp(1, flash.x, flash.y, flash.z, flash.r, flash.c, flash.power * flash.power);
       const [ground, tree] = fire.lamps();
       lamp(2, ground.x, ground.y, ground.z, 15, [2.2, 0.85, 0.2], ground.power);
@@ -459,7 +480,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       // (a blast leaves its circle branded on the burnt ground for a while)
       let branded = false;
       if (seal <= 0 && blast.brand > 0) { branded = true; target = blast.centre; seal = blast.brand; U.uSeal.value.z = 12; }
-      U.uSealSides.value = branded ? 8 : spell.sides;
+      U.uSealSides.value = branded ? 8 : spell.key === 'nadir' ? -3 : spell.sides; U.uSealWritten.value = nadir ? nadir.padWritten : 1;
       sealPower += ((seal > 0 ? seal : 0) - sealPower) * Math.min(1, dt * (seal > 0 ? 8 : 5));
       if (target) { U.uSeal.value.x = target.x; U.uSeal.value.y = target.z; }
       U.uSeal.value.w = sealPower; if (branded) U.uSealCol.value.set(3.4, 0.75, 0.1); else if (spell.key === 'tornado' && twister.fire > 0.3) U.uSealCol.value.set(5, 1.4, 0.3); else if (spell.key === 'growth') U.uSealCol.value.set(0.85, 1.35, 0.4); else if (spell.key === 'explosion') U.uSealCol.value.set(7, 1.6, 0.3); else U.uSealCol.value.set(col.r * 2.4, col.g * 2.4, col.b * 2.4);

@@ -100,6 +100,9 @@
       /* The Cleave's brush is out: what to do with it, said small under the middle of the view. */
       #cut-tip { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); z-index: 4; font-size: 1.5vh; letter-spacing: 0.22em; text-transform: uppercase; color: #f1d9a4; text-shadow: 0 0 0.8vh #110c22, 0 0.1vh 0.3vh #110c22; pointer-events: none; opacity: 0.85; }
       body.titled #cut-tip, body.shot #cut-tip, body.menued #cut-tip { display: none; }
+      #dive-tip { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%); z-index: 4; font-size: 2.7vh; letter-spacing: 0.2em; text-transform: uppercase; white-space: nowrap; color: #f6e3b4; text-shadow: 0 0 1vh #110c22, 0 0 0.5vh #110c22, 0 0.15vh 0.3vh #110c22; pointer-events: none; animation: dive-tip 1.1s ease-in-out infinite; }
+      @keyframes dive-tip { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
+      body.titled #dive-tip, body.shot #dive-tip, body.menued #dive-tip { display: none; }
       #grab { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 4; padding: 1.2vh 2.6vh; border-radius: 0.6vh; background: rgba(17, 12, 34, 0.8); color: #f6ead0; box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.55);
         font: 1.8vh 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.3em; text-transform: uppercase; pointer-events: none; }
       #begin { font-size: 1.9vh; letter-spacing: 0.36em; margin-right: -0.36em; animation: breathe 2.6s ease-in-out infinite; }
@@ -307,7 +310,7 @@
       /* how it is chosen from: said small, in a corner */
       #book .tip { position: absolute; right: 3vh; bottom: 1.8vh; max-width: calc(50vw - var(--u) * 39 - 4vh); font-size: 1.3vh; line-height: 1.7; letter-spacing: 0.22em; text-transform: uppercase; text-align: right; text-wrap: balance; color: #f1d9a4; text-shadow: 0 0 0.8vh #110c22, 0 0.1vh 0.3vh #110c22; opacity: 0.8; }
       /* (while it is up, nothing else is written over the picture) */
-      body.booked #spells, body.booked #hint, body.booked #aim, body.booked #reset-tip, body.booked #cut-tip { visibility: hidden; }
+      body.booked #spells, body.booked #hint, body.booked #aim, body.booked #reset-tip, body.booked #cut-tip, body.booked #dive-tip { visibility: hidden; }
       body.shot #book { display: none; }
       #hint.off { display: none; }
       .shot #spells, .shot #aim, .shot #hint { display: none; }
@@ -349,6 +352,7 @@
     <div id="grab" hidden>Click to play</div>
     <div id="seek" hidden>Looking for a rival</div>
     <div id="cut-tip" hidden>Drag to cut</div>
+    <div id="dive-tip" hidden></div>
     <div id="hint">WASD move &middot; Shift dashes, hold to sprint &middot; Space jump &middot; Left button casts, hold for more<br>1 to 9 or the wheel changes spell &middot; Tab opens the book of spells &middot; V changes the view &middot; P pauses &middot; H hides this</div>
     <script type="module" src="/src/main.js"></script>
   </body>

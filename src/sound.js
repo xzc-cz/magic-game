@@ -1091,6 +1091,190 @@ export function createSound({ offline = 0 } = {}) {
       sp('leaves', { at: at + 0.15, gain: 0.5 * v, rate: 0.9, shape: [[0, 1], [1.5, 0.5], [3, 0.001]] })?.stop(at + 3.2);
     }
   }
+  // ---- Nadir (nadir.js): power drawn in (a glass singing that climbs, a riser timed to end as they leave the
+  // ground, beats that quicken, lightning coming in); the leap; the wind up there, and each circle as it is written;
+  // the fall through them; the stillness before they land, with the world hushed and the blow heard coming backwards;
+  // and the landing. The game's own recordings, put together for it. ----
+  let dive = null, nadirRiser = null, nadirZapped = 0, nadirStruck = 0, nadirRumbled = 0;
+  const nadirVoices = [];
+  /** How loud all of it is, of how loud each part of it was first made: so that it stands where Zenith and Gather stand (measured: tools/cast.mjs --sound). */
+  const NV = 0.73;
+  const np = (name, o) => { const v = play(name, { ...o, gain: (o.gain ?? 1) * NV }); if (v) { if (nadirVoices.length > 200) nadirVoices.splice(0, 100); nadirVoices.push(v); } return v; };
+  const nadirCut = (v, at, fade = 0.03) => { if (!v) return; try { v.level.gain.cancelScheduledValues(at); v.level.gain.setTargetAtTime(0, at, fade / 3); v.stop(at + fade + 0.05); } catch { /* it had ended */ } };
+  function nadirHush(fade) {
+    const at = t();
+    for (const v of nadirVoices) nadirCut(v, at, fade);
+    nadirVoices.length = 0; nadirRiser = null;
+  }
+  function nadirShut(fade = 0.3) { if (!dive) return; const at = t(), v = dive; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const x of v.stuff) x?.stop(at + fade * 2 + 0.1); dive = null; }
+  function nadirFeed(n) {
+    const at = t(), ph = n.phase, on = ph === 'form' || ph === 'rise' || ph === 'aloft' || ph === 'dive';
+    if (on && !dive) {
+      // (into the world's mix, not past it: so that the hush before they land hushes these too)
+      const bus = G(NV), stuff = [];
+      chain(bus, mix); chain(bus, G(0.25), roomIn);
+      const loop = (name, rate) => { const g = G(0), v = play(name, { at, loop: true, rate, to: g }); g.connect(bus); if (v) stuff.push(v); return { g, s: v }; };
+      dive = { bus, stuff, hum: loop('wardhum', 0.55), low: loop('quake', 0.7), air: loop('rush', 0.6), fire: loop('firewind', 0.7), high: loop('whistle', 1.2) };
+    }
+    if (!dive) return;
+    if (!on) { nadirShut(0.08); return; }
+    hushed(12);
+    const c = 0.09, rush = n.rush ?? 0, set = (l, gain, rate) => { l.g.gain.setTargetAtTime(gain, at, c); if (l.s && rate) l.s.playbackRate.setTargetAtTime(rate, at, 0.15); };
+    if (ph === 'form') {
+      const k = Math.min(1, n.heat / 0.35);
+      set(dive.hum, 0.09 + 0.36 * k, 0.5 + 0.35 * k); set(dive.low, 0.1 + 0.5 * k * k, 0.6 + 0.3 * k); set(dive.air, 0.2 * k * k, 0.5 + 0.4 * k); set(dive.fire, 0); set(dive.high, 0.16 * k, 0.9 + 0.5 * k);
+    } else if (ph === 'rise') {
+      set(dive.hum, 0.45, 0.95); set(dive.low, 0.4 * rush); set(dive.air, Math.min(1.4, 0.4 + 1.2 * rush), 0.8 + 0.5 * rush); set(dive.fire, 0.5 * rush, 0.9); set(dive.high, 0.45, 1.3);
+    } else if (ph === 'aloft') {
+      const b = Math.max(0, (n.heat - 0.35) / 0.65);
+      set(dive.hum, 0.16 + 0.3 * b, 0.9 + 0.55 * b); set(dive.low, 0.06 + 0.18 * b, 0.6); set(dive.air, 0.09, 0.5); set(dive.fire, 0); set(dive.high, 0.24 + 0.1 * b, 1.0 + 0.2 * b);
+    } else {
+      set(dive.hum, 0.5, 1.5 + 0.4 * rush); set(dive.low, 0.6 * rush, 0.9); set(dive.air, Math.min(1.6, 0.45 + 1.0 * rush), 0.7 + 0.8 * rush); set(dive.fire, 0.3 + 0.9 * rush, 0.7 + 0.5 * rush); set(dive.high, 0.5 + 0.45 * rush, 1.2 + 0.7 * rush);
+    }
+  }
+  function nadirCue(what, o = {}) {
+    const at = t();
+    if (what === 'nadirClear') { nadirHush(0.18); nadirShut(0.12); hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(1, at, 0.05); return; }
+    if (what === 'nadirForm') {
+      nadirHush(1.0);
+      // (a riser, played at the rate that brings it to its peak as they leave the ground)
+      const b = buffers.riser;
+      if (b) nadirRiser = np('riser', { at, gain: 0.42, rate: b.duration / ((o.T ?? 3) + 0.05), air: 0.3 });
+      np('glint', { at, gain: 0.3, rate: 0.6, air: 0.4 });
+      np('wardup', { at, gain: 0.36, rate: 0.7 });
+    } else if (what === 'nadirBeat') {
+      // one beat of it: a low thud, felt more than heard, and from part way on lightning coming in with it
+      const k = o.k ?? 0;
+      pulse(at, 0.2 + 0.45 * k, mix);
+      np('thump', { at, gain: 0.22 + 0.36 * k, rate: 0.55 + 0.25 * k });
+      if (k > 0.15) np('zap', { at: at + 0.02, gain: 0.1 + 0.28 * k, rate: 0.9 + 0.5 * R(), pan: R() * 1.6 - 0.8, air: 0.3, shape: [[0, 1], [0.25, 0.4], [0.5, 0.001]] })?.stop(at + 0.6);
+      if (k > 0.5) np('rockhit', { at: at + 0.03, gain: 0.22 * k, rate: 0.7 + 0.3 * R(), pan: R() - 0.5 });
+    } else if (what === 'nadirPulse') {
+      // aloft: one beat of what is gathered there, in the circles
+      const k = o.k ?? 0;
+      pulse(at, 0.2 + 0.4 * k, mix);
+      np('thump', { at, gain: 0.34 + 0.4 * k, rate: 0.8 + 0.3 * k });
+      np('wardzap', { at, gain: 0.1 + 0.2 * k, rate: 0.7 + 0.5 * k, air: 0.4, shape: [[0, 1], [0.25, 0.4], [0.5, 0.001]] })?.stop(at + 0.6);
+    } else if (what === 'nadirGround') {
+      // the ground gives under them
+      np('rockhit', { at, gain: 0.5, rate: 0.6 });
+      np('dust', { at: at + 0.05, gain: 0.3, rate: 1.1 });
+    } else if (what === 'nadirOut') {
+      nadirCut(nadirRiser, at, 0.15); nadirRiser = null;
+      np('swoosh', { at, gain: 0.3, rate: 1.4 });
+    } else if (what === 'nadirRise') {
+      // they leave the ground: the riser cut off at its peak, a blast of brass, the ground struck, and the rush upward
+      const big = o.big ?? 1;
+      nadirCut(nadirRiser, at, 0.04); nadirRiser = null;
+      np('braam', { at, gain: 0.8 * big, air: 0.3, hills: 0.4 });
+      np('boom', { at, gain: 0.75 * big, rate: 0.9, air: 0.3, hills: 0.5 });
+      np('slam', { at, gain: 0.8 * big, rate: 0.6 });
+      np('crack', { at, gain: 0.6 * big, rate: 0.9, air: 0.3 });
+      duck(at, 0.6, 0.3);
+      np('thump', { at, gain: 0.7, rate: 0.6, to: head });
+      np('snap', { at, gain: 0.5, rate: 0.9, to: head });
+      np('swoosh', { at: at + 0.08, gain: 0.9, rate: 0.75 });
+      np('rockbreak', { at: at + 0.02, gain: 0.6 * big, rate: 0.7 });
+      np('dust', { at: at + 0.2, gain: 0.5 });
+    } else if (what === 'nadirPierce') {
+      // through the clouds
+      np('thunder', { at, gain: 0.6, rate: 1.2, air: 0.4, hills: 0.5, shape: [[0, 1], [0.8, 0.5], [2.2, 0.001]] })?.stop(at + 2.3);
+      np('swoosh', { at, gain: 0.6, rate: 1.3 });
+    } else if (what === 'nadirGate') {
+      // a circle written in the air: the swish and the note a circle of the blast has, each higher than the last, and a weight under it
+      const i = Math.max(0, Math.min(5, o.i ?? 0));
+      seal(i, at, 0.85);
+      np('slam', { at: at + 0.25, gain: 0.3 + 0.07 * i, rate: 0.75 - 0.05 * i, air: 0.4 });
+      np('glint', { at, gain: 0.3, rate: 0.8 + 0.12 * i, air: 0.4 });
+    } else if (what === 'nadirZap') {
+      if (at - nadirZapped < 0.14) return; nadirZapped = at;
+      np('zap', { at, gain: 0.08 + 0.16 * (o.k ?? 0.5), rate: 1.0 + 0.7 * R(), pan: R() * 1.6 - 0.8, air: 0.4, shape: [[0, 1], [0.2, 0.3], [0.4, 0.001]] })?.stop(at + 0.5);
+    } else if (what === 'nadirRumble') {
+      // lightning in the clouds they gathered: thunder, a way off
+      if (at - nadirRumbled < 0.7) return; nadirRumbled = at;
+      const { pan, near } = hear(o);
+      np('thunder', { at: at + 0.1, gain: 0.16 + 0.22 * near, rate: 0.75 + 0.4 * R(), low: 1400, pan, air: 0.4, hills: 0.6, shape: [[0, 1], [1.2, 0.5], [3, 0.001]] })?.stop(at + 3.2);
+    } else if (what === 'nadirDive') {
+      // let go: a blade drawn, and the air torn
+      duck(at, 0.6, 0.25);
+      np('slash', { at, gain: 0.5, rate: 0.7, to: head });
+      np('swoosh', { at, gain: 1.0, rate: 0.6 });
+      np('crack', { at, gain: 0.4, rate: 1.2, air: 0.3 });
+    } else if (what === 'nadirThrough') {
+      // through a circle: it breaks, a burst of magic and a crack, each higher than the last
+      const i = o.i ?? 0;
+      duck(at, 0.6, 0.16);
+      np('slain', { at, gain: 0.55, rate: 0.75 + 0.13 * i, to: head });
+      np('wardzap', { at, gain: 0.62, rate: 0.8 + 0.1 * i, air: 0.3 });
+      np('thump', { at, gain: 0.78, rate: 0.7 + 0.08 * i });
+      np('shing', { at, gain: 0.22, rate: 0.8 + 0.1 * i, air: 0.4 });
+    } else if (what === 'nadirBrink') {
+      // Everything stops. The world is hushed; what is heard is in the head: one thin high note, and the blow to come, backwards, swelling up to the instant of it
+      const L = o.lasts ?? 0.7;
+      env(hush.gain, at, [[0, 1], [0.03, 0.03], [L - 0.04, 0.03], [L, 1]]);
+      nadirHush(0.06);
+      np('bladering', { at, gain: 0.1, rate: 1.2, to: head, shape: [[0, 0.6], [L * 0.8, 1], [L, 0.001]] })?.stop(at + L + 0.05);
+      const b = buffers.boom;
+      if (b) { const d = Math.min(L, b.duration); np('boom', { at: at + L - d, rev: true, from: b.duration - d, gain: 0.7, to: head, shape: [[0, 0.01], [d * 0.5, 0.06], [d * 0.85, 0.45], [d, 1]] }); }
+    } else if (what === 'nadirImpact') {
+      // They land: the blow Zenith's sun lands with, and over it a film's (a designed impact, brass, and the long fall after)
+      hush.gain.cancelScheduledValues(at); hush.gain.setValueAtTime(1, at);
+      const { pan, near } = hear(o), big = Math.min(1, (o.R ?? 9) / 9), level = 1.24 * (0.75 + 0.25 * near) * (0.4 + 0.6 * big);
+      np('impact', { at, gain: 1.0 * level, rate: 0.85, air: 0.3, hills: 0.5 });
+      np('cuthit', { at, gain: 0.8 * level, rate: 0.8, air: 0.3 });
+      np('braam', { at: at + 0.05, gain: 0.7 * level, rate: 0.7, air: 0.3, hills: 0.5 });
+      np('downer', { at: at + 0.4, gain: 0.55 * level, rate: 0.9, air: 0.3 });
+      np('boom', { at, gain: 1.0 * level, rate: 0.6, pan: pan * 0.4, air: 0.35, hills: 0.5 });
+      np('boom', { at: at + 0.35, gain: 0.7 * level, rate: 0.42, pan: -pan * 0.3, air: 0.4, hills: 0.7 });
+      np('thunder', { at: at + 0.1, gain: 0.7 * level, rate: 0.7, air: 0.4, hills: 0.6 });
+      np('thunder', { at: at + 1.1, gain: 0.5 * level, rate: 0.5, air: 0.5, hills: 0.8 });
+      np('rockbreak', { at, gain: 0.9 * level, rate: 0.45, pan: pan * 0.5 });
+      np('slam', { at, gain: 0.95 * level, rate: 0.4, air: 0.3 });
+      np('deep', { at, gain: 1.0 * level, rate: 0.6 });
+      np('dark', { at: at + 0.4, gain: 0.7 * level, rate: 0.6 });
+      np('quake', { at, gain: 1.3 * level, rate: 0.8, low: 280, shape: [[0, 1], [2, 0.7], [4, 0.3], [7, 0.08], [10, 0.001]] })?.stop(at + 10.5);
+      np('rubble', { at: at + 0.25, gain: 0.9 * level, rate: 0.85, pan: pan * 0.7, air: 0.25 });
+      np('rubble', { at: at + 1.8, gain: 0.5 * level, rate: 0.7, pan: -pan * 0.4, air: 0.3 });
+      np('dust', { at: at + 1.2, gain: 0.7 * level, pan: pan * 0.5, air: 0.2 });
+      np('far', { at: at + 0.9, gain: 0.45 * level, rate: 0.8, low: 1500, pan: -pan * 0.5, shape: [[0, 1], [3, 0.5], [7, 0.02]] })?.stop(at + 8.5);
+      np('tail', { at: at + 0.06, gain: 0.5 * level, rate: 0.7, air: 0.3, shape: [[0, 1], [2, 0.7], [4.5, 0.3], [8, 0.07], [13, 0.003]] })?.stop(at + 14);
+      np('fireball', { at: at + 0.05, gain: 1.0 * level, rate: 0.5, air: 0.3 });
+      np('fireball', { at: at + 0.4, gain: 0.8 * level, rate: 0.42, air: 0.3 });
+      np('firewind', { at: at + 0.4, gain: 0.75 * level, rate: 0.6, shape: [[0, 1], [2.5, 0.6], [5.5, 0.22], [10, 0.001]] })?.stop(at + 10.5);
+    } else if (what === 'nadirShock') {
+      // the frames let go, and its shock sets out: a crack over the place
+      np('crack', { at, gain: 0.9 * (0.5 + 0.5 * o.near), rate: 0.7, air: 0.3 });
+      np('thunder', { at, gain: 0.7 * (0.5 + 0.5 * o.near), rate: 1.3, air: 0.35, shape: [[0, 1], [0.6, 0.5], [1.4, 0.001]] })?.stop(at + 1.5);
+    } else if (what === 'nadirFront') {
+      // its first front is on them: one hard blow, in the head
+      duck(at, 0.55, 0.3);
+      np('snap', { at, gain: 0.5, rate: 0.8, to: head });
+      np('thump', { at, gain: 0.6, rate: 0.5, to: head });
+      np('shock', { at, gain: 0.3, rate: 0.75 });
+    } else if (what === 'nadirStrike') {
+      // lightning comes down near where they landed
+      if (at - nadirStruck < 0.1) return; nadirStruck = at;
+      const { pan, near } = hear(o);
+      np('crack', { at, gain: 0.24 + 0.42 * near, rate: 0.8 + 0.4 * R(), pan, air: 0.3 });
+      np('thunder', { at: at + 0.04, gain: 0.22 + 0.32 * near, rate: 0.9 + 0.4 * R(), pan, air: 0.4, hills: 0.5, shape: [[0, 1], [0.9, 0.5], [2.4, 0.001]] })?.stop(at + 2.5);
+    } else if (what === 'nadirGale') {
+      // its wind goes over whoever is watching, howling, and dies away
+      const L = o.lasts ?? 2.4, v = 0.9 * (0.75 + 0.5 * o.near);
+      np('swoosh', { at, gain: 0.9 * v, rate: 0.5 });
+      np('gusts', { at, gain: 1.2 * v, rate: 1.3, shape: [[0, 0.5], [0.25, 1], [L * 0.5, 0.7], [L, 0.25], [L + 1.4, 0.001]] })?.stop(at + L + 1.5);
+      np('whistle', { at, gain: 0.8 * v, rate: 1.25, shape: [[0, 0.3], [0.4, 1], [L * 0.6, 0.6], [L + 1, 0.001]] })?.stop(at + L + 1.1);
+      np('wind', { at, gain: 1.1 * v, rate: 1.15, shape: [[0, 0.6], [0.3, 1], [L, 0.4], [L + 2.5, 0.001]] })?.stop(at + L + 2.6);
+      np('rush', { at, gain: 0.9 * v, rate: 0.8, shape: [[0, 0.5], [0.3, 1], [L, 0.3], [L + 1.2, 0.001]] })?.stop(at + L + 1.3);
+      np('dust', { at: at + 0.1, gain: 0.8 * v, rate: 0.9 });
+      np('leaves', { at: at + 0.15, gain: 0.5 * v, rate: 0.9, shape: [[0, 1], [1.5, 0.5], [3, 0.001]] })?.stop(at + 3.2);
+    } else if (what === 'nadirBack') {
+      // their own eyes again, in the bottom of the hollow: what is left of it singing, embers, and the last of the lightning
+      np('wardup', { at, gain: 0.6, rate: 0.6 });
+      np('wardhum', { at, gain: 0.34, rate: 0.6, loop: true, shape: [[0, 0.2], [0.4, 1], [3, 0.4], [6.5, 0.001]], bend: [1.6, 6.5] })?.stop(at + 6.7);
+      np('stove', { at, gain: 0.5, rate: 0.9, loop: true, shape: [[0, 0.3], [0.5, 1], [4, 0.5], [8, 0.001]] })?.stop(at + 8.2);
+      for (let i = 0; i < 4; i++) np('shock', { at: at + 0.3 + 0.7 * i + 0.3 * R(), gain: 0.3 - 0.05 * i, rate: 0.9 + 0.4 * R(), pan: R() * 1.4 - 0.7, shape: [[0, 1], [0.3, 0.4], [0.6, 0.001]] })?.stop(at + 2 + 0.7 * i + 1);
+    }
+  }
   // Doom (doom.js). A first pass, all of it the game's own recordings put together anew: everything hushed as it is
   // said; a crack and a long fall of thunder as it opens; wind that rises for as long as it pulls; the ground heard
   // tearing; and nothing at all once they are in it.
@@ -1173,6 +1357,7 @@ export function createSound({ offline = 0 } = {}) {
     if (what.startsWith('doom')) { doomCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     if (what.startsWith('sun')) { sunCue(what, o); return; }
+    if (what.startsWith('nadir')) { nadirCue(what, o); return; }
     const at = t();
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
     // and the world falls silent for the frozen instant; then the cut lands, a deep heavy hit, and stone grinds as
@@ -1557,7 +1742,7 @@ export function createSound({ offline = 0 } = {}) {
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
-    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith }) {
+    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir }) {
       if (time) timeFeed(time, dt);
       const m = camera.matrixWorld.elements;
       eye.x = camera.position.x; eye.y = camera.position.y; eye.z = camera.position.z; eye.rx = m[0]; eye.rz = m[2];
@@ -1566,6 +1751,7 @@ export function createSound({ offline = 0 } = {}) {
       if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle')) hushed(10);
       if (gather) moonFeed(gather);
       if (zenith) sunFeed(zenith);
+      if (nadir) nadirFeed(nadir);
       if (cast?.pour === 'frost') hushed(3, 5);
       if (cast) {
         // a different spell taken up: a small swish, and no more
