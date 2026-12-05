@@ -67,7 +67,7 @@ const CSS = `
   #duel.boss .said { transition: opacity 1.2s ease; padding: 0 6vw; }
   body.shot #duel.boss { display: none; }`;
 
-export function createBossHud({ camera, name, kicker = '', health, you = 100, carried = () => [], state = null, dashes = 0, dash = null }) {
+export function createBossHud({ camera, name, kicker = '', health, you = 100, carried = () => [], state = null, dashes = 0, dash = null, yours = 1, his: hisIs = 1 }) {
   // (`carried`: the spells in hand, as the fight's life has them: [{ k, art, c, key }]; `state(k)`: how each stands)
   let hud = null, el = null, built = null;
   const style = document.createElement('style'); style.textContent = CSS;
@@ -111,6 +111,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** A blow of yours takes so much from him, there (kind: constellation, earth, blast, sun, cleave: how it is written). Says whether it ended him. */
     hit(amount, kind, at) {
       if (B.hp <= 0 || amount <= 0) return false;
+      amount *= yours;   // (the fight's level: main.js `LEVELS`)
       this.meet();
       const was = B.hp; B.hp = Math.max(0, B.hp - amount);
       B.hold = HOLD; B.flash = 1; B.string += was - B.hp; B.since = 0;
@@ -122,7 +123,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
     /** A blow of his takes so much from you. */
     /** Practice: his blows are shown but take nothing from you. */
     set practice(v) { practice = Boolean(v); }, get practice() { return practice; },
-    hurt(amount, at) { if (me.hp <= 0 || B.hp <= 0) return; if (practice) { me.hurt = 0.6; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); return; } me.hp = Math.max(0, me.hp - amount); me.hurt = 1; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); if (me.hp <= 0) { B.over = 0; said = 'You fell'; } },
+    hurt(amount, at) { if (me.hp <= 0 || B.hp <= 0) return; amount *= hisIs; if (practice) { me.hurt = 0.6; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); return; } me.hp = Math.max(0, me.hp - amount); me.hurt = 1; hud.harm({ who: 'you', amount, kind: 'fire', at, mine: false }); if (me.hp <= 0) { B.over = 0; said = 'You fell'; } },
     /** Fallen: how the fight is had again (what is written under what is said; nothing, it goes). And how dark it all is (0 to 1). */
     set again(html) { if (html === againIs) return; againIs = html; if (html) again.innerHTML = html; again.classList.toggle('on', Boolean(html)); },
     /** He is ended: how long it took, written where it was said (nothing, it goes). */

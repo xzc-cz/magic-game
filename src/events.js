@@ -5,8 +5,8 @@
 //   quick_match      { result, seconds }               a quick match's looking ends: found, or gave_up
 //   duel_ended       { result, seconds, top_spells }   a duel with another player ends, as this side saw it: won, lost or left
 //   quality_picked   { quality, auto }                 the measure of quality is chosen: by the player, or found by the game
-//   boss_started     { boss, practice }                a boss fight begins
-//   boss_ended       { boss, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
+//   boss_started     { boss, level, practice }         a boss fight begins (level: easy, normal or hard)
+//   boss_ended       { boss, level, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
 // Patch takes strings, numbers and true or false, and drops an event with anything else in it: a prop with no value
 // (null) is left out here instead, and a list is said as one string (`topOf`).
 

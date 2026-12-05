@@ -413,7 +413,12 @@ let woundLife = 1;
 // `&heat=0..1` holds it at one place)
 let heatAt = q.has('heat') ? Math.min(1, Math.max(0, Number(q.get('heat')) || 0)) : null, heat = heatAt ?? 0;
 const DASHES = { most: 6, fill: 2.2, air: 4.8, rest: 0.6 };
-const bossHud = titan && !versus ? createBossHud({ camera, name: BOSS.name, kicker: BOSS.kicker, health: BOSS.health, dashes: DASHES.most, dash: () => hop,
+// (how hard the fight is: what his blows take from you (`his`), and what yours take from him (`yours`), are so many
+// times what they are in the hardest, which is the fight as it was made. `?level=`; else the one last chosen on the
+// boss fights' page; else the middle one. 5 December: in its first hour one fight in two hundred was won.)
+const LEVELS = { easy: { his: 0.3, yours: 2.5 }, normal: { his: 0.6, yours: 1.5 }, hard: { his: 1, yours: 1 } }, LEVEL_KEPT = 'small-magic.boss.level';
+const level = (() => { let l = q.get('level'); if (!LEVELS[l]) try { l = localStorage.getItem(LEVEL_KEPT); } catch { /* nothing kept */ } return LEVELS[l] ? l : 'normal'; })();
+const bossHud = titan && !versus ? createBossHud({ camera, name: BOSS.name, kicker: BOSS.kicker, health: BOSS.health, yours: LEVELS[level].yours, his: LEVELS[level].his, dashes: DASHES.most, dash: () => hop,
   carried: () => spells.bar.map((i, slot) => ({ k: SPELLS[i].key, art: SPELLS[i].art ?? String(i + 1), c: SPELLS[i].colour, key: KEYS[slot] })),
   state: (k) => { const sel = SPELLS[spells.selected]?.key === k; if (k === 'time' && time.only && time.phase === 'still') return { left: 0, sel, on: true, g: time.stopLeft }; return { left: spells.waitOf(k), sel, on: sel && Boolean(spells.cast?.holding), g: sel ? spells.cast?.charge ?? 0 : 0 }; } }) : null;
 if (titan && !versus) {
@@ -622,6 +627,8 @@ function resetMeadow(asked = false) {
 }
 /** He is beaten: when how long it took is written (s after), when what can be done next is; and where the best is kept. */
 const WON = { time: 12, ask: 15, kept: 'small-magic.boss.sun' };
+/** Where the best time at a level is kept (the hardest's is where the only one was, for it was won in that fight). */
+const keptAt = (l) => WON.kept + (l === 'hard' ? '' : `.${l}`);
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again; while he stands it is not to be had (but with ?dev). */
@@ -633,13 +640,13 @@ const bout = { on: false, by: {} };
 function boutBegins() {
   if (!bossHud || bout.on) return;
   bout.on = true; bout.by = {};
-  track('boss_started', { boss: 'hyperion', practice: bossHud.practice });
+  track('boss_started', { boss: 'hyperion', level, practice: bossHud.practice });
 }
 function boutEnds(result, by = null) {
   if (!bout.on) return;
   bout.on = false;
   const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
-  track('boss_ended', { boss: 'hyperion', practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
+  track('boss_ended', { boss: 'hyperion', level, practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
 }
 if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
@@ -830,9 +837,9 @@ function tick(dt) {
     if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) fought += dt;
     if (bossHud.boss <= 0 && wonIn < 0) {
       wonIn = fought; let best = NaN; boutEnds('won');
-      try { best = Number(localStorage.getItem(WON.kept) ?? NaN); } catch { /* nothing kept */ }
+      try { best = Number(localStorage.getItem(keptAt(level)) ?? NaN); } catch { /* nothing kept */ }
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
-      if (fair && better) try { localStorage.setItem(WON.kept, wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
+      if (fair && better) try { localStorage.setItem(keptAt(level), wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
       wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
     }
   }
@@ -1351,7 +1358,7 @@ if (!capture) {
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
   /** The bosses, as the title's page of them has them: each one's card (its picture; the window in its frame, his sun in it and where his name stands, in shares of the picture), and sealed ones for those to come. */
   const BOSSES = [
-    { id: 'sun', name: BOSS.name, kicker: BOSS.kicker, art: 'ui/boss-sun.webp', best: WON.kept, win: [0.11, 0.12, 0.9, 0.84], sun: [0.54, 0.145, 0.22], plate: 0.874 },
+    { id: 'sun', name: BOSS.name, kicker: BOSS.kicker, art: 'ui/boss-sun.webp', best: keptAt, win: [0.11, 0.12, 0.9, 0.84], sun: [0.54, 0.145, 0.22], plate: 0.874 },
     { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
   let bossSelect = null;
@@ -1431,7 +1438,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { boutEnds('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    if (!duel) { boutEnds('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -1476,7 +1483,7 @@ if (!capture) {
   }) : null;
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, fight: () => { track('mode_chosen', { mode: 'boss' }); location.search = '?sandbox&boss'; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   showDevice();
   // (what the menu shows follows what is going on with the other player)

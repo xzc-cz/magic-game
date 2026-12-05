@@ -7,7 +7,8 @@
 //   - his sun flickers, and throws its light over the card;
 //   - embers rise through it;
 //   - the card leans to the mouse, and a light runs over its gold as it leans.
-// Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back.
+// Left and right move along the row; Enter (or a click) fights the one chosen; Esc goes back. Under the row is how hard
+// the fight is to be (`levels`): up and down, or a click, choose it, and the card's best time is that level's.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 const CSS = `
@@ -42,6 +43,11 @@ const CSS = `
   #bosses .sealed .plate small { font-style: normal; font-size: calc(var(--h) * .02); opacity: .7; }
   #bosses .best { inset: auto; left: 0; right: 0; top: 80.6%; width: auto; height: auto; text-align: center; font-size: calc(var(--h) * .023); letter-spacing: .24em; text-indent: .24em; text-transform: uppercase; color: #ffe9b8; font-variant-numeric: tabular-nums; transform: translateZ(1px); text-shadow: 0 0 calc(var(--h) * .008) #08040e, 0 0 calc(var(--h) * .016) #08040e, 0 0 calc(var(--h) * .03) #08040e; }
   #bosses .q { display: flex; align-items: center; justify-content: center; padding-bottom: 14%; box-sizing: border-box; font-size: calc(var(--h) * .2); color: #e9c987; opacity: .82; text-shadow: 0 0 calc(var(--h) * .03) rgba(255,190,90,.45), 0 .2vh .6vh rgba(6,3,14,.9); }
+  #bosses .levels { position: relative; display: flex; gap: 3.6vh; margin-top: 2.8vh; }
+  #lobby #bosses button.lv { all: unset; cursor: pointer; padding: .5vh .3vh; font-size: 1.9vh; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; color: #f1d9a4; opacity: .4; border-bottom: .2vh solid transparent; text-shadow: 0 .2vh 1.2vh rgba(10,7,22,.9); transition: opacity .2s, border-color .2s; }
+  #lobby #bosses button.lv::before { display: none; }
+  #lobby #bosses button.lv:hover { opacity: .75; }
+  #lobby #bosses button.lv.at { opacity: 1; border-bottom-color: #f1d9a4; }
   #bosses .card.no .tilt { animation: boss-no .34s; }
   @keyframes boss-no { 0%, 100% { translate: 0; } 25% { translate: calc(var(--h) * -.012); } 55% { translate: calc(var(--h) * .012); } 80% { translate: calc(var(--h) * -.005); } }
   #bosses .card.go { transform: scale(1.12); transition: transform .7s cubic-bezier(.3,.1,.2,1); }
@@ -52,9 +58,10 @@ const CSS = `
  * `root`: the title's menu (the page is laid in it). `bosses`: [{ id, name, kicker, art, win, sun, plate }] and, for
  * those to come, { sealed: true, art, plate }. `art`: the card's picture. `win` [left, top, right, bottom]: the
  * window in its frame, in shares of the picture; `sun` [x, y, r]: his sun in it; `plate`: how far down its name
- * stands. `fight(boss)`: one is chosen. `back()`: it is left. `hear(what)`: 'move', 'choose', 'back', 'no'.
+ * stands. `levels`: [[id, name]], easiest first, and `level` the one chosen at first; a boss's `best` may be a
+ * function of the level's id. `fight(boss, level)`: one is chosen. `back()`: it is left. `hear(what)`: 'move', 'choose', 'back', 'no'.
  */
-export function createBossSelect({ root, bosses, fight, back, hear = () => {} }) {
+export function createBossSelect({ root, bosses, fight, back, hear = () => {}, levels = [], level = null }) {
   const el = document.createElement('div'); el.id = 'bosses';
   el.innerHTML = `<style>${CSS}</style><div class="head">Boss fights</div><div class="row">${bosses.map((b, i) => `
     <button class="card${b.sealed ? ' sealed' : ''}" data-i="${i}" style="--art:url(${b.art})"><span class="tilt">
@@ -62,10 +69,11 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {} })
       ${b.sealed ? '<span class="q">?</span>' : '<canvas class="hot"></canvas><span class="sun"></span><canvas class="embers"></canvas>'}
       <span class="shine"></span>${b.sealed ? '' : '<span class="best"></span>'}
       <span class="plate" style="top:${(100 * (b.plate ?? 0.87)).toFixed(1)}%"><b>${b.sealed ? '' : b.name}</b>${b.sealed ? '<small>Coming soon</small>' : ''}</span>
-    </span></button>`).join('')}</div><div class="flare"></div>`;
+    </span></button>`).join('')}</div><div class="levels">${levels.map(([id, name]) => `<button class="lv" data-l="${id}">${name}</button>`).join('')}</div><div class="flare"></div>`;
   root.appendChild(el);
+  const lvs = [...el.querySelectorAll('.lv')];
   const cards = [...el.querySelectorAll('.card')].map((card, i) => ({ b: bosses[i], card, tilt: card.querySelector('.tilt'), img: card.querySelector('img.art'), hot: card.querySelector('.hot'), sun: card.querySelector('.sun'), embers: card.querySelector('.embers'), shine: card.querySelector('.shine'), best: card.querySelector('.best'), rx: 0, ry: 0, tx: 0, ty: 0, motes: [] }));
-  let at = Math.max(0, bosses.findIndex((b) => !b.sealed)), shown = false, going = false, raf = 0, last = 0, clock = 0;
+  let at = Math.max(0, bosses.findIndex((b) => !b.sealed)), lv = Math.max(0, levels.findIndex(([id]) => id === level)), shown = false, going = false, raf = 0, last = 0, clock = 0;
 
   // (what is molten in his picture: found once, from the picture itself, inside the frame's window and about his sun)
   for (const c of cards) {
@@ -92,15 +100,17 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {} })
   }
 
   // (the best time each was beaten in, kept by the game: read whenever the page is shown)
-  const bests = () => { for (const c of cards) { if (!c.best) continue; let t = NaN; try { t = Number(localStorage.getItem(c.b.best) ?? NaN); } catch { /* nothing kept */ } c.best.textContent = t > 0 ? `Best ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''; } };
+  const bests = () => { for (const c of cards) { if (!c.best) continue; let t = NaN; try { t = Number(localStorage.getItem(typeof c.b.best === 'function' ? c.b.best(levels[lv]?.[0]) : c.b.best) ?? NaN); } catch { /* nothing kept */ } c.best.textContent = t > 0 ? `Best ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : ''; } };
   const mark = () => { for (const [i, c] of cards.entries()) c.card.classList.toggle('at', i === at); };
+  const markLv = () => { for (const [i, b] of lvs.entries()) b.classList.toggle('at', i === lv); };
+  const goLv = (to) => { to = clamp(to, 0, lvs.length - 1); if (to === lv || going) return; lv = to; markLv(); bests(); hear('move'); };
   const go = (to) => { to = clamp(to, 0, cards.length - 1); if (to === at || going) return; at = to; mark(); hear('move'); };
   const choose = (i = at) => {
     if (going) return;
     const c = cards[i]; if (!c) return;
     if (c.b.sealed) { c.card.classList.remove('no'); void c.card.offsetWidth; c.card.classList.add('no'); hear('no'); return; }
     going = true; hear('choose', c.b); c.card.classList.add('go'); el.classList.add('going');
-    setTimeout(() => fight(c.b), 720);
+    setTimeout(() => fight(c.b, levels[lv]?.[0]), 720);
   };
   el.addEventListener('pointermove', (e) => {
     const card = e.target.closest?.('.card'); if (!card || going) return;
@@ -108,7 +118,7 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {} })
     const r = card.getBoundingClientRect(); c.tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1); c.ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1);
   });
   el.addEventListener('pointerleave', () => { for (const c of cards) { c.tx = 0; c.ty = 0; } });
-  el.addEventListener('click', (e) => { const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
+  el.addEventListener('click', (e) => { const b = e.target.closest?.('.lv'); if (b) { e.stopPropagation(); goLv(lvs.indexOf(b)); return; } const card = e.target.closest?.('.card'); if (card) { e.stopPropagation(); choose(Number(card.dataset.i)); } });
 
   // (a frame: the cards lean to where they are drawn, the chosen one sways a little by itself, and its embers rise)
   const frame = (now) => {
@@ -137,7 +147,7 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {} })
   return {
     el,
     get shown() { return shown; }, get at() { return at; }, get going() { return going; },
-    show() { if (shown) return; shown = true; going = false; el.classList.remove('going'); for (const c of cards) c.card.classList.remove('go', 'no'); bests(); mark(); void el.offsetWidth; el.classList.add('on'); last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); },
+    show() { if (shown) return; shown = true; going = false; el.classList.remove('going'); for (const c of cards) c.card.classList.remove('go', 'no'); bests(); mark(); markLv(); void el.offsetWidth; el.classList.add('on'); last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); },
     hide() { if (!shown) return; shown = false; el.classList.remove('on'); },
     /** A key (or a pad's, as one): true if it was taken. */
     key(e) {
@@ -147,7 +157,8 @@ export function createBossSelect({ root, bosses, fight, back, hear = () => {} })
       else if (c === 'ArrowRight' || c === 'KeyD') go(at + 1);
       else if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { if (!e.repeat) choose(); }
       else if (c === 'Escape' || c === 'Backspace') { if (!e.repeat && !going) { hear('back'); back(); } }
-      else if (c === 'ArrowUp' || c === 'ArrowDown' || c === 'KeyW' || c === 'KeyS') return true;
+      else if (c === 'ArrowUp' || c === 'KeyW') goLv(lv + 1);
+      else if (c === 'ArrowDown' || c === 'KeyS') goLv(lv - 1);
       else return false;
       return true;
     },
