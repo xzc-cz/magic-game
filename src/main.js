@@ -597,6 +597,11 @@ let padCast = false;
 const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
 let free = null;
 let shaking = 0;
+// (how much of what is done to the whole view is kept, for those who find it a lot: Settings' Screen shake and
+// Flashes. `shake`: so many times the eye's shaking, 0 none. `soft`: the view goes less white, blazes less, and
+// its instants of ink are laid half over the picture and not in its place. `?shake=`, `?flashes=soft`: for trying.)
+const SHAKES = { full: 1, less: 0.4, off: 0 }, SOFT = { white: 0.3, blaze: 0.5, ink: 0.55 };
+const feel = { shake: q.has('shake') ? Math.max(0, Math.min(1, Number(q.get('shake')) || 0)) : 1, soft: q.get('flashes') === 'soft' };
 const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new THREE.Vector3(), eyeAt = { position: new THREE.Vector3() };
 // The sandbox put back as it was: the buildings raised again, every tree standing, the ground unburnt and unfrozen,
 // the earth untorn, no fire anywhere, nothing in the air. Whoever plays stays where they stand. (R, or the top button held.)
@@ -924,9 +929,9 @@ function tick(dt) {
   const farView = titanDev && titanDev.view.k > 0 ? titanDev.view : giant && giant.view.k > 0 ? giant.view : zenith && zenith.view.k > 0 && !versus ? zenith.view : doom && doom.view.k > 0 ? doom.view : null, wide = !free && farView ? farView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s * feel.shake); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s * feel.shake); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s * feel.shake); }
   // (and the Cleave's blows)
-  if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
+  if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x * feel.shake); camera.rotateY(cleave.jolt.y * feel.shake); camera.rotateZ(cleave.jolt.z * feel.shake); }
   camera.updateMatrixWorld(true);
   world.update(dt, walker.feet, camera, walker.speed);
   staff?.update(dt, walker, camera, world.sunAt?.(camera.position) ?? 1);
@@ -1069,7 +1074,8 @@ function tick(dt) {
   if (gaze) post.runeRing(gaze.rune.on, gaze.rune.written, gaze.rune.turn, gaze.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
   // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
   const zInk = constellation?.ink || versus?.foeConstellation?.ink || 0, zAt = constellation?.ink ? constellation.struck : versus?.foeConstellation?.struck;
-  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, titanFight?.blaze ?? 0);
+  post.inkMix = feel.soft ? SOFT.ink : 1;
+  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = (feel.soft ? SOFT.white : 1) * Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = (feel.soft ? SOFT.blaze : 1) * Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, titanFight?.blaze ?? 0);
   // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
   const redInk = Boolean(vermilion?.ink) && zInk === 0 && blast.ink === 0 && !doom?.ink && !domain?.ink && !gaze?.ink && !smite?.ink && !(gather && gather.ink !== 0);
   if (redInk && vermilion.ink < 0) post.inkPair([0.03, 0, 0.006], [1.9, 0.11, 0.06]);
@@ -1305,7 +1311,7 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full' };
   const SET = { ...AS_MADE };
   // The mouse's slider: from a tenth of how it was made to three times it, in steps that are finer below it (a
   // mouse that counts many dots to the inch wants far less; few want more). As made stands near its middle.
@@ -1325,6 +1331,8 @@ if (!capture) {
   addEventListener('pagehide', qualitySaid);
   const settle = () => {
     showFps(SET.fps);
+    if (!q.has('shake')) feel.shake = SHAKES[SET.shake] ?? 1;
+    if (!q.has('flashes')) feel.soft = SET.flashes === 'soft';
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
     if (!grade.fixed && SET.quality !== qualityWas) {
       const first = qualityWas === null; qualityWas = SET.quality;
@@ -1407,6 +1415,8 @@ if (!capture) {
         music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
         music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+        { do: 'shake', text: 'Screen shake', value: SHAKES[SET.shake] === undefined ? 'full' : SET.shake },
+        { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
         { do: 'fps', text: 'Frame rate', value: SET.fps ? 'shown' : 'hidden' },
         { do: 'mouse', text: 'Mouse sensitivity', slide: mouseAt() / (MOUSE.length - 1), home: MOUSE.indexOf(100) / (MOUSE.length - 1), value: `${MOUSE[mouseAt()]}%` },
@@ -1469,6 +1479,8 @@ if (!capture) {
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); qualityPicked(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
+      else if (act === 'shake') { const all = Object.keys(SHAKES); SET.shake = all[(Math.max(0, all.indexOf(SET.shake)) + 1) % all.length]; settle(); menu.draw(); }
+      else if (act === 'flashes') { SET.flashes = SET.flashes === 'soft' ? 'full' : 'soft'; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
       // (all of Settings as it was made; what only ?dev shows is left as it is)

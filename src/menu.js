@@ -42,7 +42,7 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     // settle into its place again each time, and a slider can be drawn along while it is redrawn under the mouse)
     const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
     if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
-    else el.body.innerHTML = `${p.text ?? ''}<div class="list">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
+    else el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
     drawn = sig; had = htmls;
     mark();
   }
