@@ -35,11 +35,11 @@ const V0 = 26, V1 = 170, RAMP = 1.5, AFTER = 13;
 const BRINK = 8, HOLD = 0.7, CUT = 0.26;
 /** The circles written in the air between them and the ground: how far along the way each is, and the corners of its figure. */
 // (five circles on the one line down to where they will land, one inside another as the blast's are over its place:
-// big, small, big, small as its are, each with its own figure, and lines only. They are seen from far above and down
+// the first the biggest and each after it smaller, down to the least over the ground; each with its own figure, and lines only. They are seen from far above and down
 // the line, not from the side as the blast's are, so how wide each is goes by how wide it looks from where they
 // hang. PLACE: how far down the line; WIDE: how wide it looks (its width over its distance); SIDES: its corners.
 // The first is the one nearest them.)
-const PLACE = [0.36, 0.48, 0.6, 0.72, 0.84], WIDE = [0.27, 0.1, 0.19, 0.065, 0.14], SIDES = [8, 5, 6, 4, 3], WIDEST = 16;
+const PLACE = [0.36, 0.48, 0.6, 0.72, 0.84], WIDE = [0.3, 0.21, 0.145, 0.1, 0.068], SIDES = [8, 6, 5, 4, 3], WIDEST = 24;
 // (all on the one line, so that seen from where they hang they sit one inside another, about one heart)
 /** After it has been seen from outside, the eye is held on them standing in what they made, so long (s), before it is theirs again. */
 const HERO = 2.6, CRANE = 1.5;
