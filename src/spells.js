@@ -31,7 +31,7 @@ export const BOSS = new URLSearchParams(location.search).has('boss');
 /** The Colossus is not finished: he is in the game only when the address says ?colossus. */
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 /** The spells of the boss fight: there are no others there, and the book of spells is for which key each is on. */
-export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'explosion', 'zenith', 'domain', 'gaze', 'smite', 'time'];
+export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
 // The bank: every spell there is. The staff carries as many of them as there are keys, one to a key (the bar); when
 // there are more spells than keys, which are carried is the player's to choose, in the book of spells (book.js), and
 // so is which key each is on.
