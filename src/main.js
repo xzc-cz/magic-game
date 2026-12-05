@@ -1490,9 +1490,9 @@ if (!capture) {
       if (act === 'leave') return leave();
       if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) track('mode_chosen', { mode: act });
       if (act === 'practise') start(device === 'pad');
-      // (in this build, another player is fought in the new fight: these open it, and it does as asked there)
-      else if (act === 'friend') { location.search = '?sandbox&versus&go=friend'; }
-      else if (act === 'quick') { location.search = '?sandbox&versus&go=quick'; }
+      // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
+      else if (act === 'friend') { copied = null; net.friend(); }
+      else if (act === 'quick') net.quick();
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'fight') { location.search = '?sandbox&versus'; }
@@ -1658,8 +1658,7 @@ if (!capture) {
     }, 250);
   }
   // (opened from a friend's link: straight into their room)
-  // (in this build a room the game is opened with is a fight's: the fight joins it. The old duel's own links do not work here.)
-  net?.launched().then((code) => { if (code) location.search = '?sandbox&versus'; });
+  net?.launched().then((code) => { if (code) net.join(code); });
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
