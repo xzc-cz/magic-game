@@ -133,7 +133,7 @@ float sealOf(vec2 xz, vec4 s, float sides, float written) {
   vec2 q = (xz - s.xy) / s.z;
   if (dot(q, q) > 1.0) return 0.0;
   // (fewer than no corners: the circle in its heavier hand, and as much of it as is written yet)
-  if (sides < 0.0) return min(sigilBold(q, uNow * 0.45, written, 0.014), 1.6) * s.w;
+  if (sides < 0.0) return min(sigilBold(q, -sides, uNow * 0.45, written, 0.014), 1.6) * s.w;
   return min(sigil(q, sides, uNow * 0.45, 1.0, 0.014), 1.6) * s.w;
 }
 float seal(vec2 xz) { return sealOf(xz, uSeal, uSealSides, uSealWritten); }

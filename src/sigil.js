@@ -20,10 +20,10 @@ float sgLine(float d, float w, float px) { float ww = max(w, px * 0.75); return 
 // marks of a dial, the band of runes (fewer, and larger), a broken ring, the figure with the same figure turned
 // through it and a rune in a roundel at each corner, and the heart. None of the fine work between. Written as the
 // other is, from the rim inward.
-float sigilBold(vec2 c, float turn, float written, float px) {
+float sigilBold(vec2 c, float sides, float turn, float written, float px) {
   float r = length(c);
   if (r > 1.0 || written <= 0.0) return 0.0;
-  float a = atan(c.y, c.x), seg = 2.0944, I = 0.0;
+  float a = atan(c.y, c.x), seg = 6.2832 / sides, I = 0.0;
   // the rim: a broad ring with its own light about it, the marks of a dial (every fourth one longer), a fine ring
   I += sgLine(abs(r - 0.955), 0.03, px) * 1.3 + exp(-abs(r - 0.955) * 16.0) * 0.35 * (1.0 - smoothstep(0.975, 1.0, r)) + sgLine(abs(r - 0.862), 0.009, px);
   float ta = (a + turn * 0.3) / 6.2832 * 48.0;

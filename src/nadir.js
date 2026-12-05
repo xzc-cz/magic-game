@@ -34,7 +34,12 @@ const V0 = 26, V1 = 170, RAMP = 1.5, AFTER = 13;
 /** The stillness before they land: how far above the ground it comes (m), how long it is by the clock on the wall (s), and how far into it the eye is taken out to one side. */
 const BRINK = 8, HOLD = 0.7, CUT = 0.26;
 /** The circles written in the air between them and the ground: how far along the way each is, and the corners of its figure. */
-const PLACE = [0.22, 0.48, 0.74], WIDE = [0.27, 0.175, 0.115], WIDEST = 15;
+// (five circles down the line to where they will land, of different sizes as the blast's are, each with its own figure:
+// PLACE is how far down the line, WIDE how wide as seen from where they hang, SIDES the corners of its figure)
+const PLACE = [0.15, 0.31, 0.47, 0.64, 0.8], WIDE = [0.3, 0.12, 0.22, 0.075, 0.15], SIDES = [4, 3, 6, 5, 8], WIDEST = 15;
+// (and each set off the line a little, this way and that, as so much of its width: seen from behind them they do not
+// sit one inside another, and each is seen at its own size; the line still goes through every one)
+const OFF = [[0.55, 0.25], [-0.7, 0.4], [0.5, -0.5], [-0.6, -0.55], [0.2, 0.75]];
 /** After it has been seen from outside, the eye is held on them standing in what they made, so long (s), before it is theirs again. */
 const HERO = 2.6, CRANE = 1.5;
 /** The clouds they go up through: how far above where they stood (m). */
@@ -209,10 +214,10 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
   const gates = PLACE.map((f, i) => {
     const mesh = new THREE.Mesh(flatGeo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uNow: U.uNow, tRunes: U.tRunes, uOn: { value: 0 }, uTurn: { value: (i % 2 ? -1 : 1) * 0.35 }, uWhite: { value: 0 }, uWritten: { value: 0 }, uSpin: { value: 0 }, uPow: { value: 0 }, uFig: { value: 1 } },
+      uniforms: { uNow: U.uNow, tRunes: U.tRunes, uOn: { value: 0 }, uSides: { value: SIDES[i] }, uTurn: { value: (i % 2 ? -1 : 1) * (0.3 + 0.06 * i) }, uWhite: { value: 0 }, uWritten: { value: 0 }, uSpin: { value: 0 }, uPow: { value: 0 }, uFig: { value: 1 } },
       vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uTurn; uniform float uWhite; uniform float uWritten; uniform float uSpin; uniform float uPow; uniform float uFig;
+        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uSides; uniform float uTurn; uniform float uWhite; uniform float uWritten; uniform float uSpin; uniform float uPow; uniform float uFig;
         ` + SIGIL + /* glsl */ `
         void main() {
           float r = length(vC);
@@ -221,7 +226,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           // a roundel at each corner, the heart. Light runs round its rim, it has a light of its own about it and
           // across it, and its heart burns as it is charged. Gone through, only its rim is left, going out.)
           float px = length(fwidth(vC)), a = atan(vC.y, vC.x);
-          float I = uFig > 0.5 ? sigilBold(vC, uSpin, uWritten, px) : sgLine(abs(r - 0.955), 0.03, px) * 1.3;
+          float I = uFig > 0.5 ? sigilBold(vC, uSides, uSpin, uWritten, px) : sgLine(abs(r - 0.955), 0.03, px) * 1.3;
           I *= mix(1.0, 0.8 + 0.35 * sin(a * 3.0 + uNow * (5.0 + 6.0 * uPow) * sign(uTurn)), smoothstep(0.9, 0.925, r));
           float lit = smoothstep(0.0, 0.22, uWritten);
           float glow = exp(-abs(r - 0.955) * 15.0) * (0.2 + 0.3 * uPow) * (1.0 - smoothstep(0.975, 1.0, r)) * lit;
@@ -413,6 +418,8 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     line.copy(aim).sub(head); span = line.length() || 1; line.divideScalar(span);
     sideA.crossVectors(line, UP); if (sideA.lengthSq() < 1e-4) sideA.set(1, 0, 0); sideA.normalize(); sideB.crossVectors(sideA, line).normalize();
   }
+  /** Where one of the circles is: so far down the line, and set off it. */
+  const place = (g, i) => { g.mesh.position.copy(head).addScaledVector(line, g.d).addScaledVector(sideA, OFF[i][0] * g.r).addScaledVector(sideB, OFF[i][1] * g.r); g.mesh.quaternion.setFromUnitVectors(Z, line); };
   /** A place on the rim of one of the circles. */
   const rim = (g, a, out) => out.copy(g.mesh.position).addScaledVector(sideA, Math.cos(a) * g.r * 0.9).addScaledVector(sideB, Math.sin(a) * g.r * 0.9);
 
@@ -462,7 +469,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
       const g = gates[i];
       g.d = PLACE[i] * Math.max(20, span - 12); g.r = Math.min(WIDEST, g.d * WIDE[i]); g.left = span - g.d;
       if (g.written < 1) { g.written = 1; g.flash = 1; late = true; }
-      g.passed = false; g.burst = 0; g.mesh.position.copy(head).addScaledVector(line, g.d); g.mesh.quaternion.setFromUnitVectors(Z, line); g.mesh.visible = true;
+      g.passed = false; g.burst = 0; place(g, i); g.mesh.visible = true;
     }
     if (late) say('nadirGate', { i: 4 });
     aura.visible = false; U.uShock.value.w = 0;
@@ -811,7 +818,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     /** Let go: they come down where they look. (Let go while it is gathered: a leap, and a smaller blow. Before it is anything: nothing.) */
     release() {
       if (phase === 'form') {
-        if (t < 0.45) { phase = 'idle'; light.power = 0; aura.visible = false; U.uPush.value[3].w = 0; U.uShock.value.w = 0; say('nadirOut', {}); return; }
+        if (t < 0.45) { phase = 'idle'; light.power = 0; for (const m of parts) m.visible = false; cloud.hide(); sounding = false; U.uPush.value[3].w = 0; U.uShock.value.w = 0; say('nadirOut', {}); return; }
         const k = Math.min(1, t / FORM); W = M0 + (M1 - M0) * k; sight(); launch(LOW + 22 * k, true);
       } else if (phase === 'rise') auto = true;
       else if (phase === 'aloft') dive();
@@ -980,7 +987,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           const g = gates[i], was = g.written;
           g.d = PLACE[i] * Math.max(20, span - 12); g.r = Math.min(WIDEST, g.d * WIDE[i]);
           g.written = Math.max(g.written, sstep(i / (gates.length + 1), i / (gates.length + 1) + 0.32, big));
-          g.mesh.position.copy(head).addScaledVector(line, g.d); g.mesh.quaternion.setFromUnitVectors(Z, line); g.mesh.visible = g.written > 0.01;
+          place(g, i); g.mesh.visible = g.written > 0.01;
           if (g.written >= 1 && was < 1) { g.flash = 1; white = Math.max(white, 0.07); kick = Math.max(kick, 0.5); say('nadirGate', { i }); for (let q = 0; q < 3; q++) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + 0.4 + 0.5 * Math.random(), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * g.r, 0.16, 0.24); } }
         }
         // It beats, faster as it gathers: at each the circles flare, and a ring of light closes on the place below
