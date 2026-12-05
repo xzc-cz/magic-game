@@ -239,7 +239,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** How long before anything at all can be cast (s): the wait a great spell leaves behind it. */
     get cooldown() { return cooldown; },
     /** The waits are over (a fight begun again). */
-    rested() { for (const k of Object.keys(cd)) cd[k] = 0; for (const k of Object.keys(mine)) mine[k] = 0; shared = 0; vermilion?.rested(); },
+    rested() { for (const k of Object.keys(cd)) cd[k] = 0; for (const k of Object.keys(mine)) mine[k] = 0; shared = 0; timeWas = 'idle'; domainWas = 'idle'; vermilion?.rested(); },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
     reset() { bolts.length = 0; gusts.length = 0; vermilion?.clear(); if (channel || primed) { channel = false; primed = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); doom?.clear(); domain?.clear(); wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; if (apart) { shared = 0.4; loud = false; } flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */

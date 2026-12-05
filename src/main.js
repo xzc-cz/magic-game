@@ -645,6 +645,8 @@ if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
 function fightAgain() {
   boutEnds('left');
+  // (every spell is ready again, and none of the fight before is still in the air)
+  spells.rested(); constellation?.clear();
   resetMeadow(true); fought = 0; wonIn = -1; wonSay = '';
   bossHud.reset();
   const s = world.start, far = Number(q.get('far') ?? 52);
@@ -1615,7 +1617,7 @@ if (!capture) {
   // (in this build a room the game is opened with is a fight's: the fight joins it. The old duel's own links do not work here.)
   net?.launched().then((code) => { if (code) location.search = '?sandbox&versus'; });
 }
-lab.reset = resetMeadow; lab.askReset = askReset;
+lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };
