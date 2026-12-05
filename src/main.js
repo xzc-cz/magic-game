@@ -568,7 +568,7 @@ const titanSlam = audition && bossHud && !q.has('moves') ? createSlam({ air, sce
 const titanHole = titanSlam ? createStarHole({ air, scene }) : null, starDir = new THREE.Vector3();
 let starOn = false, starKept = false, starFar = 1;
 const titanShock = titanSlam ? createShock({ air, scene, fx, world, heard: (what, o) => sound?.cue(what, o) }) : null;
-const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam }), heard: (what, o) => sound?.cue(what, o) }) : null;
+const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam, camera }), heard: (what, o) => sound?.cue(what, o) }) : null;
 if (titanFight && titanSkin) titanFight.printed = (x, y, z, yaw) => titanSkin.print(x, y, z, yaw);
 // (his bench: any attack again at once, him at rest, slowed, looked at from elsewhere: titan-dev.js. Only with `&dev`: its panel and its keys are not for players.)
 // (his music: one piece that builds as the fight goes: music.js)
@@ -1206,6 +1206,8 @@ function warmMagic() {
   gather?.warm(ahead.clone());
   nadir?.warm(ahead.clone());
   cleave?.warm();
+  titanFight?.sunCut?.warm(ahead);
+  titanSlam?.warm(ahead);
   world.warm?.(true);
 }
 timings.warm = [];

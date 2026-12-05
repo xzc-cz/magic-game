@@ -35,7 +35,7 @@ export function createSlam({ air, scene, fx, fire = null }) {
   const fronts = [0, 1, 2, 3, 4, 5].map(makeShell);
   const fires = [0, 1, 2, 3, 4, 5].map(() => ({ cloud: createBillows(air, scene), t: 99, C: new THREE.Vector3(), size: 1 }));
   for (const f of fires) f.cloud.hide();
-  let next = 0, nextF = 0, real = 99, count = 0, pace = 1, wide = 1, long = false;
+  let next = 0, nextF = 0, real = 99, count = 0, pace = 1, wide = 1, long = false, warming = 0;
   const place = new THREE.Vector3(), P = new THREE.Vector3();
   /** For the page: the frames of the instant it lands (page.js `nova`, as Zenith's). */
   const nova = { on: false, mode: 0, k: 0, frame: 0, at: new THREE.Vector2(0.5, 0.5), r: 0.1 };
@@ -57,12 +57,19 @@ export function createSlam({ air, scene, fx, fire = null }) {
       fx.spawn({ kind: 6, x, y: y + 2, z, life: 0.4, size: [8 + W, 26 + W * 4], colour: [1, 0.8, 0.5], alpha: 1.1 });
       if (scorch) fire?.scorch?.(x, z, W * 0.9);
     },
+    /** As the game loads: a front is drawn for a few frames, small and all but unseen, at this place, so that the first blow does not wait on the card. */
+    warm(p) {
+      const f = fronts[0]; if (f.on) return;
+      const U = f.shell.material.uniforms; warming = 3;
+      f.shell.position.copy(p); f.shell.scale.setScalar(0.05); U.uOn.value = 0.02; U.uFloor.value = p.y - 1; U.uWide.value = 0.05; f.shell.visible = true;
+    },
     /** The frames of an instant alone, from a place (what is `size` wide there, m): his crack's, as it bursts.
      *  `big`: all twelve of the frames Zenith's sun lands with, the world all but stopped, seen from anywhere (his last). */
     frames(x, y, z, size, big = false) { real = 0; count++; wide = size; long = big; place.set(x, y + 1, z); },
     nova, get pace() { return pace; },
     /** A frame (dt: the meadow's time; realDt: the clock's, which its frames go by). */
     update(dt, realDt = dt, camera = null) {
+      if (warming > 0 && --warming === 0 && !fronts[0].on) fronts[0].shell.visible = false;
       // ---- the instant it lands: one frame of white with the world in black and lines of speed from the place, one
       // of black with the place a disc of light, one in flat tones of fire, and the day coming back through gold ----
       real += realDt;
