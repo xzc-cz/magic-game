@@ -39,7 +39,7 @@ const BRINK = 8, HOLD = 0.7, CUT = 0.26;
 // the line, not from the side as the blast's are, so how wide each is goes by how wide it looks from where they
 // hang. PLACE: how far down the line; WIDE: how wide it looks (its width over its distance); SIDES: its corners.
 // The first is the one nearest them.)
-const PLACE = [0.36, 0.48, 0.6, 0.72, 0.84], WIDE = [0.3, 0.21, 0.145, 0.1, 0.068], SIDES = [8, 6, 5, 4, 3], WIDEST = 24;
+const PLACE = [0.36, 0.48, 0.6, 0.72, 0.84], WIDE = [0.85, 0.3, 0.17, 0.105, 0.068], SIDES = [3, 4, 5, 6, 8], WIDEST = 45;
 // (all on the one line, so that seen from where they hang they sit one inside another, about one heart)
 /** After it has been seen from outside, the eye is held on them standing in what they made, so long (s), before it is theirs again. */
 const HERO = 2.6, CRANE = 1.5;
@@ -484,10 +484,11 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     g.passed = true; g.burst = 0; passed++; white = Math.max(white, 0.12); kick = 1; bump = 1; shake = Math.max(shake, 1.8);
     if (gates[i + 1] && !gates[i + 1].passed) gates[i + 1].flash = 1;
     // (a ring of pressed air off it, and another thrown on ahead of them, which they overtake)
-    ring(g.mesh.position, line, g.r * 0.9, g.r * 3.6, 0.6, 1.6, 0.05);
-    ring(tA.copy(head).addScaledVector(fall, 5 + speed * 0.09), fall, 0.8, 7 + g.r, 0.3, 1.5, 0.08);
+    const gr = Math.min(g.r, 14); // (what goes off it is sized as for one no wider than this: the first is far wider)
+    ring(g.mesh.position, line, g.r * 0.9, g.r + gr * 2.6, 0.6, 1.6, 0.05);
+    ring(tA.copy(head).addScaledVector(fall, 5 + speed * 0.09), fall, 0.8, 7 + gr, 0.3, 1.5, 0.08);
     for (let q = 0; q < 30; q++) { const a = Math.random() * 6.283, sp = 10 + 24 * Math.random(); rim(g, a, tA); tB.copy(sideA).multiplyScalar(Math.cos(a)).addScaledVector(sideB, Math.sin(a)); spawn({ kind: 3, x: tA.x, y: tA.y, z: tA.z, vx: tB.x * sp, vy: tB.y * sp, vz: tB.z * sp, life: 0.4 + 0.4 * Math.random(), size: [0.3 + 0.3 * Math.random(), 0.05], colour: Math.random() < 0.4 ? WHITE : PALE }); }
-    for (let q = 0; q < 2; q++) { rim(g, Math.random() * 6.283, tC); strike(tC.x, tC.y, tC.z, head.x + fall.x * 6, head.y + fall.y * 6, head.z + fall.z * 6, 0.12 + 0.03 * g.r, 0.14, 0.18); }
+    for (let q = 0; q < 2; q++) { rim(g, Math.random() * 6.283, tC); strike(tC.x, tC.y, tC.z, head.x + fall.x * 6, head.y + fall.y * 6, head.z + fall.z * 6, 0.12 + 0.03 * gr, 0.14, 0.18); }
     say('nadirThrough', { i });
   }
 
@@ -989,7 +990,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           { g.d = PLACE[i] * Math.max(20, span - 6); g.r = Math.min(WIDEST, g.d * WIDE[i]); }
           g.written = Math.max(g.written, sstep(i / (gates.length + 1), i / (gates.length + 1) + 0.32, big));
           place(g, i); g.mesh.visible = g.written > 0.01;
-          if (g.written >= 1 && was < 1) { g.flash = 1; white = Math.max(white, 0.07); kick = Math.max(kick, 0.5); say('nadirGate', { i }); for (let q = 0; q < 3; q++) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + 0.4 + 0.5 * Math.random(), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * g.r, 0.16, 0.24); } }
+          if (g.written >= 1 && was < 1) { g.flash = 1; white = Math.max(white, 0.07); kick = Math.max(kick, 0.5); say('nadirGate', { i }); for (let q = 0; q < 3; q++) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + (0.4 + 0.5 * Math.random()) * Math.min(1, 9 / g.r), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * Math.min(g.r, 14), 0.16, 0.24); } }
         }
         // It beats, faster as it gathers: at each the circles flare, and a ring of light closes on the place below
         beat += dt * (1.5 + 1.9 * big);
@@ -1014,7 +1015,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           zap -= 1; const g = gates[Math.floor(Math.random() * gates.length)];
           say('nadirZap', { k: big });
           // (along the rim of one of the circles; or off the staff, into the air about them)
-          if (g.written > 0.6 && Math.random() < 0.6) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + (0.35 + 0.5 * Math.random()) * (Math.random() < 0.5 ? -1 : 1), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * g.r, 0.1 + 0.1 * Math.random(), 0.24); }
+          if (g.written > 0.6 && Math.random() < 0.6) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + (0.35 + 0.5 * Math.random()) * Math.min(1, 9 / g.r) * (Math.random() < 0.5 ? -1 : 1), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * Math.min(g.r, 14), 0.1 + 0.1 * Math.random(), 0.24); }
           else { tA.set(rnd(1), rnd(1), rnd(1)).normalize(); const d = 1.6 + 2.6 * Math.random(); strike(heart.x, heart.y, heart.z, heart.x + tA.x * d, heart.y + tA.y * d, heart.z + tA.z * d, 0.05, 0.09 + 0.07 * Math.random(), 0.34); }
         }
         flick += dt * (3 + 5 * big); while (flick >= 1) { flick -= 1; flicker(); }
