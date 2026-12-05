@@ -63,6 +63,7 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
+import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
@@ -249,17 +250,20 @@ function showFps(on) { fps.on = Boolean(on) && !capture; fps.from = 0; if (fps.e
 // And as a second look, in case that could not be done (the window was not being looked at as it loaded) or was wrong: in the first seconds of play, each time the middle frame of fifty is long (under about
 // forty a second) twice running, the measure goes down one; what it comes to is kept for the next visit. Only while
 // the window is being looked at: a window behind another is slowed by the browser, and that is not the machine.
-const auto = { frames: [], slow: 0, left: 0 };
+const auto = { frames: [], slow: 0, left: 0, told: false };
+// (what it came to is said once a visit, for the game's numbers, as the looking ends)
+function autoFound() { if (auto.told || !grade.auto || grade.fixed) return; auto.told = true; track('quality_picked', { quality: grade.name, auto: true }); }
 function autoGrade(ms) {
   if (!grade.auto || auto.left <= 0 || document.visibilityState !== 'visible' || !document.hasFocus()) return;
   auto.left--; auto.frames.push(ms);
+  if (auto.left <= 0) autoFound();
   if (auto.frames.length < 50) return;
   const mid = auto.frames.sort((a, b) => a - b)[25]; auto.frames.length = 0;
   if (mid <= 24) { auto.slow = 0; return; }
   if (++auto.slow < 2) return;
   auto.slow = 0;
   const i = GRADES.indexOf(grade.name);
-  if (i < 0 || i >= LOW) { auto.left = 0; return; }
+  if (i < 0 || i >= LOW) { auto.left = 0; autoFound(); return; }
   regrade(GRADES[i + 1]); auto.left = Math.max(auto.left, 400);
   try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ }
 }
@@ -422,8 +426,10 @@ if (titan && !versus) {
   if (bossHud && q.has('life')) bossHud.life = q.get('life');
   if (bossHud) {
     const hurt = bossHud.hurt, BROKEN = 0.6;
-    bossHud.hurt = (amount, where) => {
+    bossHud.hurt = (amount, where, by) => {
+      const was = bossHud.you;
       hurt(amount, where);
+      if (was > 0 && bossHud.you <= 0) boutEnds('fell', by);
       if (!spells.casting) return;
       spells.broken(BROKEN);
       // (seen from within: it is written before you, a little under where you look)
@@ -453,6 +459,9 @@ if (titan && !versus) {
     owed += dt * Math.min(46, open * 0.22);
     for (; owed >= 1; owed -= 1) { const f = scars[Math.floor(Math.random() * scars.length)]; if (f.wait <= 0 && f.left > 0) ember(f, false); }
   };
+  // (what each kind of spell took from him, for the game's numbers: `bout`)
+  const hit = bossHud.hit;
+  bossHud.hit = function (amount, kind, where) { const was = this.boss, slain = hit.call(this, amount, kind, where); if (bout.on && was > this.boss) bout.by[kind] = (bout.by[kind] ?? 0) + was - this.boss; return slain; };
   /** A blow reaches him: he is lit, and it is taken from his life and written there. */
   // (while time is stopped what a spell takes from him is kept, and he is given it, one blow after another, as time is let go)
   const kept = []; let keptIn = 0;
@@ -617,14 +626,32 @@ let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again. */
 function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0) fell.going = 0; } else resetMeadow(); }
+// A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
+// begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
+// (to the title, or the page shut) with neither.
+const bout = { on: false, by: {} };
+function boutBegins() {
+  if (!bossHud || bout.on) return;
+  bout.on = true; bout.by = {};
+  track('boss_started', { boss: 'hyperion', practice: bossHud.practice });
+}
+function boutEnds(result, by = null) {
+  if (!bout.on) return;
+  bout.on = false;
+  const pc = (v) => Math.round(100 * Math.min(1, Math.max(0, v)));
+  track('boss_ended', { boss: 'hyperion', practice: bossHud.practice, result, seconds: secs(fought), boss_life_left: pc(bossHud.boss / BOSS.health), your_life_left: pc(bossHud.you / 100), killed_by: result === 'fell' ? by ?? 'unknown' : null, top_spells: topOf(bout.by) });
+}
+if (bossHud) addEventListener('pagehide', () => boutEnds('left'));
 /** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
 function fightAgain() {
+  boutEnds('left');
   resetMeadow(true); fought = 0; wonIn = -1; wonSay = '';
   bossHud.reset();
   const s = world.start, far = Number(q.get('far') ?? 52);
   walker.place(s.x, s.z, s.yaw); walker.aloft = null; walker.hang = false; hop.way = [0, 0]; hop.up = 0; hop.left = hop.most;
   titan.place(s.x + Math.sin(s.yaw) * far, s.z + Math.cos(s.yaw) * far, s.yaw + Math.PI);
   heat = heatAt ?? 0; world.heat?.(heat);
+  if (begun) boutBegins();
 }
 // The sandbox has the duel's dash: the same bound on a gust, as far and as fast (duel.js, RULES.dash), upward with a
 // jump held, and one to spend at a time. Shift, or the right one of a pad's four. It has no medallion: it is not a spell.
@@ -800,7 +827,7 @@ function tick(dt) {
   if (bossHud) {
     if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) fought += dt;
     if (bossHud.boss <= 0 && wonIn < 0) {
-      wonIn = fought; let best = NaN;
+      wonIn = fought; let best = NaN; boutEnds('won');
       try { best = Number(localStorage.getItem(WON.kept) ?? NaN); } catch { /* nothing kept */ }
       const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
       if (fair && better) try { localStorage.setItem(WON.kept, wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
@@ -1251,6 +1278,7 @@ if (!capture) {
     input.hush = true;
     book?.warm(false);
     begun = true; byPad = pad;
+    boutBegins();
     title.classList.add('gone'); setTimeout(() => { if (begun) title.hidden = true; }, 1400);
     if (!pad && !testing) dom.requestPointerLock?.()?.catch?.(() => {});
     setTimeout(() => hint.classList.add('faded'), 12000);
@@ -1279,6 +1307,12 @@ if (!capture) {
   if (!(SET.mouse >= 0.1 && SET.mouse <= 3)) SET.mouse = 1;
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
   let qualityWas = null;
+  // (the measure the player chose, for the game's numbers: said when it has stood a moment, for each press of
+  // Quality steps it on, and one choice is often a few presses; or as the page goes, if it goes first)
+  let pickedT = 0, pickedOwed = false;
+  const qualitySaid = () => { clearTimeout(pickedT); if (!pickedOwed) return; pickedOwed = false; track('quality_picked', { quality: SET.quality, auto: false }); };
+  const qualityPicked = () => { pickedOwed = true; clearTimeout(pickedT); pickedT = setTimeout(qualitySaid, 3000); };
+  addEventListener('pagehide', qualitySaid);
   const settle = () => {
     showFps(SET.fps);
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
@@ -1395,7 +1429,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    if (!duel) { boutEnds('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -1410,6 +1444,7 @@ if (!capture) {
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
+      if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) track('mode_chosen', { mode: act });
       if (act === 'practise') start(device === 'pad');
       // (in this build, another player is fought in the new fight: these open it, and it does as asked there)
       else if (act === 'friend') { location.search = '?sandbox&versus&go=friend'; }
@@ -1422,7 +1457,7 @@ if (!capture) {
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
-      else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
+      else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); qualityPicked(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
@@ -1439,7 +1474,7 @@ if (!capture) {
   }) : null;
   lab.menu = menu;
   // (the bosses' page: it lies in the menu, and is one of its pages)
-  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, fight: () => { location.search = '?sandbox&boss'; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, fight: () => { track('mode_chosen', { mode: 'boss' }); location.search = '?sandbox&boss'; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   showDevice();
   // (what the menu shows follows what is going on with the other player)

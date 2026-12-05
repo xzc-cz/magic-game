@@ -106,7 +106,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
   // (his strings: the one he is in and how far into it; one asked for from the bench; how many he has done)
   let chain = null, forced = null, swipeRAsked = false, strings = 0;
   const mark = { x: 0, z: 0, set: false };
-  const ring = { on: false, x: 0, y: 0, z: 0, t: 0, far: 0, struck: false, harm: HARM.fist, heart: 1, speed: RING.speed, push: 1 };
+  const ring = { on: false, x: 0, y: 0, z: 0, t: 0, far: 0, struck: false, harm: HARM.fist, heart: 1, speed: RING.speed, push: 1, by: 'blow' };
   /** Where a place in his own frame is in the world (his metres as he was made, his feet at his place). */
   const out = (x, z) => { const k = titan.body.scale.x, c = Math.cos(titan.at.yaw), s = Math.sin(titan.at.yaw); return [titan.at.x + (x * c + z * s) * k, titan.at.z + (-x * s + z * c) * k]; };
   const you = () => walker.feet;
@@ -368,8 +368,8 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         // (his clap takes most near his hands, and less the further it has run; his last, a little less; they throw you less too)
         const full = (wave.round ? NOVAS.full : CLAPS.near) * tall, least = wave.round ? NOVAS.least : CLAPS.least;
         const reach = wave.round ? NOVAS.hurts * tall : wave.far, k = 1 - Math.min(1, Math.max(0, (d - full) / (reach - full))), part = wave.round ? 0.6 + 0.4 * k : 0.45 + 0.55 * k;
-        if (!hid && d < reach) strike(Math.round(least + (wave.harm - least) * k), wave.x, wave.z, wave.throws * part, wave.up * part);
-        else if (!hid && wave.round && d < wave.far) strike(NOVAS.beyond, wave.x, wave.z, wave.throws * 0.3, wave.up * 0.3);
+        if (!hid && d < reach) strike(Math.round(least + (wave.harm - least) * k), wave.x, wave.z, wave.throws * part, wave.up * part, wave.round ? 'nova' : 'clap');
+        else if (!hid && wave.round && d < wave.far) strike(NOVAS.beyond, wave.x, wave.z, wave.throws * 0.3, wave.up * 0.3, 'nova');
       }
     }
     // (over the ground under its front: dust driven out, the grass burnt in patches, trees caught as it passes them)
@@ -452,7 +452,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     shake = 2.2; sun.mode = 'down'; sun.t = 0; sun.at.copy(sun.b); beat = 0; drawn2 = 0; roll.went = 0; roll.hit = false; roll.aimed = false; roll.at = null;
     slam?.burst(x, y, z, wide * 1.7, 50, 0.16 * titan.tall, { frames: false, much: 0.5 });
     heard?.('sunFist', { x, y, z }); heard?.('sunSwell', { x, y, z }); heard?.('sunRoll', { x, y, z, T: THROWS.lies });
-    if (Math.hypot(f.x - x, f.z - z) < wide && f.y - y < wide) strike(THROWS.harm, x, z, 16, 9);
+    if (Math.hypot(f.x - x, f.z - z) < wide && f.y - y < wide) strike(THROWS.harm, x, z, 16, 9, 'throw');
     if (world.digs && !wet && hollow) { world.dig(x, z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1, later: true, plan: hollow }); world.tellDug?.(Infinity, 2, true); }
     hollow = null;
     later.length = 0;
@@ -476,7 +476,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     shake = 3;
     slam?.burst(x, y, z, far, BOMB.speed, BOMB.fire * tall, { much: 1.7 });
     heard?.('sunImpact', { x, y, z, R: 6 });
-    Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: BOMB.harm, heart: BOMB.heart * tall, speed: BOMB.speed, push: BOMB.push });
+    Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: BOMB.harm, heart: BOMB.heart * tall, speed: BOMB.speed, push: BOMB.push, by: 'throw' });
     hollow2 = world.digs && world.digPlan && !wet ? world.digPlan(x, z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1 }) : null; roll.at = hollow2 ? [x, z] : null;
     later.length = 0;
     later.push(() => {
@@ -502,12 +502,12 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
     // (what is built there is broken)
     fv.set(x, y + 1, z); if (ruin?.touches?.(fv, 0.3 * tall)) ruin.blast(fv, 0.34 * tall, 2.6);
     // (its blast: the front that runs out from it takes from you as it reaches you, less the further off you are)
-    Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: HARM.fist, heart: WIDE.fist * tall, speed: RING.speed, push: 1 });
+    Object.assign(ring, { on: true, x, y: y + 1, z, t: 0, far, struck: false, harm: HARM.fist, heart: WIDE.fist * tall, speed: RING.speed, push: 1, by: blow.ran ? 'run' : 'blow' });
   }
-  /** You are struck: so much is taken, and you are thrown from where it came. */
-  function strike(amount, x, z, throwN, up) {
+  /** You are struck: so much is taken, and you are thrown from where it came. (`by`: which of his moves it was, for the game's numbers) */
+  function strike(amount, x, z, throwN, up, by) {
     const f = you(), d = Math.hypot(f.x - x, f.z - z) || 1;
-    hud.hurt(amount, { x: f.x, y: f.y + 1.2, z: f.z });
+    hud.hurt(amount, { x: f.x, y: f.y + 1.2, z: f.z }, by);
     walker.vel.x += ((f.x - x) / d) * throwN; walker.vel.z += ((f.z - z) / d) * throwN; walker.vel.y = Math.max(walker.vel.y, up); walker.grounded = false;
   }
 
@@ -647,7 +647,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
         if (!ring.struck && d <= r) {
           ring.struck = true;
           const k = d >= ring.far ? 0 : Math.pow(1 - Math.max(0, d - heart) / Math.max(1, ring.far - heart), RING.falls), took = Math.round(ring.harm * k);
-          if (took >= 1) strike(took, ring.x, ring.z, (4 + 9 * k) * ring.push, (2 + 5 * k) * ring.push);
+          if (took >= 1) strike(took, ring.x, ring.z, (4 + 9 * k) * ring.push, (2 + 5 * k) * ring.push, ring.by);
         }
         if (r > ring.far) ring.on = false;
       }
@@ -655,10 +655,10 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
       if (crack?.on) {
         crack.update(dt);
         const ck = crack.strikes(f), took = Math.round(CRACKS.harm * ck);
-        if (took >= 1) { crack.spent(); strike(took, f.x - crack.state.dx, f.z - crack.state.dz, 6 * ck, 6 * ck); }
+        if (took >= 1) { crack.spent(); strike(took, f.x - crack.state.dx, f.z - crack.state.dz, 6 * ck, 6 * ck, 'crack'); }
         // (and then its line bursts: the blast nearest you takes from you, once)
         const bk = crack.bursts(f), took2 = Math.round(CRACKS.burst * bk);
-        if (took2 >= 1) { crack.spent2(); strike(took2, f.x - crack.state.dz * 0.01, f.z + crack.state.dx * 0.01, 5 + 8 * bk, 4 + 6 * bk); }
+        if (took2 >= 1) { crack.spent2(); strike(took2, f.x - crack.state.dz * 0.01, f.z + crack.state.dx * 0.01, 5 + 8 * bk, 4 + 6 * bk, 'crack'); }
         if (crack.state.pops.length) { shake = Math.max(shake, 1.3 * Math.max(0, 1 - Math.hypot(f.x - crack.state.pops[0].x, f.z - crack.state.pops[0].z) / 45)); if (crack.state.popped === crack.state.pops.length) heard?.('sunRiftBurst', crack.state.pops[0]); }
         // (and the ground shakes as its front goes by you)
         const cs = crack.state, cf = cs.front * cs.len, near = Math.hypot(f.x - (cs.x + cs.dx * cf), f.z - (cs.z + cs.dz * cf));
@@ -699,7 +699,7 @@ export function createFight({ titan, moves, trial, walker, hud, fx, world, fire 
           const na = has + Math.max(-ROLL.turn * dt, Math.min(ROLL.turn * dt, da)); roll.dx = Math.sin(na); roll.dz = Math.cos(na);
           const step = ROLL.speed * going * going * (3 - 2 * going) * dt, nx = gx + roll.dx * step, nz = gz + roll.dz * step;
           if (!world.edge || Math.hypot(nx - (world.home?.[0] ?? 0), nz - (world.home?.[1] ?? 0)) < world.edge - rad - 1) { sun.at.x = nx; sun.at.z = nz; roll.went += step; }
-          if (!roll.hit && Math.hypot(f.x - sun.at.x, f.z - sun.at.z) < rad + 0.9 && f.y - gnd < 2 * rad) { roll.hit = true; strike(ROLL.harm, sun.at.x - roll.dx, sun.at.z - roll.dz, 12, 7); }
+          if (!roll.hit && Math.hypot(f.x - sun.at.x, f.z - sun.at.z) < rad + 0.9 && f.y - gnd < 2 * rad) { roll.hit = true; strike(ROLL.harm, sun.at.x - roll.dx, sun.at.z - roll.dz, 12, 7, 'throw'); }
           if (Math.floor(roll.went / ROLL.every) !== Math.floor((roll.went - step) / ROLL.every)) {
             const bx = sun.at.x, bz = sun.at.z, bg = world.ground(bx, bz);
             if (bg >= (world.water ?? -1e9)) { fire?.scorch?.(bx, bz, rad * 1.2); fire?.ignite?.(bx - roll.dx * rad, bz - roll.dz * rad, 3 + 2 * Math.random(), 1); }

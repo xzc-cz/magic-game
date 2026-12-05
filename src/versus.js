@@ -644,9 +644,12 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
   }
   /** Of the one Explosion and the one sun: both begun at once, whose stands (the earlier by the room's clock; side 0 if the same). */
   const theirsFirst = (mine, at) => at < mine || (at === mine && net.side === 1);
+  // (what each kind of spell of yours took from the other player, as their page said, over the whole duel: for the game's numbers)
+  let dealt = {};
   /** What a spell did to the other player's wizard, as his page judged it. */
   function toldHurt(m) {
     if (foe.dead) return;
+    if (m.by === 1 && m.n > 0) dealt[m.kind] = (dealt[m.kind] ?? 0) + m.n;
     foe.hp = m.hp; foe.struck = 1;
     say(`foe -${m.n} ${m.kind}`);
     hud.harm({ who: 'foe', amount: m.n, kind: INKS[m.kind] ?? 'fire', at: chest(foe, hudAt), mine: m.by === 1, slain: m.dead === 1 });
@@ -702,7 +705,7 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
   const api = {
     /** Another player takes the rival's place: link is { side (0: first in the room), now(), send(event), fightAt, rival, lag() }. */
     online(link) {
-      net = { ...link, overAt: 0 };
+      net = { ...link, overAt: 0 }; dealt = {};
       game.mode = 'fight'; game.won.you = game.won.foe = 0; game.rival = link.rival ?? 'Rival';
       if (foeWard) foeWard.passive = true;
       label(); again();
@@ -715,7 +718,7 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       Object.assign(their, { s: null, zb: false, blast: false, sun: false }); tell.visible = false;
       again();
     },
-    get net() { return net; }, stateOut, stateIn, told,
+    get net() { return net; }, get dealt() { return dealt; }, stateOut, stateIn, told,
     fight, game, you, foe, rules: F, foeWard, foeCleave, foeConstellation, foeEarth, own,
     get shake() { return game.shake + (constellation?.shake ?? 0) + (foeConstellation?.shake ?? 0) * 0.5 + (earth?.shake ?? 0) + (foeEarth?.shake ?? 0) * 0.5; },
     /** The meadow is put back (R): the fight begins again with it, the count kept. */

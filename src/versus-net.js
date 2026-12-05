@@ -20,6 +20,8 @@ const QUIET = 3500, GONE = 15000;     // no word for so long: said; for so long:
 const SEATS = 3;                      // a fight's rooms are made for three, though two fight: a quick match finds rooms of its own size only, and the old duel's are for two
 const MOST = 40, ROOM = 11000;        // events to a packet at most, and how long they may be, written out (the room takes 16 KB)
 
+import { track, topOf, secs } from './events.js';
+
 export function createVersusNet({ versus, parent = document.body, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // off (no Patch), idle, joining, waiting (for the other player), playing
@@ -32,6 +34,16 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   const change = (next = {}) => { Object.assign(state, next); draw(); onChange(state); };
   // (whom the fight is with: the one it began with, while it goes on; before that, whoever else is in the room)
   let rivalId = null;
+  // (for the game's numbers: when a quick match began looking, while it looks; when the duel began, while it goes on)
+  let seekFrom = 0, duelFrom = 0;
+  const sought = (result) => { if (!seekFrom) return; track('quick_match', { result, seconds: secs((performance.now() - seekFrom) / 1000) }); seekFrom = 0; };
+  // (as this side saw it: left, if it was this player who went; otherwise by the rounds, a draw to whoever stayed)
+  const duelled = (why) => {
+    if (!duelFrom) return;
+    const w = versus.game.won, result = why === null ? 'left' : w.you >= w.foe ? 'won' : 'lost';
+    track('duel_ended', { result, seconds: secs((performance.now() - duelFrom) / 1000), top_spells: topOf(versus.dealt ?? {}) });
+    duelFrom = 0;
+  };
   const other = () => (going && rivalId ? room?.players.find((p) => p.id === rivalId) : room?.players.find((p) => p.id !== room.me.id)) ?? null;
 
   function post() {
@@ -72,6 +84,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     if (going || !room) return;
     const them = other();
     if (!them) return;
+    sought('found'); duelFrom = performance.now();
     going = true; rivalId = them.id; out = []; seq = 0; got = 0; pn = 0; lastN = 0; heardAt = performance.now(); lag = 0;
     // (whoever was in the room first has the nearer end)
     const side = room.players.findIndex((p) => p.id === room.me.id) === 0 ? 0 : 1;
@@ -83,6 +96,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     const r = room;
     room = null; link = null;
     const was = going; going = false; rivalId = null;
+    if (was) duelled(why); else sought('gave_up');
     try { r?.leave(); } catch { /* gone already */ }
     if (was) versus.offline();
     change({ phase: patch ? 'idle' : 'off', code: null, rival: null, why, direct: false, quiet: false, copied: null });
@@ -105,11 +119,16 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     room.on('close', (why) => { if (room === joined) end(why?.code === 'left' ? null : 'lost'); });
     change({ phase: 'waiting', code: room.code, why: null });
   }
-  const attempt = async (make) => {
+  const attempt = async (make, quick = false) => {
     if (!patch || room) return;
+    if (quick) seekFrom = performance.now();
     change({ phase: 'joining', why: null });
-    try { enter(await make()); } catch (e) { change({ phase: 'idle', why: e?.code ?? 'failed' }); }
+    // (a quick match that could not be had at all is neither found nor given up: nothing is said of it)
+    try { enter(await make()); } catch (e) { seekFrom = 0; change({ phase: 'idle', why: e?.code ?? 'failed' }); }
   };
+  const quick = () => attempt(() => patch.rooms.quickMatch({ max: SEATS }), true);
+  // (the page shut while looking, or in a duel: given up, or left)
+  addEventListener('pagehide', () => { if (going) duelled(null); else sought('gave_up'); });
   // (a page that is not drawing, hidden or paused, still says it is there: or the other would think it gone)
   setInterval(() => { if (going && performance.now() - saidAt > 400) post(); }, 250);
 
@@ -143,7 +162,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   box.addEventListener('click', (e) => {
     const act = e.target?.dataset?.do;
     if (act === 'friend') attempt(() => patch.rooms.create({ max: SEATS }));
-    else if (act === 'quick') attempt(() => patch.rooms.quickMatch({ max: SEATS }));
+    else if (act === 'quick') quick();
     else if (act === 'copy') Promise.resolve(room?.invite()).then((r) => change({ copied: r ?? { copied: false } }), () => {});
     else if (act === 'leave') end(null);
     e.stopPropagation();
@@ -154,7 +173,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   // (opened by an invite link: straight in)
   // (or opened from the title's "Play a friend" or "Quick match": that, at once)
   const asked = (() => { try { return new URLSearchParams(location.search).get('go'); } catch { return null; } })();
-  if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') attempt(() => patch.rooms.quickMatch({ max: SEATS })); }, () => {});
+  if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
 
   return {
     state,
@@ -163,7 +182,7 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     /** For checks: how the packets stand. */
     get stats() { return { sent, late, waiting: out.length, got, seq, lag: Math.round(lag) }; },
     friend: () => attempt(() => patch.rooms.create({ max: SEATS })),
-    quick: () => attempt(() => patch.rooms.quickMatch({ max: SEATS })),
+    quick,
     join: (code) => attempt(() => patch.rooms.join(code)),
     leave: () => end(null),
     /** Each frame (by the clock on the wall): a packet when it is time for one; and whether they have gone quiet. */
