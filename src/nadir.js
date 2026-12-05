@@ -34,12 +34,13 @@ const V0 = 26, V1 = 170, RAMP = 1.5, AFTER = 13;
 /** The stillness before they land: how far above the ground it comes (m), how long it is by the clock on the wall (s), and how far into it the eye is taken out to one side. */
 const BRINK = 8, HOLD = 0.7, CUT = 0.26;
 /** The circles written in the air between them and the ground: how far along the way each is, and the corners of its figure. */
-// (five circles down the line to where they will land, of different sizes as the blast's are, each with its own figure:
-// PLACE is how far down the line, WIDE how wide as seen from where they hang, SIDES the corners of its figure)
-const PLACE = [0.15, 0.31, 0.47, 0.64, 0.8], WIDE = [0.3, 0.12, 0.22, 0.075, 0.15], SIDES = [4, 3, 6, 5, 8], WIDEST = 15;
-// (and each set off the line a little, this way and that, as so much of its width: seen from behind them they do not
-// sit one inside another, and each is seen at its own size; the line still goes through every one)
-const OFF = [[0.55, 0.25], [-0.7, 0.4], [0.5, -0.5], [-0.6, -0.55], [0.2, 0.75]];
+// (five circles on the one line down to where they will land, one inside another as the blast's are over its place:
+// big, small, big, small as its are, each with its own figure, and lines only. They are seen from far above and down
+// the line, not from the side as the blast's are, so how wide each is goes by how wide it looks from where they
+// hang. PLACE: how far down the line; WIDE: how wide it looks (its width over its distance); SIDES: its corners.
+// The first is the one nearest them.)
+const PLACE = [0.36, 0.48, 0.6, 0.72, 0.84], WIDE = [0.27, 0.1, 0.19, 0.065, 0.14], SIDES = [8, 5, 6, 4, 3], WIDEST = 16;
+// (all on the one line, so that seen from where they hang they sit one inside another, about one heart)
 /** After it has been seen from outside, the eye is held on them standing in what they made, so long (s), before it is theirs again. */
 const HERO = 2.6, CRANE = 1.5;
 /** The clouds they go up through: how far above where they stood (m). */
@@ -214,10 +215,10 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
   const gates = PLACE.map((f, i) => {
     const mesh = new THREE.Mesh(flatGeo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uNow: U.uNow, tRunes: U.tRunes, uOn: { value: 0 }, uSides: { value: SIDES[i] }, uTurn: { value: (i % 2 ? -1 : 1) * (0.3 + 0.06 * i) }, uWhite: { value: 0 }, uWritten: { value: 0 }, uSpin: { value: 0 }, uPow: { value: 0 }, uFig: { value: 1 } },
+      uniforms: { uNow: U.uNow, tRunes: U.tRunes, uOn: { value: 0 }, uSides: { value: SIDES[i] }, uTurn: { value: (i % 2 ? -1 : 1) * (0.3 + 0.06 * i) }, uWhite: { value: 0 }, uWritten: { value: 0 }, uHeart: { value: i === PLACE.length - 1 ? 1 : 0 }, uSpin: { value: 0 }, uPow: { value: 0 }, uFig: { value: 1 } },
       vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uSides; uniform float uTurn; uniform float uWhite; uniform float uWritten; uniform float uSpin; uniform float uPow; uniform float uFig;
+        varying vec2 vC; uniform sampler2D tRunes; uniform float uNow; uniform float uOn; uniform float uSides; uniform float uTurn; uniform float uWhite; uniform float uWritten; uniform float uHeart; uniform float uSpin; uniform float uPow; uniform float uFig;
         ` + SIGIL + /* glsl */ `
         void main() {
           float r = length(vC);
@@ -230,8 +231,8 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
           I *= mix(1.0, 0.8 + 0.35 * sin(a * 3.0 + uNow * (5.0 + 6.0 * uPow) * sign(uTurn)), smoothstep(0.9, 0.925, r));
           float lit = smoothstep(0.0, 0.22, uWritten);
           float glow = exp(-abs(r - 0.955) * 15.0) * (0.2 + 0.3 * uPow) * (1.0 - smoothstep(0.975, 1.0, r)) * lit;
-          float fill = (0.012 + 0.035 * smoothstep(0.25, 0.95, r)) * step(r, 0.955) * (0.5 + 0.7 * uPow) * uFig * (1.0 - 0.75 * uWhite) * lit;
-          float heart = (exp(-r * r * 110.0) * 0.9 + exp(-r * 9.0) * 0.07) * uPow * smoothstep(0.78, 1.0, uWritten);
+          float fill = 0.0;
+          float heart = (exp(-r * r * 110.0) * 0.9 + exp(-r * 9.0) * 0.07) * uPow * smoothstep(0.78, 1.0, uWritten) * uHeart;
           vec3 hue = mix(vec3(0.3, 1.1, 3.0), vec3(3.0, 3.1, 3.3), uWhite);
           vec3 col = hue * (min(I, 1.6) + glow + fill + heart) + vec3(0.9, 1.2, 1.5) * max(I - 0.9, 0.0);
           gl_FragColor = vec4(col * uOn, 1.0);
@@ -418,8 +419,8 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     line.copy(aim).sub(head); span = line.length() || 1; line.divideScalar(span);
     sideA.crossVectors(line, UP); if (sideA.lengthSq() < 1e-4) sideA.set(1, 0, 0); sideA.normalize(); sideB.crossVectors(sideA, line).normalize();
   }
-  /** Where one of the circles is: so far down the line, and set off it. */
-  const place = (g, i) => { g.mesh.position.copy(head).addScaledVector(line, g.d).addScaledVector(sideA, OFF[i][0] * g.r).addScaledVector(sideB, OFF[i][1] * g.r); g.mesh.quaternion.setFromUnitVectors(Z, line); };
+  /** Where one of the circles is: so far down the line. */
+  const place = (g, i) => { g.mesh.position.copy(head).addScaledVector(line, g.d); g.mesh.quaternion.setFromUnitVectors(Z, line); };
   /** A place on the rim of one of the circles. */
   const rim = (g, a, out) => out.copy(g.mesh.position).addScaledVector(sideA, Math.cos(a) * g.r * 0.9).addScaledVector(sideB, Math.sin(a) * g.r * 0.9);
 
@@ -467,7 +468,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     let late = false;
     for (let i = 0; i < gates.length; i++) {
       const g = gates[i];
-      g.d = PLACE[i] * Math.max(20, span - 12); g.r = Math.min(WIDEST, g.d * WIDE[i]); g.left = span - g.d;
+      { g.d = PLACE[i] * Math.max(20, span - 6); g.r = Math.min(WIDEST, g.d * WIDE[i]); } g.left = span - g.d;
       if (g.written < 1) { g.written = 1; g.flash = 1; late = true; }
       g.passed = false; g.burst = 0; place(g, i); g.mesh.visible = true;
     }
@@ -985,7 +986,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
         // The circles: written one after another as it gathers, each further on and wider; they point where they look
         for (let i = 0; i < gates.length; i++) {
           const g = gates[i], was = g.written;
-          g.d = PLACE[i] * Math.max(20, span - 12); g.r = Math.min(WIDEST, g.d * WIDE[i]);
+          { g.d = PLACE[i] * Math.max(20, span - 6); g.r = Math.min(WIDEST, g.d * WIDE[i]); }
           g.written = Math.max(g.written, sstep(i / (gates.length + 1), i / (gates.length + 1) + 0.32, big));
           place(g, i); g.mesh.visible = g.written > 0.01;
           if (g.written >= 1 && was < 1) { g.flash = 1; white = Math.max(white, 0.07); kick = Math.max(kick, 0.5); say('nadirGate', { i }); for (let q = 0; q < 3; q++) { const a = Math.random() * 6.283; rim(g, a, tC); rim(g, a + 0.4 + 0.5 * Math.random(), tD); strike(tC.x, tC.y, tC.z, tD.x, tD.y, tD.z, 0.035 + 0.008 * g.r, 0.16, 0.24); } }
