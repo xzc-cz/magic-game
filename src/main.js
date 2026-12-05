@@ -17,7 +17,7 @@ import { createAir, SUN } from './air.js';
 import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
 import { createPage } from './page.js';
-import { GRADES, gradeNamed, qualityOf } from './quality.js';
+import { CHOICES, GRADES, gradeNamed, qualityOf } from './quality.js';
 import { Walker } from './player.js';
 import { Input } from './input.js';
 import { createFx } from './fx.js';
@@ -32,18 +32,42 @@ import { createZenith } from './zenith.js';
 import { createDoom } from './doom.js';
 import { createDomain } from './domain.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, COLOSSUS, KEYS, CODES } from './spells.js';
+import { createSpells, SPELLS, BOSS_SPELLS, COLOSSUS, KEYS, CODES } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
 import { createBook } from './book.js';
 import { loadWizard, rehearse } from './wizard.js';
 import { createDuel, RULES } from './duel.js';
+import { createVersus } from './versus.js';
+import { createSlashes } from './slash.js';
+import { createVersusNet } from './versus-net.js';
+import { loadTitan } from './titan.js';
+import { createTitanBody } from './titan-body.js';
+import { createTitanSkin } from './titan-skin.js';
+import { loadMoves } from './titan-moves.js';
+import { createAudition } from './titan-audition.js';
+import { createWalkTrial } from './titan-walk.js';
+import { createBossHud } from './boss-hud.js';
+import { createFight } from './titan-fight.js';
+import { createCrack } from './titan-crack.js';
+import { createSlam } from './titan-slam.js';
+import { createSunCut } from './titan-cut.js';
+import { createShock } from './titan-shock.js';
+import { createStarHole } from './titan-hole.js';
+import { createTitanDev } from './titan-dev.js';
+import { createWard } from './ward.js';
+import { createEarth } from './earth.js';
+import { createConstellation } from './constellation.js';
+import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
-import { createMusic, createHymn, createAnthem, createDirge, createChant } from './music.js';
+import { createBossSelect } from './boss-select.js';
+import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
+import { createGaze } from './gaze.js';
+import { createSmite } from './smite.js';
 import { createGiant } from './giant.js';
 
 const q = new URLSearchParams(location.search);
@@ -139,9 +163,10 @@ if (duelling && !wizards) {
   lack('No duel here: the wizard is not in this copy (MISSING_ASSETS.md says how to get him)');
   console.info('Duel: none, since public/people/wizard.glb is not here. MISSING_ASSETS.md in the repo says what he is and how to get him. The sandbox plays as it is.');
 }
-const other = wizards?.make() ?? null, me = wizards?.make() ?? null;
+// (against the boss there is no other wizard: only you and him. With &versus there is, for he is the fight's dummy)
+const other = q.has('boss') && !q.has('versus') ? null : wizards?.make() ?? null, me = wizards?.make() ?? null;
 if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
-const drill = other && !q.has('still') && !duelling ? rehearse(other, world) : null;
+const drill = other && !q.has('still') && !duelling && !q.has('versus') ? rehearse(other, world) : null;
 if (me) me.body.visible = false;
 let third = !q.has('first');
 // (what the spell in hand is doing, as the staff is told it: your own wizard is told the same)
@@ -171,7 +196,9 @@ world.less(grade);
 // average it was given less than it could draw). Over the most that measure may cost, the next down is tried (or
 // the lowest at once, if it is far over). It is done afresh each visit, from the most, so a machine is never left
 // with less than it can draw. Under a second on a slow machine, a tenth on a fast one.
-const MOST = { high: 11.5, medium: 15 };
+const MOST = { high: 11.5, medium: 15, low: 12 }, LOW = GRADES.indexOf('low'), probes = [];
+// (the boss fight was raised with no buildings: quality.js, `lowest`)
+let bare = false;
 function costNow() {
   const gl = renderer.getContext(), px = new Uint8Array(4);
   let least = Infinity;
@@ -184,12 +211,16 @@ function costNow() {
   }
   return least;
 }
-function findGrade() {
+function findGrade(least = false) {
   if (!grade.auto || capture || testing || document.visibilityState !== 'visible') return false;
   // (always from the most: what was kept from an earlier visit is only what is drawn until this has been done)
   regrade(GRADES[0]);
+  // (the least of them is only looked for where it is asked: by the boss fight, before its buildings are made)
+  const last = least ? GRADES.length - 1 : LOW;
   let c = costNow(), i = 0;
-  while (i < GRADES.length - 1 && c > MOST[GRADES[i]]) { i = c > MOST[GRADES[i]] * 2.6 ? GRADES.length - 1 : i + 1; regrade(GRADES[i]); if (i < GRADES.length - 1) c = costNow(); }
+  probes.push([GRADES[i], Math.round(c * 10) / 10]);
+  while (i < last && c > MOST[GRADES[i]]) { i = i < LOW && c > MOST[GRADES[i]] * 2.6 ? LOW : i + 1; regrade(GRADES[i]); if (i < last) { c = costNow(); probes.push([GRADES[i], Math.round(c * 10) / 10]); } }
+  if (bare && grade.name === 'low') regrade('lowest');
   try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ }
   return true;
 }
@@ -228,7 +259,7 @@ function autoGrade(ms) {
   if (++auto.slow < 2) return;
   auto.slow = 0;
   const i = GRADES.indexOf(grade.name);
-  if (i < 0 || i >= GRADES.length - 1) { auto.left = 0; return; }
+  if (i < 0 || i >= LOW) { auto.left = 0; return; }
   regrade(GRADES[i + 1]); auto.left = Math.max(auto.left, 400);
   try { localStorage.setItem('small-magic.grade', grade.name); } catch { /* nowhere to keep it */ }
 }
@@ -240,7 +271,11 @@ scene.add(fx.group);
 // (They are raised before the fire is made: nothing grows through their paving, so nothing burns there.)
 say('Raising the walls');
 await turn();
-const ruin = q.has('noruin') || duelling ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name === 'low' ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name === 'low' ? 1 : 0 }).catch((e) => { console.warn('no buildings:', e); return null; });
+// (the boss fight, on a machine with little to spare, has none: what he and the spells do to them is the most it is
+// asked for there. Whether is found now, with the meadow as it stands seen from where they will begin.)
+if (q.has('boss') && grade.auto && !q.has('noruin')) { const s = world.start, y = world.ground(s.x, s.z) + 1.66; camera.position.set(s.x, y, s.z); camera.lookAt(s.x + Math.sin(s.yaw) * 10, y, s.z + Math.cos(s.yaw) * 10); camera.updateMatrixWorld(); findGrade(true); }
+bare = q.has('boss') && !grade.buildings;
+const ruin = q.has('noruin') || duelling || bare ? null : await createRuin({ air, meadow: world, scene, fx, say, turn, slowCard: Number(q.get('slowcard')) || 1, share0: grade.name.startsWith('low') ? 0.6 : grade.name === 'medium' ? 1 : 2, rung0: grade.name.startsWith('low') ? 1 : 0 }).catch((e) => { console.warn('no buildings:', e); return null; });
 if (ruin) world.blockers = (f) => { ruin.block(f); world.capBlock?.(f); };
 // (no WebGPU, or it failed: the meadow and the spells are all there, the buildings are not, and they are told why)
 else if (!q.has('noruin') && !duelling) lack('No buildings here: this browser has no WebGPU');
@@ -259,9 +294,11 @@ const twister = createTwister({ air, world, fx, fire, ruin, scene });
 // (Gather is the sandbox's: what it does to the ground and the buildings is not something two could share in a duel)
 const gather = !duelling ? createGather({ air, world, fx, ruin, scene, fire, quality: q.has('gq') ? Number(q.get('gq')) : null, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (and its music: fetched when the spell is first taken up, not before)
+// (the sound of the sun thrown while a fight's time is stopped is kept until time is let go: it hangs until then)
+const lateCues = [];
 const zenith = !duelling ? createZenith({ air, world, fx, ruin, scene, fire, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (Doom: said once, and the meadow, the other wizard and whoever said it go up into a hole in the sky)
-const doom = !duelling ? createDoom({ air, world, fx, ruin, rival: other, own: me, quality: () => (grade.name === 'low' ? 0.45 : grade.name === 'medium' ? 0.7 : 1), heard: (what, o) => sound?.cue(what, o) }) : null;
+const doom = !duelling ? createDoom({ air, world, fx, ruin, rival: other, own: me, quality: () => (grade.name.startsWith('low') ? 0.45 : grade.name === 'medium' ? 0.7 : 1), heard: (what, o) => sound?.cue(what, o) }) : null;
 // (what is said in it, over whoever says it; and the dark at the end of it, over everything)
 const doomSaid = doom ? ['me', 'rival'].map((w) => { const e = document.createElement('div'); e.className = `said ${w}`; e.hidden = true; document.body.appendChild(e); return { w, e, text: '' }; }) : [];
 const doomDark = doom ? (() => { const e = document.createElement('div'); e.id = 'doom-dark'; e.hidden = true; renderer.domElement.after(e); return e; })() : null;
@@ -277,18 +314,30 @@ fitting.push(() => time.resize(innerHeight * renderer.getPixelRatio()));
 // (the Cleave draws its stroke in the scene and runs its own instant; its sounds go to the sound, which is made further down)
 const cutTip = document.getElementById('cut-tip');
 // (what it says: how the Cleave is drawn; or, while the Shrine waits, how it is told which of its two)
-let cutSay = 'Drag to cut', domainSay = '1 Slow &middot; 2 Fast';
+let cutSay = 'Drag to cut', cutSayMore = 'Tap to cut', domainSay = '1 Slow &middot; 2 Fast', againSay = '<span class="pb pill">Space</span><span>Try again</span>';
 const giant = staff && !duelling && COLOSSUS ? createGiant({ air, world, ruin, fx, scene, wizards, heard: (what, o) => sound?.cue(what, o) }) : null;
 const cleave = staff && !duelling ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (the Gaze: a pair of eyes over a place, and the weight they lay on it. Its beats are heard as blasts of its own, where they are there: music.js)
+// (what the Gaze and the Spear tell is also told to a fight, which takes it from the boss's life)
+let gazeTold = null, smiteTold = null, weighK = 0;
+const gaze = staff && !duelling ? createGaze({ air, world, fx, fire, ruin, scene, heard: (what, o) => { gazeTold?.(o); if (o && (o.what === 'pulse' || o.what === 'wake') && gazeBeats?.hit(o.what === 'wake' ? 0 : o.n ?? 1, sound ? sound.quiet : true)) o = { ...o, blast: true }; sound?.cue(what, o); } }) : null;
+// (Smite: red lightning thrown as a spear, and what the sky answers it with)
+const smite = staff && !duelling ? createSmite({ air, world, fx, fire, ruin, scene, heard: (what, o) => { smiteTold?.(o); sound?.cue(what, o); } }) : null;
+const gazeBeats = staff && !duelling && !testing && !q.has('nosound') && !q.has('nomusic') ? createGazeBeats({ ctx: () => sound?.ctx, into: () => sound?.blastIn }) : null;
 // The Shrine (pmar's): a dome in which the Cleave cuts by itself, over and over
 const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, cleave, heard: (what, o) => sound?.cue(what, o), thrift: () => grade.name.startsWith('low') }) : null;
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
-const keptBar = !capture && !testing;
+const keptBar = !capture && !testing && !q.has('versus');
+// (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
+const BAR_KEPT = q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
-try { const kept = keptBar ? JSON.parse(localStorage.getItem('small-magic.bar') ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((s) => s.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
-const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem('small-magic.bar', JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
+// (a fight in the meadow, ?versus: the bar is the fight's own few spells, and is not kept)
+if (q.has('versus')) carried = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth'].map((id) => SPELLS.findIndex((sp) => sp.key === id));
+else if (q.has('boss')) carried = BOSS_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
+try { const kept = keptBar ? JSON.parse(localStorage.getItem(BAR_KEPT) ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((s) => s.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
+const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem(BAR_KEPT, JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
 // The book of spells (book.js): the wizard's notebook, with his list of every spell there is, his study of the one
 // pointed at, and those carried hanging from it on ribbons. Held up by Tab, or by a shoulder of a pad held on; its
 // sounds are a menu's. It is the sandbox's, as the spell bar is. While it is up the number keys and the wheel are
@@ -296,8 +345,20 @@ const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { 
 let bookSounds = 'paper', book = null, wheelHeld = false;
 // (the keys spells are on, as they are said in a line; and the key one spell is on now, or its name if it is on none)
 const keysSaid = () => { const n = spells?.bar.length ?? 0; return n > 11 ? '1 to 0, - and =' : n > 10 ? '1 to 0 and -' : n > 9 ? '1 to 0' : `1 to ${n}`; };
+const hasSpell = (key) => SPELLS.some((sp) => sp.key === key);
 const keyOf = (key) => { const i = SPELLS.findIndex((s) => s.key === key), slot = spells?.bar.indexOf(i) ?? -1; return slot >= 0 ? KEYS[slot] : SPELLS[i]?.name ?? ''; };
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom, domain, camera, walker, dom: renderer.domElement, carried, onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); } }) : null;
+// (in a fight the Cleave stops nothing, is drawn at once and for half a second at the least, and is quick; and the rival has one of his own)
+if (q.has('versus') && cleave) cleave.fight = { least: 0.5, pace: 2.5 };
+const foeCleave = q.has('versus') && cleave ? createCleave({ air, world, ruin, fx, scene, camera, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (a fight's ward, drawn in the air: ward.js)
+// (a fight's Earth, pmar's: circles written on the ground, a pillar of rock out of each that goes after the rival)
+const earth = (q.has('versus') || q.has('boss')) && staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: q.has('boss') && !q.has('pillars') }) : null;
+const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (a fight's Constellation: constellation.js)
+const constellation = (q.has('versus') || q.has('boss')) && staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+// (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
+const vermilion = q.has('boss') && staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus'), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (what the book gives back is taken up, if it is not in hand already: -1 is nothing chosen)
@@ -309,7 +370,7 @@ lap('staff');
 // Sound. A film of the game is made with no clock and no sound card: then the sound is worked out alongside, frame by
 // frame, only when it is asked for (?capture&sound=<seconds>).
 // (If a browser will not make it, the game is played without: it is never a reason not to load.)
-let onQuiet = null;
+let onQuiet = null, afterMusic = null, afterOn = false, afterWas = null;
 const sound = q.has('nosound') || (capture && !q.get('sound')) ? null : (() => { try { return createSound({ offline: capture ? Number(q.get('sound')) : 0 }); } catch (e) { console.warn('no sound:', e); return null; } })();
 if (sound && !capture) {
   for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => sound.wake());
@@ -318,6 +379,197 @@ if (sound && !capture) {
 
 if (sound && spells) spells.hear = (what, o) => sound.cue(what, o);
 
+// Versus (?sandbox&versus): a fight in the sandbox's own meadow, with its own spells, against the game's rival (versus.js).
+// (the Cleave's other button in a fight: flying slashes, pmar's; the rival throws them too)
+const slashes = q.has('versus') && spells && cleave ? createSlashes({ scene, ruin, world, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+if (slashes) spells.slashes = slashes;
+const versus = q.has('versus') && spells && other ? createVersus({ world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true) }) : null;
+// (another player to fight, where the game is played on Patch: versus-net.js)
+const versusNet = versus && !testing && !capture ? createVersusNet({ versus }) : null;
+// The boss (?sandbox&boss): the Titan, in the sandbox as it is played, every spell and the book (titan.js). He
+// stands across the stream from where you begin. (With &versus he is in the fight instead: its six spells, its dummy.)
+const titan = spells && q.has('boss') ? await loadTitan({ air, world, scene, tall: Number(q.get('tall')) || undefined }).catch((e) => { console.warn('no titan:', e?.message ?? e); return null; }) : null;
+// (his body, as something to aim at and to plant things in: titan-body.js)
+const titanBody = titan ? createTitanBody(titan) : null;
+const titanSkin = titan ? createTitanSkin({ titan, fx, air, scene, world }) : null;
+// (his wounds' brushes are made ready now, not by the first cut)
+titan?.wounds.warm(renderer);
+if (titan) { const s0 = world.start, far = Number(q.get('far') ?? 52); titan.place(s0.x + Math.sin(s0.yaw) * far, s0.z + Math.cos(s0.yaw) * far, s0.yaw + Math.PI); spells.titan = titan; }
+// (in his sandbox you move as in a fight: a jump as high as it is held and one more in the air; and Constellation's shots
+// and Earth's pillars go after him: the shots for his chest, on the side you are, the pillars for his shins. Where
+// they reach him he is lit for a moment. In a fight they are the rival's to be told about: versus.js.)
+// What your spells take from him (a first guess at each), and how much life he has. (`shrine`: each great Cleave of
+// the Shrine's, of which a dozen or so reach him. 4 December: the bolts halved, the Cleave 50 to 20, the Shrine's 50 to 10; the Spear takes 5 to 25 as it goes into him, and the sky's answer 10 to 40 where it was 15 to 60.)
+const BOSS = { name: 'Hyperion', kicker: 'The Sun That Walks', health: 1000, shot: 2, great: 45, pillar: 12, vermilion: 4, cleave: 20, shrine: 20, blast: [90, 30, 16], sun: [70, 14, 220], gaze: [10, 20], gazeSlows: 0.55, inNova: 0.5, spear: [10, 40], spearIn: [5, 25] };
+// (your life is the fight's: the spells you carry are in its sockets, each with the key it is on; a spell waits as the sandbox has it wait)
+// (against him the dash is not endless: so many to spend, and all of them had back in so long, but only with your feet on the ground)
+// (most: how many dashes a full bar is; fill: seconds for the whole bar to come back, on the ground; air: the same, in the air; rest: seconds after a dash before any does)
+let woundLife = 1;
+// (his day: the heat rises as he is worn down: parched when a third of his life is gone, burnt out by his last third.
+// `&heat=0..1` holds it at one place)
+let heatAt = q.has('heat') ? Math.min(1, Math.max(0, Number(q.get('heat')) || 0)) : null, heat = heatAt ?? 0;
+const DASHES = { most: 6, fill: 2.2, air: 4.8, rest: 0.6 };
+const bossHud = titan && !versus ? createBossHud({ camera, name: BOSS.name, kicker: BOSS.kicker, health: BOSS.health, dashes: DASHES.most, dash: () => hop,
+  carried: () => spells.bar.map((i, slot) => ({ k: SPELLS[i].key, art: SPELLS[i].art ?? String(i + 1), c: SPELLS[i].colour, key: KEYS[slot] })),
+  state: (k) => { const sel = SPELLS[spells.selected]?.key === k; if (k === 'time' && time.only && time.phase === 'still') return { left: 0, sel, on: true, g: time.stopLeft }; return { left: spells.waitOf(k), sel, on: sel && Boolean(spells.cast?.holding), g: sel ? spells.cast?.charge ?? 0 : 0 }; } }) : null;
+if (titan && !versus) {
+  walker.kit = RULES.move;
+  // (each spell waits on itself; and a blow of his breaks what you are casting: it is lost, and nothing can be begun for a moment)
+  spells.apart = true;
+  // (time here is a stop of so long, let go by itself, and never wound back)
+  time.only = 4;
+  // (for trying his end: ?life=30 gives him only so much)
+  if (bossHud && q.has('life')) bossHud.life = q.get('life');
+  if (bossHud) {
+    const hurt = bossHud.hurt, BROKEN = 0.6;
+    bossHud.hurt = (amount, where) => {
+      hurt(amount, where);
+      if (!spells.casting) return;
+      spells.broken(BROKEN);
+      // (seen from within: it is written before you, a little under where you look)
+      const up = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4).add(camera.position); up.y -= 1.5;
+      bossHud.hud.word('Broken', up); up.y += 0.9;
+      for (let i = 0; i < 26; i++) fx.spawn({ kind: 5, x: up.x + fx.rnd(0.3), y: up.y - 0.5 + fx.rnd(0.4), z: up.z + fx.rnd(0.3), vx: fx.rnd(5), vy: 1 + 4 * Math.random(), vz: fx.rnd(5), life: 0.35 + 0.3 * Math.random(), size: [0.03, 0.03], colour: [1, 0.9, 0.6], grav: -9, drag: 1.5 });
+    };
+  }
+  const aim = new THREE.Vector3(), from = new THREE.Vector3(), near = new THREE.Vector3(), seg = new THREE.Vector3(), mid = new THREE.Vector3(), at = new THREE.Vector3();
+  // (the places on him his cracks run through, each going as he goes: what embers leave. The newest are kept)
+  const scars = [], out = new THREE.Vector3(), lies = new THREE.Vector3(); let owed = 0;
+  const ember = (f, quick) => {
+    f.pin.at(out); f.pin.way(lies.set(0, 1, 0)); const k = titan.tall / 19, hot = Math.random();
+    fx.spawn({ kind: 1, x: out.x + lies.x * 0.25 * k + fx.rnd(0.12), y: out.y + lies.y * 0.25 * k + fx.rnd(0.12), z: out.z + lies.z * 0.25 * k + fx.rnd(0.12),
+      vx: lies.x * (quick ? 4 + 5 * Math.random() : 0.7 + 0.9 * Math.random()) + fx.rnd(quick ? 2.2 : 0.5), vy: lies.y * (quick ? 4 : 0.8) + (quick ? 1.5 + 3 * Math.random() : 0.5 + 0.8 * Math.random()), vz: lies.z * (quick ? 4 + 5 * Math.random() : 0.7 + 0.9 * Math.random()) + fx.rnd(quick ? 2.2 : 0.5),
+      life: quick ? 0.5 + 0.7 * Math.random() : 0.9 + 1.5 * Math.random(), size: quick ? [0.09, 0.03] : [0.06 + 0.05 * Math.random(), 0.03], colour: [1, 0.4 + 0.5 * hot, 0.1 + 0.4 * hot * hot], grav: quick ? -6 : 0.5, drag: quick ? 0.6 : 0.7, wind: 0.5 });
+  };
+  /** A frame of them: the front passing a place throws sparks from it; after, embers rise from the cracks, more the more of them there are. */
+  titan.embers = (dt) => {
+    if (bossHud.boss >= BOSS.health && !titan.wounds.count) scars.length = 0;
+    if (!scars.length || dt <= 0) return;
+    let open = 0;
+    // (a place that has mended gives none)
+    for (const f of scars) { f.left -= dt; if (f.wait > 0) { f.wait -= dt; if (f.wait <= 0) for (let n = 0; n < 3; n++) ember(f, true); } else if (f.left > 0) open++; }
+    while (scars.length && scars[0].left <= 0) scars.shift();
+    if (!scars.length) return;
+    owed += dt * Math.min(46, open * 0.22);
+    for (; owed >= 1; owed -= 1) { const f = scars[Math.floor(Math.random() * scars.length)]; if (f.wait <= 0 && f.left > 0) ember(f, false); }
+  };
+  /** A blow reaches him: he is lit, and it is taken from his life and written there. */
+  // (while time is stopped what a spell takes from him is kept, and he is given it, one blow after another, as time is let go)
+  const kept = []; let keptIn = 0;
+  const harm = (amount, kind, where, light) => { if (titanFight?.state === 'nova') amount = Math.max(1, Math.round(amount * BOSS.inNova)); if (time.phase !== 'idle') { kept.push([amount, kind, where.clone(), light]); return; } titan.strike(light); bossHud.hit(amount, kind, where); };
+  titan.given = (dt) => { if (!kept.length || time.phase !== 'idle') return; keptIn -= dt; while (kept.length && keptIn <= 0) { const [amount, kind, where, light] = kept.shift(); titan.strike(light); bossHud.hit(amount, kind, where); keptIn += 0.08; } if (!kept.length) keptIn = 0; };
+  /** The side of his chest that faces a place (where a blow from there is written). */
+  const facing = (p) => at.copy(titan.chest).addScaledVector(from.copy(p).sub(titan.chest).setY(0).normalize(), 3 * titan.tall / 26);
+  if (titanBody) spells.foeBody = titanBody;
+  /** How far a place on the ground is from him, less how thick he is (m). */
+  const off = (p) => Math.max(0, Math.hypot(p.x - titan.at.x, p.z - titan.at.z) - 0.16 * titan.tall);
+  if (constellation) {
+    constellation.target = () => aim.copy(titan.chest).addScaledVector(from.copy(camera.position).sub(titan.chest).setY(0).normalize(), 3.4 * titan.tall / 26);
+    constellation.passed = (a, b, great, shot) => {
+      if (shot?.hit) return;
+      // (how near this stretch of it came to the middle of him)
+      seg.copy(b).sub(a); const t = Math.min(1, Math.max(0, near.copy(titan.chest).sub(a).dot(seg) / Math.max(1e-6, seg.lengthSq())));
+      if (near.copy(a).addScaledVector(seg, t).distanceTo(titan.chest) >= (great ? 6 : 4.4) * titan.tall / 26) return;
+      if (shot) shot.hit = true;
+      harm(great ? BOSS.great : BOSS.shot, 'constellation', facing(a), great ? 0.9 : 0.4);
+    };
+  }
+  if (vermilion) {
+    vermilion.target = () => aim.copy(titan.chest).addScaledVector(from.copy(camera.position).sub(titan.chest).setY(0).normalize(), 3.4 * titan.tall / 26);
+    // (it has struck him where it comes within his thickness, between his feet and his crown)
+    vermilion.hits = (a, b) => {
+      const y0 = world.ground(titan.at.x, titan.at.z);
+      for (const p of [mid.copy(a).lerp(b, 0.5), b]) if (p.y > y0 - 1 && p.y < y0 + titan.tall * 1.02 && Math.hypot(p.x - titan.at.x, p.z - titan.at.z) < 0.16 * titan.tall) return p;
+      // (or to the middle of him, wherever he is holding it)
+      seg.copy(b).sub(a); const t = Math.min(1, Math.max(0, near.copy(titan.chest).sub(a).dot(seg) / Math.max(1e-6, seg.lengthSq())));
+      return near.copy(a).addScaledVector(seg, t).distanceTo(titan.chest) < 4.4 * titan.tall / 26 ? near : null;
+    };
+    // (how wide of him a look is: of the nearest of him to it, from his feet to his crown)
+    vermilion.wide = (o, v) => {
+      const y0 = world.ground(titan.at.x, titan.at.z); let least = v.angleTo(seg.copy(titan.chest).sub(o));
+      for (let k = 0; k <= 6; k++) least = Math.min(least, v.angleTo(seg.set(titan.at.x, y0 + titan.tall * k / 6, titan.at.z).sub(o)));
+      return least;
+    };
+    vermilion.impact = (p, onHim) => { if (onHim) harm(BOSS.vermilion, 'red', p.clone(), 0.5); };
+  }
+  if (earth) {
+    const shin = { x: 0, y: 0, z: 0 };
+    earth.rival = { get present() { shin.x = titan.shin.x; shin.y = titan.shin.y - 1.1; shin.z = titan.shin.z; return true; }, feet: shin, knock() {}, warded() {} };
+    earth.impact = (p) => harm(BOSS.pillar, 'earth', p, 0.6);
+  }
+  // (the Explosion and the sun: by how near their middle is to him; most at the middle, least at their edge)
+  blast.onImpact = (c, might = 1) => { const d = off(c), [most, least, wide] = BOSS.blast; if (d < wide) harm((most + (least - most) * d / wide) * (0.4 + 0.6 * might), 'blast', facing(c), 1); };
+  if (zenith) zenith.onLand = ({ at: g, might, reach }) => { const d = off(g), wide = reach * 1.1; if (d < wide) harm(Math.min(BOSS.sun[2], BOSS.sun[0] + BOSS.sun[1] * might) * (1 - 0.7 * d / wide), 'sun', facing(g), 1); };
+  // (the Cleave: if its sheet passes through him anywhere from his shins to his shoulders)
+  // (the Gaze: its opening blow, and each beat after it, while he stands under the eyes)
+  if (gaze) gazeTold = (o) => { if ((o?.what === 'wake' || o?.what === 'pulse') && off(o.p) < gaze.foot) { harm(BOSS.gaze[o.what === 'wake' ? 0 : 1], 'gaze', facing(camera.position), 0.6); titanFight?.press?.(); } };
+  // (Zeus's Spear: what the sky brings down it, by how far it was gathered and how near him it stands)
+  // (planted in him, it lights him as a blow does; and what the sky brings down it is all his, as if it stood at his very feet)
+  if (smite) smiteTold = (o) => { if (o?.what === 'plant' && o.onHim) { const [least, most] = BOSS.spearIn; harm(least + (most - least) * Math.min(1, Math.max(0, (o.might - 0.2) / 0.8)), 'spear', at.copy(o.p), 0.45); return; } if (o?.what !== 'strike') return; const d = o.onHim ? 0 : off(o.p), wide = 3 + 9 * o.might, [least, most] = BOSS.spear; if (d < wide) harm((least + (most - least) * Math.max(0, o.might - 0.2) / 0.8) * (1 - 0.6 * d / wide), 'spear', o.onHim ? at.copy(o.p) : facing(o.p), 1); };
+  if (cleave) cleave.onCut = (c) => {
+    // (his thrown sun, if the line went through it as it flew: it is cut as the line went, and the throw is over)
+    titanFight?.cutSun(c);
+    // (what it does to his skin is his skin's to say: wherever its sheet meets him, it is cut into him, and stays.
+    //  Where along the stroke he is met is found here, on his rounded parts: the crack's front sets off from the first
+    //  of them, and each is kept as a place on him that embers leave from once the front has passed it)
+    const a0 = Math.min(0, c.theta), a1 = Math.max(0, c.theta), found = []; let met = null;
+    for (let i = 0; i <= 56; i++) {
+      const a = a0 + (a1 - a0) * i / 56, h = titanBody.ray(c.eye, seg.copy(c.e1).multiplyScalar(Math.cos(a)).addScaledVector(c.e2, Math.sin(a)).normalize(), c.reach);
+      if (!h || h.part.sun) continue;
+      if (met === null) met = a;
+      const pin = titanBody.pin(h); pin.keep(h.normal); found.push({ pin, wait: 0.001, left: 2.4 + 1.6 * Math.random() });
+    }
+    titan.wounds.cut(renderer, c);
+    for (const f of found) scars.push(f);
+    while (scars.length > 260) scars.shift();
+    const thick = 0.16 * titan.tall, lo = Math.min(0, c.theta) - 0.05, hi = Math.max(0, c.theta) + 0.05, y0 = titan.body.position.y;
+    for (let k = 1; k <= 9; k++) {
+      mid.set(titan.at.x, y0 + titan.tall * k / 10, titan.at.z).sub(c.eye);
+      const away = mid.dot(c.n);
+      if (Math.abs(away) > thick || mid.length() > c.reach + thick) continue;
+      seg.copy(mid).addScaledVector(c.n, -away);
+      const ang = Math.atan2(seg.dot(c.e2), seg.dot(c.e1));
+      if (ang < lo - thick / Math.max(1, seg.length()) || ang > hi + thick / Math.max(1, seg.length())) continue;
+      harm(c.shrine ? BOSS.shrine : BOSS.cleave, 'cleave', facing(c.eye).setY(y0 + titan.tall * k / 10), 1); return;
+    }
+  };
+}
+// (his audition: his recorded moves, one at a time, each at a speed of its own, chosen by watching: titan-audition.js)
+const titanMoves = titan && !q.has('still') ? await loadMoves(titan, undefined, { world }).catch((e) => { console.warn('no titan moves:', e?.message ?? e); return null; }) : null;
+// (first his standing, walking and turning alone: titan-walk.js; `&moves` is the whole audition, every move he might have)
+const audition = titanMoves ? (q.has('moves') ? createAudition : createWalkTrial)({ titan, moves: titanMoves, walker, pads: !testing && !q.has('nopad'), bench: q.has('dev') || q.has('moves') }) : null;
+// (his fight: so far one blow, the slam: titan-fight.js)
+const titanSlam = audition && bossHud && !q.has('moves') ? createSlam({ air, scene, fx, fire }) : null;
+const titanHole = titanSlam ? createStarHole({ air, scene }) : null, starDir = new THREE.Vector3();
+let starOn = false, starKept = false, starFar = 1;
+const titanShock = titanSlam ? createShock({ air, scene, fx, world, heard: (what, o) => sound?.cue(what, o) }) : null;
+const titanFight = audition && bossHud && !q.has('moves') ? createFight({ titan, moves: titanMoves, trial: audition, bench: q.has('dev'), walker, hud: bossHud, fx, world, fire, ruin, crack: createCrack({ scene, air, world, fx, fire, ruin, slam: titanSlam }), slam: titanSlam, shock: titanShock, sunCut: createSunCut({ scene, air, fx, slam: titanSlam }), heard: (what, o) => sound?.cue(what, o) }) : null;
+if (titanFight && titanSkin) titanFight.printed = (x, y, z, yaw) => titanSkin.print(x, y, z, yaw);
+// (his bench: any attack again at once, him at rest, slowed, looked at from elsewhere: titan-dev.js. Only with `&dev`: its panel and its keys are not for players.)
+// (his music: one piece that builds as the fight goes: music.js)
+const bossTheme = titanFight && !testing && !q.has('nosound') && !q.has('nomusic') ? createBossTheme({ ctx: () => sound?.ctx }) : null;
+let themeOn = false, themeLife = 1;
+/** After he is ended: when his theme leaves (s), when the gentle piece comes (s), and which of the title's it is. */
+const AFTER = { theme: 9.5, music: 11, piece: 'evening' };
+/** You have fallen: after how long the fight can be asked for again (s); how much further back and higher the eye goes (m), turned down to where you lie; how long the dark takes to come over it all, and to lift (s). */
+const FELL = { again: 2.4, back: 3.4, up: 1.5, veil: 0.45, lift: 0.7 };
+const fellWas = new THREE.Quaternion();
+const fell = { t: -1, view: null, first: false, yaw: 0, going: -1, k: 0 };
+// (where he last broke what stood in his way, and how far he has walked since)
+const trodAt = new THREE.Vector3(); let trodFar = -1;
+// (how loud a spell's own music is under his: a quarter of itself)
+const UNDER = 0.25;
+const titanDev = titanFight && q.has('dev') ? createTitanDev({ titan, fight: titanFight, hud: bossHud, walker, camera, trial: audition, pads: !testing && !q.has('nopad'), THREE }) : null;
+if (titanDev) audition.pads = false;
+// (a fight shows its spells in the sockets of your life: the sandbox's bar is put away)
+if (versus) document.getElementById('spells').style.display = 'none';
+if (versus) spells.versus = versus.fight;
+// (in a fight neither the Explosion nor Zenith stops or slows time)
+if (versus) { blast.fight = true; if (zenith) zenith.fight = true; }
+// (and Zenith lets go of whoever cast it as the sun is thrown: they glide from there, as a dash ends)
+if (versus && zenith) zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } else versus.freed(w); };
+// (against the boss too: thrown, you are let go where you hang and glide from there, free to move, dash and cast)
+if (titanFight && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w) => { if (w === walker) { hop.way = [0, 0]; hop.up = 0; hop.glide = GLIDE; walker.hang = false; } }; }
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
@@ -328,6 +580,7 @@ if (duel) { document.getElementById('spells').hidden = true; const h = document.
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
 const clock = { pace: 1 };
 let padCast = false;
+const stared = { base: null, rise: 0, view: null }, gazeFocus = new THREE.Vector3(), smiteTip = new THREE.Vector3(), smiteGrip = new THREE.Vector3();
 let free = null;
 let shaking = 0;
 const blastAt = new THREE.Vector3(), behind = new THREE.Vector3(), anchor = new THREE.Vector3(), eyeAt = { position: new THREE.Vector3() };
@@ -338,13 +591,17 @@ const resetTip = document.getElementById('reset-tip');
 if (resetTip) resetTip.hidden = Boolean(duel) || !spells || capture;
 // (and under it, what holds the book of spells open; where there is neither, the frame rate stands in their place)
 const bookTip = document.getElementById('book-tip');
-if (bookTip) bookTip.hidden = Boolean(duel) || !spells || capture;
+if (bookTip) bookTip.hidden = Boolean(duel) || !spells || capture || q.has('versus');
 if (fps.el && (duel || !spells)) fps.el.style.top = '3.6vh';
 const wideQ = new THREE.Quaternion(), wideM = new THREE.Matrix4();
-function resetMeadow() {
+let boomRoom = 1;
+function resetMeadow(asked = false) {
   if (!spells || duel) return;
+  // (with another player the meadow is put back only as a round begins, on both pages: never by hand)
+  if (versusNet?.playing && asked !== true) return;
   if (resetTip) { resetTip.classList.add('done'); setTimeout(() => resetTip.classList.remove('done'), 450); }
   spells.reset();
+  versus?.reset();
   time.forget();
   // (the ground first, filled where it was dug: then what stands on it is put back)
   world.unbare(0);
@@ -354,17 +611,83 @@ function resetMeadow() {
   world.state.data.set(state0); world.state.touch();
   world.trees.forEach((t, i) => { if (!t || !woods0[i]) return; t.burnt = woods0[i][0]; t.frost = woods0[i][1]; t.burning = 0; t.warm = 0; t.shake = 0; world.treeChanged(t); });
 }
+/** He is beaten: when how long it took is written (s after), when what can be done next is; and where the best is kept. */
+const WON = { time: 12, ask: 15, kept: 'small-magic.boss.sun' };
+let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
+const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+/** The meadow is asked for again: over a beaten boss, that is the fight again. */
+function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0) fell.going = 0; } else resetMeadow(); }
+/** The boss's fight from its beginning: the meadow as it was, both whole, you where you began and he where he stood. */
+function fightAgain() {
+  resetMeadow(true); fought = 0; wonIn = -1; wonSay = '';
+  bossHud.reset();
+  const s = world.start, far = Number(q.get('far') ?? 52);
+  walker.place(s.x, s.z, s.yaw); walker.aloft = null; walker.hang = false; hop.way = [0, 0]; hop.up = 0; hop.left = hop.most;
+  titan.place(s.x + Math.sin(s.yaw) * far, s.z + Math.cos(s.yaw) * far, s.yaw + Math.PI);
+  heat = heatAt ?? 0; world.heat?.(heat);
+}
 // The sandbox has the duel's dash: the same bound on a gust, as far and as fast (duel.js, RULES.dash), upward with a
 // jump held, and one to spend at a time. Shift, or the right one of a pad's four. It has no medallion: it is not a spell.
-const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9 }, HOP_COLOUR = [0.75, 0.95, 1];
+// (In a fight it is pmar's: no wait, and it lets him go into a glide: as it sets him down he is lifted a little and
+// comes down slowly, carried on along the way it went, for GLIDE seconds or until he lands.)
+const hop = { t: 0, way: [0, 0], up: 0, far: 0, wait: 0, since: 9, glide: 0, left: DASHES.most, most: DASHES.most, rest: 0, no: 0, asked: false }, HOP_COLOUR = [0.75, 0.95, 1], GLIDE = 1.4;
+// The drop: in the air, Q (or a pad's left stick pressed in) is a dash straight down: as far and as fast as the dash
+// straight up, with its runes, its ribbon and its sound. It spends one of the bar's dashes, where there is a bar: with
+// none left the bar says so, and the sun's caster is let go all the same, to fall. Where it runs out above the
+// ground he goes on down from there, and does not glide. Out of a glide, out of the fall after a leap, and out of the
+// hang after the sun is thrown. Not while a spell holds him up to be cast.
+// (keep: it does not ease below this, m/s, and leaves him going down this fast: the dash upward's speed, taken evenly)
+const DROP = { keep: RULES.dash.up / RULES.dash.takes }; let dropping = false;
+function dropOn(dt, inp) {
+  // (the boss's fight: Space in the air, or a pad's jump, is the dash upward, with the stick's way if it is held; it
+  // is not also the jump in the air, which that fight no longer has)
+  inp.rise = false;
+  if (titan && bossHud && inp.jump && !walker.grounded && walker.aloft == null) { inp.rise = true; inp.jump = false; }
+  // (another dash taken out of it: it is that dash's now)
+  if (dropping && hop.t > 0 && hop.up >= 0) dropping = false;
+  if (dropping && hop.t <= 0 && (walker.grounded || walker.aloft != null || inp.jump)) {
+    // (down: the dust of it, out over the ground)
+    if (walker.grounded) { const f = walker.feet; for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283 + fx.rnd(0.2), sp = 4 + 5 * Math.random(); fx.spawn({ kind: 2, x: f.x + Math.cos(a) * 0.5, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.5, vx: Math.cos(a) * sp, vy: 0.6 + 1.4 * Math.random(), vz: Math.sin(a) * sp, life: 0.7 + 0.6 * Math.random(), size: [0.6, 2.6], colour: [0.5, 0.52, 0.56], alpha: 0.28, drag: 1.6 }); } }
+    dropping = false;
+  }
+  const casting = Boolean(gaze?.lifts) || Boolean(smite?.lifts) || ['form', 'rise', 'aloft'].includes(zenith?.phase) || Boolean(doom?.locked) || Boolean(giant?.locked) || Boolean(cleave?.locked);
+  if (inp.drop && !walker.grounded && !casting && !paused && hop.t <= 0) {
+    zenith?.letDown?.();
+    const barred = Boolean(bossHud);
+    if (barred && hop.left < 1) hop.no = 0.35;
+    else if (walker.aloft == null) {
+      if (barred) { hop.left -= 1; hop.rest = DASHES.rest; }
+      dropping = true; hop.up = -1; hop.way = [0, 0]; hop.far = RULES.dash.up; hop.t = RULES.dash.takes; hop.glide = 0;
+      // (where he left: the dash's ring of runes, in the air)
+      const f = walker.feet;
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
+      sound?.cue('windThrow', { charge: 0 });
+    }
+  }
+}
+// (the fight's dash is the boss's sandbox's too: he is so big that the air is the only way round him)
+const flying = () => Boolean(versus) || Boolean(titan);
+// (but against the boss it does not end in the fight's glide: along the ground it does not ease below the speed he
+// keeps from it, so that it hands him on without a check, and in the air he falls from it at once. To stay up is
+// another dash, out of the bar.)
+const falls = () => Boolean(titan) && !versus;
 function gustOn(dt, inp) {
-  const D = RULES.dash;
+  const D = RULES.dash, barred = Boolean(bossHud);
   hop.wait = Math.max(0, hop.wait - dt);
-  if (inp.dash && hop.t <= 0 && hop.wait <= 0 && !paused) {
+  // (the boss's bar of dashes: it comes back after a short rest from the last one, on the ground and, slower, in the air; asked for with none left, it is shown that there is none)
+  if (barred) {
+    hop.rest = Math.max(0, hop.rest - dt);
+    if (hop.t <= 0 && hop.rest <= 0) hop.left = Math.min(DASHES.most, hop.left + (DASHES.most / (walker.grounded ? DASHES.fill : DASHES.air)) * dt);
+    hop.no = Math.max(0, hop.no - dt);
+    if ((inp.dash || inp.rise) && !hop.asked && hop.t <= 0 && hop.left < 1 && !paused) hop.no = 0.35;
+    hop.asked = Boolean(inp.dash || inp.rise);
+  }
+  if ((inp.dash || inp.rise) && hop.t <= 0 && hop.wait <= 0 && !paused && (!barred || hop.left >= 1)) {
+    if (barred) { hop.left -= 1; hop.rest = DASHES.rest; }
     const sy = Math.sin(walker.yaw), cy = Math.cos(walker.yaw), x = inp.move.y * sy - inp.move.x * cy, z = inp.move.y * cy + inp.move.x * sy, l = Math.hypot(x, z);
-    if (inp.jumpHeld) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
+    if (inp.jumpHeld || inp.rise) { hop.up = l > 0.1 ? 0.87 : 1; hop.way = l > 0.1 ? [(x / l) * 0.5, (z / l) * 0.5] : [0, 0]; hop.far = D.up; }
     else { hop.up = 0; hop.way = l > 0.1 ? [x / l, z / l] : [sy, cy]; hop.far = D.far; }
-    hop.t = D.takes; hop.wait = D.every;
+    hop.t = D.takes; hop.wait = flying() ? 0 : D.every; hop.glide = 0;
     // (where he left: a ring of runes, and the grass's leaves thrown up)
     const f = walker.feet;
     for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; fx.spawn({ kind: 7, x: f.x + Math.cos(a) * 0.7, y: f.y + 0.25, z: f.z + Math.sin(a) * 0.7, vx: Math.cos(a) * 1.5, vy: 0.8, vz: Math.sin(a) * 1.5, life: 0.5, size: [0.2, 0.3], colour: HOP_COLOUR }); }
@@ -373,34 +696,50 @@ function gustOn(dt, inp) {
   }
   if (hop.t > 0) {
     // (fastest as it takes him, easing as it sets him down; he does not fall while it has him)
-    const sp = (hop.far / D.takes) * 3 * (hop.t / D.takes) ** 2, f = walker.feet;
+    const down = hop.up < 0, eased = (hop.far / D.takes) * 3 * (hop.t / D.takes) ** 2, sp = down ? Math.max(eased, DROP.keep) : falls() && hop.up === 0 ? Math.max(eased, D.carry) : eased, f = walker.feet;
     walker.shove(hop.way[0] * sp * dt, hop.way[1] * sp * dt);
     f.y += hop.up * sp * dt; walker.vel.y = 0; walker.hang = true;
     if (hop.up > 0) walker.grounded = false;
     // (the gust he rides is seen: a ribbon of light and moving air where he has just been)
     for (let q = Math.max(2, sp * dt * 7); q > 0; q--) {
-      const back = Math.random() * sp * dt, x = f.x - hop.way[0] * back, z = f.z - hop.way[1] * back, y = f.y + 0.25 + 1.5 * Math.random();
-      fx.spawn({ kind: 3, x: x + fx.rnd(0.25), y, z: z + fx.rnd(0.25), vx: hop.way[0] * 2 + fx.rnd(0.6), vy: fx.rnd(0.6), vz: hop.way[1] * 2 + fx.rnd(0.6), life: 0.45 + 0.4 * Math.random(), size: [0.14, 0.03], colour: HOP_COLOUR });
-      if (q % 2 < 1) fx.spawn({ kind: 5, x, y, z, vx: hop.way[0] * 20, vy: 0, vz: hop.way[1] * 20, life: 0.22 + 0.15 * Math.random(), size: [0.016, 0.016], colour: [0.92, 1, 0.96], alpha: 0.6, rot: 30 + 30 * Math.random() });
+      const back = Math.random() * sp * dt, x = f.x - hop.way[0] * back, z = f.z - hop.way[1] * back, y = f.y + 0.25 + 1.5 * Math.random() + (down ? back : 0);
+      fx.spawn({ kind: 3, x: x + fx.rnd(0.25), y, z: z + fx.rnd(0.25), vx: hop.way[0] * 2 + fx.rnd(0.6), vy: fx.rnd(0.6) - (down ? 2 : 0), vz: hop.way[1] * 2 + fx.rnd(0.6), life: 0.45 + 0.4 * Math.random(), size: [0.14, 0.03], colour: HOP_COLOUR });
+      if (q % 2 < 1) fx.spawn({ kind: 5, x: down ? x + fx.rnd(0.3) : x, y, z: down ? z + fx.rnd(0.3) : z, vx: hop.way[0] * 20, vy: down ? -20 : 0, vz: hop.way[1] * 20, life: 0.22 + 0.15 * Math.random(), size: [0.016, 0.016], colour: [0.92, 1, 0.96], alpha: 0.6, rot: 30 + 30 * Math.random() });
     }
     fx.spawn({ kind: 6, x: f.x, y: f.y + 1.0, z: f.z, life: 0.32, size: [1.5, 0.5], colour: HOP_COLOUR, alpha: 0.22 });
+    // (downward, the ground is the end of it: he is set on it there, whatever is left of the dash)
+    if (down) { const g = (world.walk ?? world.ground)(f.x, f.z, f.y + sp * dt); if (f.y <= g) { f.y = g; walker.grounded = true; walker.landed = 1; walker.hang = false; hop.t = 0; } }
   }
   const rode = hop.t; hop.t = Math.max(0, hop.t - dt);
   // (as it sets him down he keeps some of its speed: a jump made then goes far)
-  if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; if (hop.up > 0) walker.vel.y = 2; walker.hang = false; }
+  if (rode > 0 && hop.t <= 0 && hop.up < 0) { walker.vel.y = -DROP.keep; walker.grounded = false; walker.hang = false; }
+  else if (rode > 0 && hop.t <= 0) { walker.vel.x += hop.way[0] * D.carry; walker.vel.z += hop.way[1] * D.carry; if (flying() && !falls()) { walker.vel.y = hop.up > 0 ? 2.2 : 1.8; walker.grounded = false; hop.glide = GLIDE; } else if (hop.up > 0) walker.vel.y = 2; walker.hang = false; }
+  // the glide: down slowly, on along the way the dash went, the push dying away; it ends as he lands
+  if (hop.glide > 0) {
+    hop.glide = Math.max(0, hop.glide - dt);
+    if (walker.grounded && hop.glide < GLIDE - 0.15) hop.glide = 0;
+    else {
+      const k = hop.glide / GLIDE, f = walker.feet;
+      walker.vel.y = Math.max(walker.vel.y, -1.4 - 1.2 * (1 - k));
+      walker.shove(hop.way[0] * 7 * k * dt, hop.way[1] * 7 * k * dt);
+      if (Math.random() < 30 * dt) fx.spawn({ kind: 5, x: f.x + fx.rnd(0.4), y: f.y + 0.4 + 1.2 * Math.random(), z: f.z + fx.rnd(0.4), vx: -hop.way[0] * 6, vy: 0.4, vz: -hop.way[1] * 6, life: 0.4, size: [0.014, 0.014], colour: [0.92, 1, 0.96], alpha: 0.5, rot: 30 + 30 * Math.random() });
+    }
+  }
   hop.since = hop.t > 0 ? 0 : hop.since + dt;
 }
+const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 function tick(dt) {
   dt = Math.min(dt, 1 / 20);
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
   // (and the book of spells all but stops it for as long as it is up)
-  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (doom?.pace ?? 1) * (book?.pace ?? 1), back = time.back;
+  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
-  const fovNow = world.fov + hole.fov + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
+  const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
   air.uniforms.uNow.value += dt * pace - dt * back;
+  input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   const inp = input.read(dt);
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; inp.book = inp.bookHit = false; }
   if (inp.view && me) third = !third;
@@ -408,7 +747,7 @@ function tick(dt) {
   // (the book of spells: while it is up the mouse moves its point of light and the view holds still, and nothing is
   // cast under it. It does not break in on a spell that has the look to itself. What it gives back is in hand.)
   if (book && spells) {
-    const kept = Boolean(cleave?.locked || giant?.locked || zenith?.locked || doom?.locked), up = book.shown;
+    const kept = Boolean(cleave?.locked || giant?.locked || (zenith?.locked && versus?.fight.sunBy() !== 'foe') || doom?.locked), up = book.shown;
     takeUp(book.hold(false, Boolean(inp.bookHit) && !kept, spells.selected, dt));
     // (its wheel of keys: held up by the right button of the mouse)
     if (!book.shown) wheelHeld = false;
@@ -424,24 +763,81 @@ function tick(dt) {
   }
   if (inp.cast !== null && spells) { if (inp.cast !== padCast) { padCast = inp.cast; if (padCast) spells.press(); else spells.release(); } if (inp.pick && domain?.phase === 'choose') domain.choose(inp.pick < 0 ? 0 : 1); if (inp.spell) { if (domain?.phase === 'choose') domain.choose(inp.spell < 0 ? 0 : 1); else spells.step(inp.spell); } }
   if (inp.any) sound?.wake();
-  if (inp.reset && !deaf) resetMeadow();
+  if (inp.reset && !deaf) askReset();
   if (resetTip && !resetTip.hidden) resetTip.style.setProperty('--g', inp.resetHold ?? 0);
   // (while the Cleave is drawn the look moves its brush, and the view holds still)
   // (and while its brush is out he stands where he is; the right button, or a pad's left trigger, puts it away)
   if (cleave?.locked && inp.strafe) cleave.cancel();
+  // (and the Gaze's mark the same)
+  if (spells?.spotting && inp.strafe) spells.cancelSpot();
   if (cleave?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
-  if (cutTip) { const waiting = domain?.phase === 'choose', say = waiting ? domainSay : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
+  if (cutTip) { const waiting = domain?.phase === 'choose' && !titanFight, say = waiting ? domainSay : cleave?.laid ? cutSayMore : cutSay; cutTip.hidden = !(cleave?.phase === 'aim' || waiting); if (cutTip.dataset.say !== say) { cutTip.dataset.say = say; cutTip.innerHTML = say; } }
   // (while the giant stands they stand where they are, and turn: he turns with them)
+  if (ward?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  if (constellation?.steer(inp.look.x, inp.look.y)) { inp.look.x = 0; inp.look.y = 0; inp.spell = 0; }
+  if ((versus || titan) && spells) spells.alt = inp.strafe;
   if (giant?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and while Zenith holds them in the sky they hang where they are, and look about)
-  if (zenith?.locked) { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
+  if (zenith?.locked && versus?.fight.sunBy() !== 'foe') { inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; }
   // (and from the word Doom until the meadow is back they do nothing at all: it is out of their hands)
+  // (you have fallen: you lie where you fell, seen from further back, and can only look; after a moment the fight can be had again)
+  const youDown = Boolean(bossHud) && bossHud.you <= 0;
+  if (youDown) {
+    // (fallen, no spell goes on: what was begun is put away, the Cleave's stopped time with it, and nothing new is cast)
+    if (fell.t < 0) { fell.t = 0; fell.view = third; fell.first = !third; fell.yaw = walker.yaw; spells?.reset(); padCast = false; }
+    spells?.release(); if (cleave?.locked) cleave.cancel(); domain?.cancel();
+    fell.t += dt; if (me) third = true;
+    if (inp.jump && fell.t > FELL.again && fell.going < 0) fell.going = 0;
+    inp.move.x = 0; inp.move.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.view = false; inp.book = inp.bookHit = false;
+  } else if (fell.t >= 0) { fell.t = -1; if (fell.view !== null) third = fell.view; fell.view = null; }
+  if (fell.going >= 0) {
+    const was = fell.going; fell.going += dt;
+    if (was < FELL.veil && fell.going >= FELL.veil) fightAgain();
+    if (fell.going > FELL.veil + FELL.lift) fell.going = -1;
+  }
+  { const u = fell.t < 0 ? 0 : Math.min(1, fell.t / 1.4); fell.k = u * u * (3 - 2 * u); }
+  // (the fight is timed from when he is met to when he is ended; the best is kept, but not of a fight made easy)
+  if (bossHud) {
+    if (bossHud.met && bossHud.you > 0 && bossHud.boss > 0 && begun && !menuUp) fought += dt;
+    if (bossHud.boss <= 0 && wonIn < 0) {
+      wonIn = fought; let best = NaN;
+      try { best = Number(localStorage.getItem(WON.kept) ?? NaN); } catch { /* nothing kept */ }
+      const fair = !q.has('life') && !bossHud.practice, better = !(best > 0) || wonIn < best;
+      if (fair && better) try { localStorage.setItem(WON.kept, wonIn.toFixed(1)); } catch { /* nowhere to keep it */ }
+      wonSay = clockOf(wonIn) + (best > 0 ? `<small>${better ? 'New best' : `Best ${clockOf(best)}`}</small>` : '');
+    }
+  }
+  const wonT = bossHud && bossHud.boss <= 0 && fell.going < 0 ? titanFight?.ending ?? -1 : -1;
+  if (bossHud) bossHud.took = wonT > WON.time ? wonSay : '';
+  if (bossHud) { bossHud.again = youDown && fell.t > FELL.again && fell.going < 0 ? againSay : wonT > WON.ask ? wonAsk : ''; bossHud.veil = fell.going < 0 ? 0 : fell.going < FELL.veil ? fell.going / FELL.veil : 1 - (fell.going - FELL.veil) / FELL.lift; }
   if (doom?.locked) { inp.move.x = 0; inp.move.y = 0; inp.look.x = 0; inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.dash = false; inp.spell = 0; inp.zoom = 0; if (inp.view) inp.view = false; }
   // (the Cleave's stopped and slowed time is his as well: he walks, jumps and falls as slowly as the world goes, and
   // only his look is his own. Otherwise he ran about at full speed among things hanging in the air.)
-  // (and so is the book's)
-  walker.update(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
-  if (spells && !duel) gustOn(dt * (cleave?.pace ?? 1) * (book?.pace ?? 1), inp);
+  // (the Gaze: called in the air, he hangs there for as long as it is held; and it is seen from behind him, his
+  // arms out before him, where there is a wizard to see)
+  { const busy = Boolean(gaze?.busy) || Boolean(smite?.busy && smite.phase !== 'after');
+    // (held open, it carries him up: five metres over where he stood, or over where he was in the air; he hangs
+    // there, rising and sinking a hand's breadth, and comes down when it is let go)
+    // (and Smite: he leaps as it gathers, hangs at the top of the leap with the spear over his shoulder, and throws it from there)
+    if (gaze?.lifts || smite?.lifts) {
+      const leap = !gaze?.lifts;
+      // (another spear begun before he has come down from the last: he goes back up to where he hung for that one, not
+      // as far again over where he has fallen to)
+      if (stared.base === null) { stared.base = leap && !walker.grounded && stared.last != null ? stared.last : walker.feet.y; stared.last = stared.base; stared.from = walker.feet.y; stared.rise = 0; }
+      stared.rise = Math.min(1, stared.rise + dt / (leap ? 0.55 : 0.7));
+      const e = 1 - (1 - stared.rise) ** 3;
+      walker.aloft = stared.from + (stared.base + (leap ? smite.leap : 5) - stared.from) * e + 0.07 * Math.sin(air.uniforms.uNow.value * 1.3) * e;
+      // (hung there for the Gaze he does not move; with a spear in hand he can still dash, through the air, at the height he hangs at)
+      walker.vel.x *= Math.exp(-dt * 5); walker.vel.z *= Math.exp(-dt * 5); inp.jump = false; if (!leap) inp.dash = false; else inp.jumpHeld = false;
+    } else if (stared.base !== null) { stared.base = null; stared.rise = 0; walker.aloft = null; }
+    if (walker.grounded && stared.base === null) stared.last = null;
+    if (busy && me && stared.view === null) { stared.view = third; third = true; }
+    if (!busy && stared.view !== null) { third = stared.view; stared.view = null; } }
+  // (and the Gaze's mark stops him as the Cleave's brush does: in the air, he hangs)
+  const own = (cleave?.pace ?? 1) * (book?.pace ?? 1) * (gaze?.stopping ? 0.08 : 1);
+  if (spells && !duel && !versus) dropOn(dt * own, inp);
+  walker.update(dt * own, inp);
+  if (spells && !duel) gustOn(dt * own, inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
   // along the way he faces and a little to the left of it, so that he stands large in the right of the view with
   // his rival beyond him, and the menu has the left.)
@@ -460,15 +856,39 @@ function tick(dt) {
     const keep = duel?.follow ?? (hop.since > 0.7 ? 0 : 6 + 39 * (hop.since / 0.7));
     if (keep > 0) camera.position.copy(anchor.lerp(camera.position, 1 - Math.exp(-dt * keep))); else anchor.copy(camera.position);
     camera.updateMatrixWorld(true);
-    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), 3.3).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), 0.62);
-    camera.position.y = Math.max(camera.position.y + 0.22, world.ground(camera.position.x, camera.position.z) + 0.35);
+    // (fallen, the eye draws back and up from him and is turned down to him: you can still go round him; from within his head, if that is where it was)
+    const fb = fell.t >= 0 && fell.first ? fell.k : 1;
+    camera.position.addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 2), 3.3 * fb + FELL.back * fell.k).addScaledVector(behind.setFromMatrixColumn(camera.matrixWorld, 0), 0.62 * fb);
+    camera.position.y = Math.max(camera.position.y + 0.22 * fb + FELL.up * fell.k, world.ground(camera.position.x, camera.position.z) + 0.35);
+    if (fell.k > 0) { fellWas.copy(camera.quaternion); camera.lookAt(walker.feet.x, walker.feet.y + 0.9, walker.feet.z); camera.quaternion.slerpQuaternions(fellWas, camera.quaternion.clone(), fell.k); }
+  }
+  // (the Gaze, held: the eye is drawn further back from him and a little up, and no more than that: it is still
+  // turned as you turn it, round him, to look at whatever you like)
+  if (gaze && gaze.view.k > 0 && third && me && !free) {
+    camera.updateMatrixWorld(true);
+    const bz = behind.setFromMatrixColumn(camera.matrixWorld, 2).clone(), bx = behind.setFromMatrixColumn(camera.matrixWorld, 0).clone(), from = camera.position.clone();
+    // (never in a tree: it is drawn back only as far as there is room, and comes forward again as you turn it into one)
+    const inTree = (x, y, z) => { for (let k = 1; k < world.trees.length; k++) { const tr = world.trees[k]; if (!tr) continue; if (Math.hypot(tr.x - x, tr.z - z) > 14) continue; for (const [cx, cy, cz, cr] of tr.clumps) if (Math.hypot(cx - x, cy - y, cz - z) < cr + 1.6) return true; if (Math.hypot(tr.x - x, tr.z - z) < 1.6) return true; } return false; };
+    let room = 0;
+    for (const f of [1, 0.8, 0.6, 0.4, 0.2]) { if (!inTree(from.x + bz.x * 7.5 * f + bx.x * 1.1 * f, from.y + bz.y * 7.5 * f + 1.4 * f, from.z + bz.z * 7.5 * f + bx.z * 1.1 * f)) { room = f; break; } }
+    boomRoom += (room - boomRoom) * Math.min(1, dt * (room < boomRoom ? 14 : 3));
+    const k = gaze.view.k * boomRoom;
+    camera.position.addScaledVector(bz, 7.5 * k).addScaledVector(bx, 1.1 * k);
+    camera.position.y = Math.max(camera.position.y + 1.4 * k, world.ground(camera.position.x, camera.position.z) + 0.5);
+  } else boomRoom = 1;
+  // (Smite: the eye stands back from him and well to his right, so that he is to one side of what he aims at, not over it)
+  if (smite && smite.view > 0.01 && third && me && !free) {
+    camera.updateMatrixWorld(true);
+    const k = smite.view, bz = behind.setFromMatrixColumn(camera.matrixWorld, 2).clone(), bx = behind.setFromMatrixColumn(camera.matrixWorld, 0).clone();
+    camera.position.addScaledVector(bz, 5 * k).addScaledVector(bx, 2.6 * k);
+    camera.position.y = Math.max(camera.position.y + 1.2 * k, world.ground(camera.position.x, camera.position.z) + 0.5);
   }
   // (the giant: the eye is taken back and up behind him, so that he, they and what he strikes are all in it)
   // (and Zenith: back behind whoever hangs in the sky under their sun)
-  const farView = giant && giant.view.k > 0 ? giant.view : zenith && zenith.view.k > 0 ? zenith.view : doom && doom.view.k > 0 ? doom.view : null, wide = !free && farView ? farView.k : 0;
+  const farView = titanDev && titanDev.view.k > 0 ? titanDev.view : giant && giant.view.k > 0 ? giant.view : zenith && zenith.view.k > 0 && !versus ? zenith.view : doom && doom.view.k > 0 ? doom.view : null, wide = !free && farView ? farView.k : 0;
   if (wide > 0) { camera.updateMatrixWorld(true); wideQ.setFromRotationMatrix(wideM.lookAt(farView.eye, farView.target, camera.up)); camera.position.lerp(farView.eye, wide); camera.quaternion.slerp(wideQ, wide); }
   // (and shakes the eye)
-  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (duel?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (doom?.shake ?? 0) + (domain?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
+  if (blast.shake + hole.shake + twister.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) + (giant?.shake ?? 0) + (titanFight?.shake ?? 0) > 0.002) { const s = blast.shake + hole.shake + (gather?.shake ?? 0) + (zenith?.shake ?? 0) + (titanShock?.shake ?? 0) + (vermilion?.shake ?? 0) * 0.5 + (doom?.shake ?? 0) + (domain?.shake ?? 0) + (gaze?.shake ?? 0) + (smite?.shake ?? 0) + twister.shake * 0.5 + (duel?.shake ?? versus?.shake ?? 0) + (cleave?.shake ?? 0) * 0.8 + (giant?.shake ?? 0) * 0.6 + (titanFight?.shake ?? 0) * 0.9; shaking += dt; camera.rotateX(Math.sin(shaking * 61) * Math.sin(shaking * 37 + 1) * 0.03 * s); camera.rotateY(Math.sin(shaking * 53 + 2) * Math.sin(shaking * 29) * 0.03 * s); camera.rotateZ(Math.sin(shaking * 47 + 4) * 0.018 * s); }
   // (and the Cleave's blows)
   if (cleave && (cleave.jolt.x || cleave.jolt.y || cleave.jolt.z)) { camera.rotateX(cleave.jolt.x); camera.rotateY(cleave.jolt.y); camera.rotateZ(cleave.jolt.z); }
   camera.updateMatrixWorld(true);
@@ -481,13 +901,82 @@ function tick(dt) {
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
       // (Doom carries their figure off, and tips it as it goes)
       const at = doom?.body ?? walker.feet;
-      me.drive({ x: at.x, y: at.y, z: at.z, yaw: walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: doom ? doom.lean : undefined, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power });
+      me.drive({ x: at.x, y: at.y, z: at.z, dead: youDown, yaw: youDown ? fell.yaw : gaze?.phase === 'open' ? Math.atan2(gaze.centre.x - walker.feet.x, gaze.centre.z - walker.feet.z) : walker.yaw, vx: walker.vel.x, vz: walker.vel.z, grounded: doom?.body ? false : walker.grounded, lean: smite && Math.abs(smite.tilt) > 0.002 ? [(doom?.lean?.[0] ?? 0) + smite.tilt, doom?.lean?.[1] ?? 0] : doom ? doom.lean : undefined, reach: false, push: 0, hurl: smite?.hurl ?? null, focus: gaze?.phase === 'open' ? gazeFocus.copy(gaze.centre).setY(gaze.centre.y + 1.2) : gaze?.marking ? gazeFocus.copy(gaze.markAt).setY(gaze.markAt.y + 1.2) : null, circle: pours ? 0 : spellNow.circle, kick: pours ? 0 : spellNow.kick, pour: Boolean(spells?.cast.pour) || Boolean(doom?.holds), colour: spellNow.colour, power: spellNow.power });
       me.update(dt * pace, camera);
+      // (the Gaze is told where he stands: its far eye stands behind him)
+      if (gaze?.busy) gaze.who(walker.feet);
+      if (smite?.busy) smite.who(walker.feet, me.held.heart(smiteTip), me.held.group.getWorldPosition(smiteGrip));
     }
   }
-  if (!doom?.takes) drill?.update(dt * pace, eyeAt);
+  // (the other wizard, under the Gaze: stopped where he stands, staggered by each beat, laid flat at the full weight)
+  { const a = drill?.at, under = gaze && a && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(a.x - gaze.ground.x, a.z - gaze.ground.z) < gaze.foot;
+    if (!doom?.takes) drill?.update(dt * pace, eyeAt, under ? { beats: gaze.beats, full: gaze.strength > 0.98 } : null); }
+  ward?.update(dt * pace, dt);
+  earth?.update(dt * pace, dt);
+  // (in a fight's stop of time they fly on: every spell goes on as it does with time running)
+  constellation?.update(dt, dt);
+  vermilion?.update(dt, dt, camera.position);
+  versus?.update(dt * pace, dt);
+  titanDev?.update(dt);
+  // (the Gaze over him: he is weighed on by as much as it has opened, and all he does is slower for it)
+  if (titan && titanFight) { const under = gaze && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(titan.at.x - gaze.ground.x, titan.at.z - gaze.ground.z) - 0.16 * titan.tall < gaze.foot, want = under ? Math.min(1, gaze.strength * 1.15) : 0; weighK += (want - weighK) * Math.min(1, dt * (want > weighK ? 4 : 2.5)); titanFight.weight = weighK; }
+  const dev = titanDev?.rate ?? 1, his = dev * (1 - BOSS.gazeSlows * weighK);
+  audition?.update(dt);
+  titanFight?.update(dt * pace * his);
+  // (his end: he stops, and what he gives off goes with him)
+  const hisEnd = titanFight?.ending ?? -1, hisStill = titanFight?.still ?? 1, hisAlive = hisEnd < 0 ? 1 : Math.max(0, 1 - hisEnd / 1.8);
+  titanSlam?.update(dt * pace * dev, dt, camera);
+  titanShock?.update(dt * pace * dev, dt, camera);
+  // (he is met once he is near enough to be looked at: his name and his life come)
+  if (bossHud) { if (!bossHud.met && begun && Math.hypot(walker.feet.x - titan.at.x, walker.feet.z - titan.at.z) < 80) bossHud.meet(); bossHud.update(dt); }
+  titan?.update(dt * pace * his * hisStill, camera, walker.feet); titan?.given?.(dt); titanBody?.update(); titan?.embers?.(dt * pace * his * hisStill); titanSkin?.update(dt * pace * his * hisStill, heat, camera);
+  if (hisEnd >= 0 && titanSkin) { const d = titanFight.dust; titanSkin.crumble(dt * pace, d.y, d.band, d.k); }
+  if (titan && bossHud) { const life = bossHud.boss / BOSS.health; if (life >= 1 && woundLife < 1) titan.wounds.heal(); woundLife = life; titan.wounds.hot = (1 + Math.min(1, Math.max(0, 1 - life))) * hisAlive;
+    if (!versus && world.heat) { heat += ((hisEnd >= 0 ? 0 : heatAt ?? Math.min(1, Math.max(0, (1 - life) * 1.5))) - heat) * Math.min(1, dt * 0.5); world.heat(Math.round(heat * 400) / 400); } }
+  if (titan && bossHud) {
+    // (he keeps inside the meadow, the whole breadth of him)
+    const R = 0.16 * titan.tall, hx = titan.at.x - world.home[0], hz = titan.at.z - world.home[1], hd = Math.hypot(hx, hz), most = world.edge - R - 1;
+    if (hd > most) { titan.at.x = world.home[0] + (hx / hd) * most; titan.at.z = world.home[1] + (hz / hd) * most; }
+    // (he is solid: you are put outside him, unless you are over his head)
+    const f = walker.feet, g = world.ground(titan.at.x, titan.at.z);
+    if (f.y < g + 0.95 * titan.tall) {
+      const ex = f.x - titan.at.x, ez = f.z - titan.at.z, d = Math.hypot(ex, ez), min = R + 0.4;
+      if (d < min) { const ux = d > 1e-3 ? ex / d : Math.sin(titan.at.yaw), uz = d > 1e-3 ? ez / d : Math.cos(titan.at.yaw); walker.shove(ux * (min - d), uz * (min - d)); }
+    }
+    // (what is built gives way where he walks, and a tree he walks into goes down: every stride or so of his way)
+    if (trodFar < 0) { trodAt.set(titan.at.x, 0, titan.at.z); trodFar = 0; }
+    const sx = titan.at.x - trodAt.x, sz = titan.at.z - trodAt.z, went = Math.hypot(sx, sz);
+    if (went > 1.5 && ruin) {
+      trodAt.set(titan.at.x, 0, titan.at.z);
+      const wx = sx / went, wz = sz / went;
+      for (const up of [0.12, 0.42]) { inkTo.set(titan.at.x + wx * R * 0.5, g + up * titan.tall, titan.at.z + wz * R * 0.5); if (ruin.touches?.(inkTo, R * 1.25)) ruin.blast(inkTo, R * 1.5, 2.6); }
+      ruin.gust?.(titan.at.x + wx * R, titan.at.z + wz * R, wx, wz, R * 0.9, 1);
+    }
+  }
+  if (bossTheme) {
+    // (asleep until the first blow, his or yours; then on as his life falls by thirds; his end as he is ended. A spell's own music is the one made quiet here: UNDER)
+    const life = bossHud.boss / BOSS.health;
+    if (life < 1 || titanFight.state !== 'walk') themeOn = true; else if (themeLife < 1) themeOn = false;
+    themeLife = life;
+    bossTheme.stage = life <= 0 ? 4 : !themeOn ? 0 : life > 2 / 3 ? 1 : life > 1 / 3 ? 2 : 3;
+    bossTheme.live = begun && !menuUp && bossHud.you > 0 && hisEnd < AFTER.theme; bossTheme.quiet = sound ? sound.quiet : true;
+    // (it swells while Zenith's sun is over you: half as it forms, all of it from the leap to the landing, and down over some seconds after)
+    const zp = zenith?.phase ?? 'idle';
+    bossTheme.swell = zp === 'idle' ? 0 : zp === 'form' ? 0.5 : zp === 'after' ? Math.min(1, Math.max(0, (6 - zenith.landed) / 4)) : 1;
+    // (and it is bent with the world: ground down and dulled while time is stopped, and dragged far down while his sun is a black hole)
+    bossTheme.bend = (titanFight.lens.power ?? 0) > 0.05 ? 'hole' : time.phase !== 'idle' ? 'still' : 'none';
+  }
+  // (he is gone: his theme's end is let play as he goes to dust, and leaves; then a gentle piece of the title's comes in under the night)
+  if (afterMusic && titanFight && begun && !menuUp) {
+    const after = hisEnd > AFTER.music;
+    if (after && !afterOn) { afterWas = afterMusic.piece; afterMusic.piece = AFTER.piece; } else if (!after && afterOn && afterWas) afterMusic.piece = afterWas;
+    afterOn = after; afterMusic.on = after;
+  }
+  versusNet?.update(dt);
+  slashes?.update(dt * pace);
   if (!duel) other?.update(dt * pace, camera);
   time.before(dt);
+  if (lateCues.length && time.phase === 'idle') for (const [what, o] of lateCues.splice(0)) sound?.cue(what, o);
   ruin?.update(dt * pace);
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
@@ -499,18 +988,23 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
-  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, zenith });
+  sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, zenith, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
   anthem?.drive(zenith, sound ? sound.quiet : true, dt);
+  gazeBeats?.drive(gaze, sound ? sound.quiet : true, dt);
   if (doom) dirge?.drive(doom, sound ? sound.quiet : true, dt);
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
-  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
+  if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : gaze?.busy ? gaze.strength : smite?.heat > 0 ? smite.heat : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
   // (and the cold silver of stopped time, gold while it is wound back)
   post.doomWarm = time.dark > Math.max(twister.dark, hole.dark, blast.dark) ? 1 : 0;
-  if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
+  // (and a dull red under the Gaze)
+  // (and for the instant it is cast, red and black and nothing else)
+  if ((smite?.dark ?? 0) > Math.max(gaze?.dark ?? 0, time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = smite.dark; post.doomTint(0.04, 0.16, 0.9, 0.12); }
+  else if ((gaze?.dark ?? 0) > Math.max(time.dark, twister.dark, hole.dark, blast.dark)) { post.doom = gaze.dark; if (gaze.duo) post.doomTint(1.5, 0.03, 0.05, 0); else post.doomTint(0.7, 0.02, 0.05, 0.1); }
+  else if (time.dark > Math.max(twister.dark, hole.dark, blast.dark)) { post.doom = time.dark; const c = time.tint; post.doomTint(c[0], c[1], c[2], c[3]); }
   else if (twister.dark > hole.dark && twister.dark > blast.dark) { post.doom = twister.dark; post.doomTint(0.2 + 0.3 * twister.fire, 0.25 - 0.08 * twister.fire, 0.34 - 0.24 * twister.fire, 0.3); }
   else if (hole.dark > blast.dark) { post.doom = hole.dark; const g = hole.gone; post.doomTint(0.07 * (1 - g), 0.035 * (1 - g), 0.3 * (1 - 0.9 * g), 0.22 * (1 - g)); } else { post.doom = blast.dark; post.doomTint(0.5, 0.06, 0.05); }
   // (and a deep gold for Gather, while something stands before the sun)
@@ -520,26 +1014,61 @@ function tick(dt) {
   if (domain && (domain.black > 0 || domain.dark > Math.max(time.dark, twister.dark, hole.dark, blast.dark, gather?.dark ?? 0))) { const b = domain.black; post.doomWarm = 0; post.doom = Math.max(domain.dark, 0.985 * b); post.doomTint(0.5 * (1 - b), 0.03 * (1 - b), 0.035 * (1 - b), 0.14 * (1 - b)); }
   // (and to blood for Doom, all of it)
   if (doom && doom.dark > 0) { post.doomWarm = 0; post.doom = 0.62 * doom.dark; post.doomTint(1.0, 0.07, 0.19, 0.45); }
-  post.sunDim = (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0));
+  // (his last: the sky and the light of the day under his star, and the disc of the black hole it becomes)
+  if (titanFight && world.star) {
+    const S = titanFight.sky, L = titanFight.lens;
+    if (S.k > 0 || S.night > 0) {
+      // (once he is ended the night is the sky's own: it no longer turns about where his sun was as you walk)
+      if (hisEnd < 0 || !starKept) { starDir.copy(titanFight.sun.at).sub(camera.position); starFar = starDir.length(); starDir.normalize(); starKept = hisEnd >= 0; }
+      world.star(S.k, starDir, S.col, S.night, S.spin, Math.atan((L.radius * 1.3) / Math.max(1, starFar))); starOn = true;
+    }
+    else if (starOn) { world.star(0); starOn = false; }
+    titanHole.update(titanFight.sun.at, L.power > 0 ? L.radius : 0, S.disc, S.spin, camera);
+  }
+  post.sunDim = (hisEnd >= 0 ? 1 - titanFight.sky.night : 1) * (1 - 0.8 * (gather?.cover ?? 0)) * (1 - 0.8 * (titanFight?.gloom ?? 0)) * (1 - 0.85 * (doom?.dark ?? 0)) * (1 - (domain?.grade ?? 0)) * (1 - 0.5 * Math.max(0, heat * 2 - 1));
+  if (titan) { post.sunHeat = heat; post.swelter(heat, (world.giantWide ?? 0) / (2 * Math.tan(camera.fov * Math.PI / 360)), air.uniforms.uNow.value); }
   if (doom?.ink) post.inkTint(1, 0.05, 0.14); else if (domain?.ink) post.inkTint(1, 0.09, 0.06); else post.inkTint();
-  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, duel?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0);
-  if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
+  // (the Gaze's instant is drawn in its own two colours: red on black, then black on red; and the game's circle is written round the view)
+  { const gz = !doom?.ink && !domain?.ink && blast.ink === 0 && !(gather && gather.ink !== 0) && (gaze?.ink || smite?.ink); if (gz) post.inkPair([0.015, 0, 0.02], [1.7, 0.06, 0.05]); else post.inkPair([0, 0, 0], [1, 1, 1]); }
+  if (gaze) post.runeRing(gaze.rune.on, gaze.rune.written, gaze.rune.turn, gaze.ink ? [1.9, 1.5, 0.75] : [2.4, 1.3, 0.45]);
+  // (the great Constellation's instant, theirs or the rival's: ink, and rays from where it ended)
+  const zInk = constellation?.ink || versus?.foeConstellation?.ink || 0, zAt = constellation?.ink ? constellation.struck : versus?.foeConstellation?.struck;
+  post.ink = doom?.ink ? doom.ink : domain?.ink ? domain.ink : blast.ink !== 0 ? blast.ink : gather && gather.ink !== 0 ? gather.ink : gaze?.ink ? gaze.ink : smite?.ink ? smite.ink : zInk !== 0 ? zInk : vermilion?.ink ? vermilion.ink : time.ink; post.wave = time.wave; post.rewind = time.streak; post.white = Math.max(blast.white, hole.white, twister.white, time.white, gather?.white ?? 0, zenith?.white ?? 0, titanShock?.white ?? 0, (gaze?.white ?? 0) * 0.7, (smite?.white ?? 0) * 0.85, duel?.white ?? 0, constellation?.white ?? 0, vermilion?.white ?? 0, versus?.foeConstellation?.white ?? 0); post.blaze = Math.max(blast.blaze * (1 - 0.88 * time.on), gather?.blaze ?? 0, zenith?.blaze ?? 0, titanFight?.blaze ?? 0);
+  // (Vermilion's, the eighth of them: round where it struck; and its turned half is in red on black)
+  const redInk = Boolean(vermilion?.ink) && zInk === 0 && blast.ink === 0 && !doom?.ink && !domain?.ink && !gaze?.ink && !smite?.ink && !(gather && gather.ink !== 0);
+  if (redInk && vermilion.ink < 0) post.inkPair([0.03, 0, 0.006], [1.9, 0.11, 0.06]);
+  // (against the boss, he is the dark shape of Vermilion's picture)
+  if (redInk && titan) { camera.getWorldDirection(inkFwd); post.inkBand(camera, inkFwd.dot(inkTo.copy(titan.chest).sub(camera.position)), 0.55 * titan.tall); } else post.inkBand(camera);
+  if (zInk !== 0 && blast.ink === 0 && !doom?.ink && !domain?.ink) post.shock(camera, zAt, 0, 0);
+  else if (redInk) post.shock(camera, vermilion.struck, 0, 0);
+  else if (doom?.shockP > 0) post.shock(camera, doom.shockAt, doom.shockR, doom.shockP);
   else if (zenith?.shockP > 0) post.shock(camera, zenith.shockAt, zenith.shockR, zenith.shockP);
+  else if ((titanShock?.shockP ?? 0) > 0) post.shock(camera, titanShock.at, titanShock.shockR, titanShock.shockP);
   else if (gather?.shockP > 0) post.shock(camera, gather.shockAt, gather.shockR, gather.shockP);
   else if (time.shockP > 0) post.shock(camera, time.centre, time.shockR, time.shockP);
-  else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
-  post.holeLook(doom?.look ?? null);
+  else if (hole.shockP > 0) post.shock(camera, hole.centre, hole.shockR, hole.shockP); else if ((smite?.shockP ?? 0) > 0) post.shock(camera, smite.shockAt, smite.shockR, smite.shockP); else if ((gaze?.shockP ?? 0) > 0) post.shock(camera, gaze.ground, gaze.shockR, gaze.shockP); else post.shock(camera, blastAt.copy(blast.centre).setY(blast.centre.y + 3), blast.shockR, blast.shockP);
+  post.holeLook(doom?.look ?? titanFight?.look ?? null);
   if (doom && doom.power > 0) post.hole(camera, doom.centre, doom.radius, doom.power, doom.blur, 0, 0, doom.deep, [0, 0, 0], [0, 0, 0]);
+  else if ((titanFight?.lens.power ?? 0) > 0) post.hole(camera, titanFight.lens.at, titanFight.lens.radius, titanFight.lens.power, titanFight.lens.pull, 0, 0, 0, [1.0, 0.5, 0.16], null);
   else if (gather && gather.lens > 0 && hole.phase === 'idle') post.hole(camera, gather.centre, gather.radius * 0.75, gather.lens, gather.lensPull, 0, gather.radius * 3); else post.hole(camera, hole.centre, hole.radius, hole.power, hole.blur, hole.reach * 1.05);
   { const cp = gather?.post.on ? gather.post : cleave?.post; if (cp) post.cleave(cp); }
-  post.dust(camera, zenith?.dust.on ? zenith.dust : gather?.dust);
+  post.dust(camera, titanShock?.dust.on ? titanShock.dust : zenith?.dust.on ? zenith.dust : smite?.dust.on ? smite.dust : gaze?.dust.on ? gaze.dust : gather?.dust);
+  // (and the clouds stand back from over the Gaze)
+  if (gaze && gaze.sky.k > 0.01 && !(gather && gather.phase !== 'idle')) world.blow?.(gaze.sky.dir, gaze.sky.wide, gaze.sky.k);
   post.shrine(camera, domain && domain.grade > 0.003 ? { k: domain.grade, C: domain.centre, R: domain.radius, wet: domain.wet, now: domain.clock } : null);
-  post.nova(zenith?.nova);
+  post.nova(zenith?.nova.on ? zenith.nova : titanSlam?.nova ?? zenith?.nova);
   post.sear(camera, zenith?.sear, air.uniforms.uNow.value);
+  // (the heat he is shrouded in as he rises; or, under the Gaze, the weight of the air on him: the same, red, and falling)
+  if ((titanFight?.aura ?? 0) > 0.01) post.aura(camera, titan.chest, titan.tall, titanFight.aura, titanFight.auraCol, air.uniforms.uNow.value);
+  else if (weighK > 0.02) post.aura(camera, titan.chest, titan.tall, 0.95 * weighK, [1, 0.17, 0.1], -air.uniforms.uNow.value);
+  else if (titan) post.aura(camera, titan.chest, titan.tall, (0.6 + 0.5 * heat + 1.1 * (titanSkin?.third ?? 0)) * hisAlive, null, air.uniforms.uNow.value, true);
+  else post.aura(camera, null, 0, 0, null, 0);
+  // (and his sun is hot, from the first: the air round it boils, and more as the fight goes on)
+  post.haze(camera, titanSkin?.haze ?? null, titanSkin ? hisAlive * (0.85 + 0.35 * heat) * (1 - 0.5 * Math.max(titanFight?.aura ?? 0, weighK)) : 0, air.uniforms.uNow.value);
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
-  post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gaze?.view.k ?? 0) > 0.03 ? null : staff, SUN);
   // (Doom: what is said stands over whoever says it, kept inside the view; and its dark)
   if (doom) {
     const b = doom.black, ir = doom.iris;
@@ -563,7 +1092,9 @@ function tick(dt) {
 // (the measuring tools were written for a figure seen from behind: these are the same handles on one seen from within)
 const head = new THREE.Vector3();
 const lab = window.lab = {
-  grade, regrade, giant, gather, zenith, doom, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, net, set third(v) { third = Boolean(v); }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  bossTheme,
+  titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
+  grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, doom, gaze, smite, gazeBeats, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -607,7 +1138,9 @@ function warmMagic() {
   beam.warm(ahead.clone().setY(ahead.y - 0.6), ahead);
   blast.warm(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   hole.warm(ahead.clone());
+  gaze?.warm(ahead.clone());
   twister.warm(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
+  earth?.warm?.(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   gather?.warm(ahead.clone());
   world.warm?.(true);
@@ -659,7 +1192,7 @@ if (!capture) {
   const keysTold = hint.innerHTML;
   const padTold = () => (duel
     ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is fire${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} sets an explosion${dot}hold ${G('l1')} for frost<br>${G('r3')} changes the view${dot}${G('start')} pauses`
-    : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell${dot}${G('book')} opens the book of spells<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
+    : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell${dot}${G('book')} opens the book of spells<br>${G('south')} jumps${titan ? ', and in the air dashes up' : ''}${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
   let shownAs = '';
   const showDevice = () => {
     const as = device === 'pad' ? kind() : 'keys';
@@ -670,6 +1203,9 @@ if (!capture) {
     if (resetTip) { resetTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = as === 'keys' ? 'Reset' : 'Hold to reset'; }
     resume.textContent = as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     cutSay = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
+    againSay = as === 'keys' ? '<span class="pb pill">Space</span><span>Try again</span>' : `${G('south')}<span>Try again</span>`;
+    wonAsk = as === 'keys' ? '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>' : `${G('north')}<span>Fight again</span><i></i>${G('start')}<span>Leave</span>`;
+    cutSayMore = as === 'keys' ? 'Tap to cut' : `Tap ${G('r2')} to cut`;
     domainSay = as === 'keys' ? '1 Slow &middot; 2 Fast' : `${G('l1')} Slow${dot}${G('r1')} Fast`;
     // (how the book is chosen from; and how its page is turned, where it has more than the one)
     { const many = (book?.leaves ?? 1) > 1, keys = as === 'keys';
@@ -678,6 +1214,7 @@ if (!capture) {
         : `${G('south')} takes it up${dot}${G('west')} puts it on a key${dot}${G('east')} shuts the book${many ? `${dot}${G('l1')} ${G('r1')} turn the page` : ''}`;
       book?.told(keys ? 'keys' : 'pad', stay, stay, `Flick to a key, and let go${dot}or press that key`, keys ? `Click a key on the wheel, or press it${dot}click away to leave it` : `${G('south')} is yes${dot}${G('east')} leaves it`, `Left and right for the key${dot}${G('south')} yes${dot}${G('east')} never mind`); }
     if (duel) duel.device = as;
+    if (versus) versus.device = as;
     menu?.foot(as === 'keys' ? `Arrows move${dot}Enter chooses${dot}Esc goes back` : `${G('dpad')} moves${dot}${G('south')} chooses${dot}${G('east')} goes back`);
     if (menu?.shown) menu.draw();
     told();
@@ -686,7 +1223,7 @@ if (!capture) {
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
   const setPaused = (v) => {
-    if (!begun || testing || v === paused || (v && net?.playing)) return;
+    if (!begun || testing || v === paused || (v && (net?.playing || versusNet?.playing))) return;
     paused = v;
     if (menu) { menuUp = v; sound?.dull(v); if (v) page('pause'); else shut(); } else pauseEl.hidden = !v;
     if (v) { spells?.release(); padCast = false; }
@@ -754,10 +1291,13 @@ if (!capture) {
     const loud = SET.volume * SET.volume;
     if (sound) { sound.quiet = !SET.sound; sound.master = loud; }
     if (music) { music.quiet = !SET.sound; music.off = !SET.music; music.piece = SET.piece; music.master = loud; }
-    if (hymn) { hymn.off = !SET.music; hymn.master = loud; }
-    if (chant) { chant.off = !SET.music; chant.master = loud; }
-    if (anthem) { anthem.off = !SET.music; anthem.master = loud; }
-    if (dirge) { dirge.off = !SET.music; dirge.master = loud; }
+    const own = loud * (bossTheme ? UNDER : 1);
+    if (hymn) { hymn.off = !SET.music; hymn.master = own; }
+    if (chant) { chant.off = !SET.music; chant.master = own; }
+    if (anthem) { anthem.off = !SET.music; anthem.master = own; }
+    if (dirge) { dirge.off = !SET.music; dirge.master = own; }
+    if (gazeBeats) { gazeBeats.off = !SET.music; gazeBeats.master = loud; }
+    if (bossTheme) { bossTheme.off = !SET.music; bossTheme.master = loud; }
     bookSounds = SET.menu;
     third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1) * SET.mouse; input.padLook = LOOK[SET.look] ?? 1;
@@ -767,18 +1307,28 @@ if (!capture) {
   if (!dev) { SET.menu = 'paper'; SET.look = 2; }
   // The title's music (music.js): on while the title is up, and waiting for the first key or click as all sound must.
   const music = !testing && !q.has('nosound') && !q.has('nomusic') ? createMusic() : null;
+  afterMusic = music;
   if (music) { for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => music.wake()); onQuiet = (v) => { SET.sound = !v; music.quiet = v; }; }
   lab.music = music; lab.sound = sound;
   if (!testing) settle();
   const BACK = { do: 'back', text: 'Back' };
   const key = (k, what) => `<i>${k}</i><span>${what}</span>`;
+  /** The bosses, as the title's page of them has them: each one's card (its picture; the window in its frame, his sun in it and where his name stands, in shares of the picture), and sealed ones for those to come. */
+  const BOSSES = [
+    { id: 'sun', name: BOSS.name, kicker: BOSS.kicker, art: 'ui/boss-sun.webp', best: WON.kept, win: [0.11, 0.12, 0.9, 0.84], sun: [0.54, 0.145, 0.22], plate: 0.874 },
+    { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
+  ];
+  let bossSelect = null;
   const pages = {
+    // (the bosses: a page of cards, that draws itself)
+    bosses: () => ({ own: bossSelect }),
     main: () => ({
       text: net?.state.why ? `<p><b>${WHY[net.state.why] ?? 'Could not connect'}</b></p>` : '',
       lines: [
-        // (not in the game yet: said, so that it is looked for)
-        { text: 'Boss fights', soon: 'Coming soon' },
+        { do: 'bosses', text: 'Boss fights', fresh: 'New' },
         { do: 'sandbox', text: 'Sandbox' },
+        // (the fight in the meadow against a wizard is a trial still: on the title only for whoever is making it)
+        dev && { do: 'fight', text: 'New fight' },
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
@@ -799,9 +1349,9 @@ if (!capture) {
       title: 'Controls',
       text: `<div class="keys">${(device === 'pad' ? (duel
         ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
-        : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint'], [G('south'), 'Jump'], [G('east'), `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], [`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`], [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it'], ...(zenith ? [[`${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : [])] : []), [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
+        : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), [`${G('north')}, held`, 'Reset the meadow'], [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
-        : [['W A S D', 'Move'], ['Shift', 'Dash; upward with Space. Held on, sprint'], ['Space', 'Jump'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ['A spell with no key, taken up', 'The wheel of keys asks which key: click one'], ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it'], ...(zenith ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : [])] : []), ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
+        : [['W A S D', 'Move'], ['Shift', titan ? 'Dash. Held on, sprint' : 'Dash; upward with Space. Held on, sprint'], ['Space', titan ? 'Jump; in the air, dash up' : 'Jump'], ['Q', 'Drop, in the air'], ['Left button', 'Cast; hold for more'], [`${keysSaid()}, or the wheel`, 'Change spell'], ["Zeus's Spear: hold, and let go", 'A spear of lightning grows over you; let go to throw it where you look. It plants, and the sky comes down it. Longer is worse'], ['The Gaze: hold, and let go', 'Its mark lies where you point; press and hold, and the eyes open there; let go, and they shut; a quick press is one blow'], ['Tab', 'The book of spells: a click takes a spell up; Tab again shuts it'], ...(titan ? [] : [['A spell with no key, taken up', 'The wheel of keys asks which key: click one']]), ['Right button held, in the book', 'The wheel of keys: on a spell, flick to a key and let go to tie it there'], [`${keysSaid()}, in the book`, 'Tie the spell pointed at to that key at once'], ['The wheel, in the book', 'Turn the page'], ...(COLOSSUS ? [['The eleventh: hold, then let go', 'The Colossus: a giant strikes where the circle is']] : []), [`${keyOf('cleave')}: click, then drag`, 'Cleave: time stops; draw the line, let go to cut'], ['Right button', 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${keyOf('gather')}: hold, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[`${keyOf('zenith')}: hold`, 'Zenith: look where, let go to throw']] : []), ['R', 'Reset the meadow'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`,
       lines: [BACK],
     }),
     settings: () => ({
@@ -825,11 +1375,13 @@ if (!capture) {
     // (in a game: stopped, or, against another player, only the mouse let go, for their page goes on)
     pause: () => ({
       title: net?.playing ? '' : 'Paused', esc: 'resume',
-      lines: [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
+      lines: bossHud && bossHud.boss <= 0
+        ? [{ do: 'again', text: 'Fight again' }, { do: 'leave', text: 'Leave to the title' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'resume', text: 'Resume' }]
+        : [{ do: 'resume', text: 'Resume' }, { do: 'controls', text: 'Controls' }, { do: 'settings', text: 'Settings' }, { do: 'leave', text: net?.playing ? 'Leave the duel' : 'Leave to the title' }],
     }),
     credits: () => ({
       title: 'Credits',
-      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions and the frame of a life are painted with image models.</p><p>The wizard and his moves are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
+      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
       lines: [BACK],
     }),
   };
@@ -843,7 +1395,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { const u = new URL(location.href); u.searchParams.delete('sandbox'); location.href = u.toString(); return; }
+    if (!duel) { const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -852,21 +1404,25 @@ if (!capture) {
   };
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
-    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox'].includes(l?.do) ? 'start' : what }); },
+    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'fight'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
+      if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
       if (act === 'practise') start(device === 'pad');
-      else if (act === 'friend') { copied = null; net.friend(); }
-      else if (act === 'quick') net.quick();
+      // (in this build, another player is fought in the new fight: these open it, and it does as asked there)
+      else if (act === 'friend') { location.search = '?sandbox&versus&go=friend'; }
+      else if (act === 'quick') { location.search = '?sandbox&versus&go=quick'; }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
+      else if (act === 'fight') { location.search = '?sandbox&versus'; }
+      else if (act === 'bosses') page('bosses');
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
-      else if (act === 'quality') { const all = ['auto', ...GRADES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
+      else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
@@ -882,6 +1438,9 @@ if (!capture) {
     },
   }) : null;
   lab.menu = menu;
+  // (the bosses' page: it lies in the menu, and is one of its pages)
+  if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, fight: () => { location.search = '?sandbox&boss'; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
+  lab.bossSelect = bossSelect;
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
@@ -947,7 +1506,7 @@ if (!capture) {
     // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }
     if (e.code === 'KeyV' && me) third = !third;
-    if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) resetMeadow();
+    if (e.code === 'KeyR' && !e.repeat && spells && begun && !paused) askReset();
     // (the book of spells up: a number key ties the spell pointed at to that key, or the one its wheel of keys is round)
     if (book?.shown && !e.repeat) { const n = CODES.indexOf(e.code); if (n >= 0) takeUp(book.key(n)); }
     // (which rules: against the game's own rival, anyone's keys; against a player, the room's maker's)
@@ -1018,9 +1577,10 @@ if (!capture) {
     }, 250);
   }
   // (opened from a friend's link: straight into their room)
-  net?.launched().then((code) => { if (code) net.join(code); });
+  // (in this build a room the game is opened with is a fight's: the fight joins it. The old duel's own links do not work here.)
+  net?.launched().then((code) => { if (code) location.search = '?sandbox&versus'; });
 }
-lab.reset = resetMeadow;
+lab.reset = resetMeadow; lab.askReset = askReset;
 lab.ready = true;
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };

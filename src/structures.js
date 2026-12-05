@@ -1,4 +1,4 @@
-// What stands in the meadow to be broken: a hamlet at the foot of the path. A keep with its forecourt by the ford,
+// What stands in the meadow to be broken: a hamlet at the foot of the path, and one great tower out on the open meadow. A keep with its forecourt by the ford,
 // a cottage with its yard, garden and shed, a windmill on the pond's side, and the ruin of an abbey, its nave open
 // to the sky, looked down from where the path begins.
 //
@@ -15,25 +15,137 @@
 import { Builder, frame, len, lerp3, norm, sub } from './physics/builder.ts';
 
 const S2 = Math.SQRT1_2;
-/** Where each stands (x, z). */
-export const SITES = { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42] };
+/** A fight's own place (?versus; with &meadow as well, the hamlet as it is): an open highland with what is left of
+ *  something vast, and no hamlet. */
+// (Earth's rock is laid by wherever Earth is cast: a fight, and the boss's sandbox)
+const FIGHT = (() => { try { const q = new URLSearchParams(location.search); return q.has('versus') || q.has('boss'); } catch { return false; } })();
+// (the boss is met in the meadow itself, the village and all: `&arena` puts him among the old stones instead)
+export const ARENA = (() => { try { const q = new URLSearchParams(location.search); return q.has('versus') && !q.has('meadow') && (!q.has('boss') || q.has('arena')); } catch { return false; } })();
+/** What stands there, each at (x, z). A column (`n` drums, `w` across at its foot): standing; `broken`, its head gone;
+ *  leaning `tilt` from upright toward `to`; or fallen, lying along `to`. The arch, standing along `to` and leaning
+ *  `tilt`. Boulders. `pad`: how far each way the ground is made level for it. */
+const STONES = [
+  { name: 'colA', kind: 'column', x: 15, z: -2, w: 2.1, n: 6 },
+  { name: 'colB', kind: 'column', x: 10, z: -11, w: 2.0, n: 5, tilt: 0.3, to: 2.6 },
+  { name: 'colC', kind: 'column', x: 6, z: 1, w: 2.1, n: 2, broken: true },
+  { name: 'colD', kind: 'column', x: -21, z: -9, w: 1.9, n: 5, tilt: 0.36, to: 0.7 },
+  { name: 'colE', kind: 'column', x: 4, z: 17, w: 2.2, n: 6 },
+  { name: 'colF', kind: 'fallen', x: 20, z: 11, w: 2.0, n: 5, to: 0.5, pad: 8 },
+  { name: 'colG', kind: 'column', x: -6, z: 21, w: 2.0, n: 4, tilt: 0.14, to: 4.0 },
+  { name: 'colH', kind: 'column', x: 24, z: -13, w: 1.9, n: 4, tilt: 0.24, to: 4.6 },
+  { name: 'arch', kind: 'arch', x: -11, z: 1, to: 0.2, tilt: 0.25, pad: 7 },
+  { name: 'rocks1', kind: 'rocks', x: -13, z: -17, pad: 4 },
+  { name: 'rocks2', kind: 'rocks', x: 24, z: 3, pad: 4 },
+  { name: 'rocks3', kind: 'rocks', x: -22, z: 14, pad: 4 },
+  { name: 'rocks4', kind: 'rocks', x: 13, z: -23, pad: 4 },
+  { name: 'rocks5', kind: 'rocks', x: -3, z: 11, pad: 4 },
+];
+export const SITES = ARENA ? Object.fromEntries(STONES.map((c) => [c.name, [c.x, c.z]])) : { keep: [-22, 17], cottage: [-10, 30], mill: [22.5, 20.5], abbey: [27, 42], tower: [-60, 58] };
 /** Ground made level: about (x, z), so far each way, easing back into the meadow over `fall`. Those of one group lie at one height. */
-export const PADS = [
+export const PADS = ARENA ? STONES.map((c) => ({ name: c.name, x: c.x, z: c.z, hx: c.pad ?? 3, hz: c.pad ?? 3, fall: 4.5 })) : [
   { name: 'keep', group: 'west', x: -22, z: 19.9, hx: 6.4, hz: 7.4, fall: 4.5 },
   { name: 'cottage', group: 'west', x: -10, z: 30.3, hx: 9.5, hz: 7.3, fall: 5 },
   { name: 'mill', x: 22.5, z: 20.9, hx: 3.6, hz: 4.2, fall: 4 },
   { name: 'abbey', x: 27, z: 42, hx: 10.6, hz: 5.6, fall: 5 },
+  // (the great tower stands by itself, out on the open meadow to the south-west)
+  { name: 'tower', x: -60, z: 58, hx: 7.5, hz: 7.5, fall: 5 },
 ];
 /** Lanes, from the path to each door. */
-export const LANES = [
+export const LANES = ARENA ? [] : [
   [[-0.8, 31], [-5, 32.6], [-10.6, 33.1]],
   [[-10.6, 33.3], [-17, 31.4], [-21.6, 28], [-22, 20.6]],
   [[-0.7, 29], [8, 30], [16, 27], [22.5, 23.6]],
   [[0, 36], [8, 40], [17.6, 42]],
 ];
 /** Ground trodden bare (x0, z0, x1, z1), and ground sown with flowers. */
-export const YARDS = [[-16, 32.7, -8, 35.3], [-26.4, 20.5, -17.6, 25.4], [20.6, 22.6, 24.4, 24.4]];
-export const GARDENS = [[-7.5, 34.0, -2.6, 36.9]];
+export const YARDS = ARENA ? [] : [[-16, 32.7, -8, 35.3], [-26.4, 20.5, -17.6, 25.4], [20.6, 22.6, 24.4, 24.4]];
+export const GARDENS = ARENA ? [] : [[-7.5, 34.0, -2.6, 36.9]];
+
+/** How much wider an arch stone is at its outer edge than at its inner (it is drawn so: ruin.js). */
+export const WEDGE = 1.34;
+/** The fight's place raised: every stone of it a piece, joined to what it stands on. Nothing that can move is in the
+ *  ground (the physics would throw it out the moment it was let go): what is under it is a root, drawn and held
+ *  fast for good (`...-root`), and the rest stands on that or lies on the ground. */
+function raise(b, gnd) {
+  const G = -0.19, H = 1.35, r = b.random;
+  for (const c of STONES) {
+    const base = gnd(c.x, c.z) + 0.1, O = [c.x, -c.z, base], W = c.w ?? 2.7, P = (c.pad ?? 3) + 1, floor = base + G;
+    b.group = c.name;
+    // (the level ground itself, for the physics: what is built on it is footed in it)
+    const pad = b.span('ground', [O[0] - P, O[1] - P, floor - 3], [O[0] + P, O[1] + P, floor], { fixed: true, role: 'ground' });
+    const add = (v, d, k) => [v[0] + d[0] * k, v[1] + d[1] * k, v[2] + d[2] * k];
+    // a stone turned to lie along `dir`: so long, and so much across (`w`, and `w2` the other way); joined by hand
+    const stone = (at, dir, up, l, w, w2, role, fixed = false) => b.box('stone', at, [l, w, w2 ?? w], { rot: frame(dir, up), manual: true, role, shade: r(), fixed });
+    // (lying on the ground, turned only about the upright: so high, its foot on the ground)
+    const lain = (x, y, a, l, w, h, role) => { const at = [O[0] + x, O[1] + y, floor + h / 2 + 0.02], id = stone(at, [Math.cos(a), Math.sin(a), 0], [0, 0, 1], l, w, h, role); b.weld(id, pad, [at[0], at[1], floor]); return id; };
+    if (c.kind === 'column') {
+      // a column, along its own line from its foot: a square plinth, a round foot, drums that narrow as they go up,
+      // a neck, a cap and an abacus. (The round ones are `shaft`: blocks to the physics, drawn as drums: ruin.js.)
+      // A leaning one has no plinth: its foot is in the ground, a root.
+      const th = c.tilt ?? 0, ax = Math.cos(c.to ?? 0), ay = Math.sin(c.to ?? 0), leans = th > 0.01;
+      const dir = [Math.sin(th) * ax, Math.sin(th) * ay, Math.cos(th)], up = leans ? [-ay, ax, 0] : [1, 0, 0];
+      const sunk = 0.8, foot = leans ? add([O[0], O[1], floor], dir, -sunk) : [O[0], O[1], floor];
+      let d = 0, prev = pad;
+      const lay = (l, w, role, w2, fixed = false) => { const id = stone(add(foot, dir, d + l / 2), dir, up, l, w, w2, role, fixed); b.weld(id, prev, add(foot, dir, d)); d += l; prev = id; return id; };
+      if (leans) lay(sunk / Math.cos(th) + (W / 2) * Math.tan(th) + 0.35, W + 0.3, 'shaft-root', null, true);
+      else { lay(0.5, W + 1.0, 'ashlar', W + 1.0); lay(0.4, W + 0.4, 'shaft'); }
+      // (its highest drum and its neck are `shaft-top`: the moss hangs down them from the cap)
+      for (let k = 0; k < c.n; k++) lay(H, W * (1 - 0.14 * (k / Math.max(1, c.n - 1))), !c.broken && k === c.n - 1 ? 'shaft-top' : 'shaft');
+      if (!c.broken) { lay(0.2, W * 0.86 + 0.12, 'shaft-top'); lay(0.42, W * 0.86 + 0.42, 'shaft-top'); lay(0.46, W + 0.3, 'ashlar', W + 0.3); }
+      // (what has come off a broken one lies by its foot)
+      if (c.broken) for (let q = 0; q < 3; q++) { const a = r() * 6.283, far = 2.6 + 1.6 * q; lain(Math.cos(a) * far, Math.sin(a) * far, a + 1.3, H, W * 0.9, W * 0.9, 'shaft'); }
+    } else if (c.kind === 'fallen') {
+      // a fallen column: its drums lying where they came down, a little apart and askew, and its cap beyond them
+      const ax = Math.cos(c.to), ay = Math.sin(c.to);
+      let d = -(c.n * (H + 0.6)) / 2;
+      for (let k = 0; k <= c.n; k++) {
+        const cap = k === c.n, w = cap ? W + 0.3 : W * (1 - 0.14 * (k / Math.max(1, c.n - 1))), l = cap ? 0.46 : H, a = c.to + (r() - 0.5) * 0.5;
+        d += r() < 0.5 ? 0.6 + 1.2 * r() : 0.22;
+        lain(ax * (d + l / 2) + (r() - 0.5) * 0.7, ay * (d + l / 2) + (r() - 0.5) * 0.7, a, l, w, w, cap ? 'ashlar' : 'shaft');
+        d += l;
+      }
+    } else if (c.kind === 'arch') {
+      // an arch: a half ring of wedge stones standing along `to`, leaning, its feet in the ground (roots); and what
+      // fell from it. To the physics each is a box as long as the INSIDE of the curve (so none is in another); it is
+      // drawn as a wedge widening outward by WEDGE (so none gapes): the thickness is what makes that so.
+      const u = [Math.cos(c.to), Math.sin(c.to), 0], v = [-u[1], u[0], 0], tl = c.tilt, upT = [v[0] * Math.sin(tl), v[1] * Math.sin(tl), Math.cos(tl)], nrm = [v[0] * Math.cos(tl), v[1] * Math.cos(tl), -Math.sin(tl)];
+      const R0 = 4.5, N = 9, T = (2 * R0 * (WEDGE - 1)) / (WEDGE + 1), DEEP = 1.9, L = ((Math.PI * (R0 - T / 2)) / N) * 0.985, C = [O[0], O[1], floor - 0.85];
+      let prev = pad;
+      for (let k = 0; k < N; k++) {
+        const a = (Math.PI * (k + 0.5)) / N, rad = [Math.cos(a) * u[0] + Math.sin(a) * upT[0], Math.cos(a) * u[1] + Math.sin(a) * upT[1], Math.cos(a) * u[2] + Math.sin(a) * upT[2]];
+        const at = add(C, rad, R0), tan = [-Math.sin(a) * u[0] + Math.cos(a) * upT[0], -Math.sin(a) * u[1] + Math.cos(a) * upT[1], -Math.sin(a) * u[2] + Math.cos(a) * upT[2]];
+        // (how low its lowest corner is, as it is DRAWN: under the ground, it is a root)
+        const low = at[2] - (Math.abs(tan[2]) * L * WEDGE) / 2 - (Math.abs(rad[2]) * T) / 2 - (Math.abs(nrm[2]) * DEEP) / 2, root = low < floor + 0.04;
+        const id = stone(at, tan, nrm, L, T, DEEP, root ? 'voussoir-root' : 'voussoir', root);
+        const a0 = (Math.PI * k) / N;
+        b.weld(id, prev, add(C, [Math.cos(a0) * u[0] + Math.sin(a0) * upT[0], Math.cos(a0) * u[1] + Math.sin(a0) * upT[1], Math.cos(a0) * u[2] + Math.sin(a0) * upT[2]], R0));
+        prev = id;
+      }
+      for (const [x, y, l, w, h] of [[1.8, 2.9, 1.5, 1.2, 1.0], [-1.2, 3.9, 1.3, 1.4, 0.9], [0.5, -2.9, 1.7, 1.2, 1.0], [-3.0, -2.2, 1.2, 1.2, 0.8]]) lain(x, y, r() * 3, l, w, h, 'ashlar');
+    } else if (c.kind === 'rocks') {
+      // boulders: three great slabs of rock leaning the same way, side by side like books fallen against each other,
+      // and a lump or two by them. Each slab is a foot in the ground (a root) and what stands on it, in one or two
+      // lengths: a Cleave or a blast takes its top and leaves its foot. They stand a hair apart: none is in another.
+      const a0 = r() * 6.283, lean = 0.3 + 0.22 * r(), u = [Math.cos(a0), Math.sin(a0), 0], v = [-u[1], u[0], 0];
+      const dir = [u[0] * Math.sin(lean), u[1] * Math.sin(lean), Math.cos(lean)], face = [u[0] * Math.cos(lean), u[1] * Math.cos(lean), -Math.sin(lean)];
+      const sunk = 0.8;
+      let along = -1.6, last = null, lastT = 0;
+      [[4.7, 2.6, 2.0, 2], [3.7, 2.2, 1.8, 1], [2.7, 1.8, 1.5, 1]].forEach(([len, w, t, n], q) => {
+        if (q) along += (lastT / 2 + t / 2 + 0.05) / Math.cos(lean);
+        const side = (r() - 0.5) * 0.9, foot = add([O[0] + u[0] * along + v[0] * side, O[1] + u[1] * along + v[1] * side, floor], dir, -sunk);
+        const rootL = sunk + (t / 2) * Math.tan(lean) + 0.3, rest = len - rootL;
+        let d = 0, prev = pad, top = null;
+        const lay = (l, role, fixed = false) => { const id = stone(add(foot, dir, d + l / 2), dir, face, l, w, t, role, fixed); b.weld(id, prev, add(foot, dir, d)); d += l; prev = id; return id; };
+        lay(rootL, 'boulder-root', true);
+        if (n === 2) { lay(rest * 0.46, 'boulder'); top = lay(rest * 0.54, 'boulder-top'); } else top = lay(rest, 'boulder-top');
+        // (joined to the one it leans on, where they touch)
+        if (last) b.weld(top, last, add(add(foot, dir, rootL + 0.5), face, -t / 2));
+        last = n === 2 ? prev : top; lastT = t;
+      });
+      for (const [far, l, w, h] of [[3.0, 1.5, 1.2, 0.9], [3.9, 1.0, 0.8, 0.6]]) { const a = a0 + 1.9 + r() * 2.4; lain(Math.cos(a) * far, Math.sin(a) * far, r() * 3, l, w, h, 'boulder-lump'); }
+    }
+  }
+}
 
 export function plan(gnd, trees = [], parts = []) {
   const b = new Builder(11), R = b.random, floors = [], G = -0.19;
@@ -129,6 +241,7 @@ export function plan(gnd, trees = [], parts = []) {
     }
   };
 
+  if (ARENA) raise(b, gnd); else {
   // ============================================================================================================ the keep, and its forecourt
   {
     const s = site('keep'), N = 26;
@@ -160,6 +273,35 @@ export function plan(gnd, trees = [], parts = []) {
     // set down in it: a rack of barrels and a stack of crates
     for (const [x, y, z] of [[-4.2, -5.2, 0], [-4.2, -4.4, 0], [-4.15, -4.8, 0.9]]) s.box('board', x, y, G + z, x + 0.65, y + 0.65, G + z + 0.9, { role: 'barrel', manual: true });
     for (const [x, y, z] of [[3.4, -4.6, 0], [3.5, -5.5, 0], [3.45, -5.0, 0.75]]) s.box('board', x, y, G + z, x + 0.75, y + 0.75, G + z + 0.75, { role: 'crate', manual: true });
+  }
+
+  // ============================================================================================================ the great tower
+  // Out on the open meadow, far from the hamlet: a tower nearly nine metres square and twenty-eight high, more than
+  // twice the keep, with a pier at each corner to a third of its height. It is there to be brought down: there is
+  // nothing near it, so what a spell does to it is seen whole.
+  {
+    const s = site('tower'), L = 1.25, N = 56, half = 3.5 * L;
+    s.foot(-half - 1.25, -half - 1.25, half + 1.25, half + 1.25, 'paving');
+    const openings = [{ wall: 'y-', c0: 0, c1: 6, w: 1.25 }];
+    for (const c of [10, 20, 30, 40, 50]) for (const sd of ['-', '+']) { openings.push({ wall: 'y' + sd, c0: c, c1: c + 3, w: 1.25 }); openings.push({ wall: 'x' + sd, c0: c + 2, c1: c + 5, w: 1.25 }); }
+    ring(s, { n: 7, L, courses: N, openings, bands: [9, 19, 29, 39, 49, 55] });
+    s.box('board', -0.62, -half + 0.2, 0, 0.62, -half + 0.28, 3.0, { role: 'door' });
+    // a floor of boards on joists every five metres; the highest is the roof
+    for (const z of [5, 10, 15, 20, 25, 28]) {
+      for (const y of [-3, -1.5, 0, 1.5, 3]) s.box('timber', -half + 0.6, y - 0.12, z - 0.24, half - 0.6, y + 0.12, z, { role: 'joist' });
+      for (let k = 0; k < 6; k++) s.box('board', -half + 0.6, -half + 0.6 + k * 1.26, z, half - 0.6, -half + 0.6 + (k + 1) * 1.26, z + 0.08, { role: 'floor' });
+    }
+    // a pier at each corner, stepped in as it rises
+    for (const ex of [-1, 1]) for (const ey of [-1, 1]) for (let c = 0; c < 18; c++) {
+      const w = c < 8 ? 0.75 : c < 14 ? 0.6 : 0.45;
+      s.box('stone', ex * (half + 0.35) - w, ey * (half + 0.35) - w, 0.5 * c, ex * (half + 0.35) + w, ey * (half + 0.35) + w, 0.5 * c + 0.5, { role: c % 6 === 5 ? 'band' : 'quoin' });
+    }
+    // the parapet stands out from the wall on a ring of its own, and is battlemented
+    ring(s, { n: 8, L, courses: 2, z0: 27.5, role: 'band' });
+    for (const e of [-1, 1]) for (const t of [-3.75, -1.25, 1.25, 3.75]) { s.box('stone', t - 0.6, e * (half + 0.31) - 0.31, 28.5, t + 0.6, e * (half + 0.31) + 0.31, 29.3, { role: 'quoin' }); s.box('stone', e * (half + 0.31) - 0.31, t - 0.6, 28.5, e * (half + 0.31) + 0.31, t + 0.6, 29.3, { role: 'quoin' }); }
+    // a pole on the roof, with a long banner
+    for (let k = 0; k < 6; k++) s.box('timber', 2.9, 2.9, 28.08 + 0.9 * k, 3.06, 3.06, 28.98 + 0.9 * k, { role: 'pole' });
+    s.box('board', 0.3, 2.95, 31.6, 2.9, 3.01, 33.4, { role: 'banner' });
   }
 
   // ============================================================================================================ the cottage: its yard, shed and garden
@@ -304,6 +446,7 @@ export function plan(gnd, trees = [], parts = []) {
     for (const [x, y, w] of [[2.4, -3.4, 0.7], [3.9, -1.3, 0.7], [5.3, -3.6, 0.7], [1.0, -0.6, 1.1], [5.6, -0.9, 0.7], [-2.2, -0.4, 2], [4.4, -4.3, 0.7], [7.0, -3.0, 1.1]]) s.box('stone', x, y, 0, x + (w > 1.5 ? 1.4 : 0.7), y + (w > 1.5 ? 0.6 : 0.7), w > 1.5 ? 0.5 : w > 1 ? 0.5 : 0.8, { role: w > 1.5 ? 'ashlar' : 'drum', manual: true });
   }
 
+  }
   // ============================================================================================================ the trees
   // Of each tree only its trunk is here, a piece for every stretch of it along its own line, and each is held fast where it stands: a thing to be struck, to stop what is
   // thrown at it. A tree is not moved by the physics (trees.js does that, by rule). When a tree is destroyed these are let go, and are then logs like any other timber.
@@ -354,6 +497,17 @@ export function plan(gnd, trees = [], parts = []) {
       const sod = q < 72, size = sod ? SODS[q % SODS.length] : CLODS[q % CLODS.length];
       b.box('earth', [X + (q % ROW) * GAP, Y + Math.floor(q / ROW) * GAP, Z + size[2] / 2 + 0.003], size, { manual: true, role: sod ? 'sod' : 'clod' });
     }
+  }
+  // Rock: what earth magic raises its pillars of (earth.js, pmar's). Kept on a shelf of their own, far off, until they
+  // are wanted. (A fight's only.)
+  if (FIGHT) {
+    const X = 520, Y = 0, Z = -30, GAP = 3.2, ROW = 20, N = 420;
+    b.span('ground', [X - 3, Y - 3, Z - 2], [X + ROW * GAP + 1, Y + Math.ceil(N / ROW) * GAP + 1, Z], { fixed: true, manual: true, role: 'shelf' });
+    // (each welded to the next, in one long chain: a pillar is made of a run of them, and the welds between those of
+    // one pillar are made again where they now meet, so that it stands and falls as one piece of rock, not as blocks)
+    const at = (q) => [X + (q % ROW) * GAP, Y + Math.floor(q / ROW) * GAP, Z + 1.25 + 0.003], ids = [];
+    for (let q = 0; q < N; q++) ids.push(b.box('stone', at(q), [2.1, 2.1, 2.5], { manual: true, role: 'pillar' }));
+    for (let q = 1; q < N; q++) { const a = at(q - 1), c = at(q); b.weld(ids[q - 1], ids[q], [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2]); }
   }
   b.autoWeld();
   return { builder: b, floors };

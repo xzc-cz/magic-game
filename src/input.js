@@ -15,6 +15,7 @@ export class Input {
     this.sensitivity = 0.0022;
     this.override = null; // scripted input for captures
     this.lockable = true;
+    this.airborne = false; // told by the page each frame: in the air, a pad's left stick pressed in is the drop, not the sprint
     const typing = () => document.activeElement?.tagName === 'INPUT';
     const down = (e) => {
       if (typing()) return;
@@ -55,6 +56,8 @@ export class Input {
       jump: this.pressed.has('Space'), jumpHeld: k.has('Space'),
       // (the sandbox: Shift pressed is a dash, and held on is a sprint; a duel reads its own keys)
       dash: this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight'), resetHold: 0,
+      // (in the air: Ctrl, or a pad's left stick pressed in, is to come straight down)
+      drop: this.pressed.has('KeyQ'),
       look: { x: this.mouse.x * this.sensitivity, y: this.mouse.y * this.sensitivity },
       zoom: this.mouse.wheel,
       device: 'keyboard',
@@ -91,7 +94,7 @@ export class Input {
       const held = pad.buttons.some((b, i) => i !== 16 && (b.pressed || b.value > 0.4));
       if (this.hush && !held) this.hush = false;
       if (this.hush) { s.any = true; if (rx || ry || pl > 0.01) s.device = 'pad'; return s; }
-      if (btn(10) && !this.pad.l3) this.pad.sprint = !this.pad.sprint;
+      if (btn(10) && !this.pad.l3) { if (this.airborne) s.drop = true; else this.pad.sprint = !this.pad.sprint; }
       if (pl < 0.2) this.pad.sprint = false;
       if (this.pad.sprint) s.sprint = true;
       s.cast = (pad.buttons[7]?.value ?? 0) > 0.4;

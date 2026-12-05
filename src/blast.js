@@ -161,27 +161,34 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     }
   }
 
+  // In a fight (versus.js) time does not stop for it; and who is told where it came down.
+  // (`might`: in a fight, how much of itself it is, by how far it was gathered when it was let go; 1 otherwise)
+  let duel = false, might = 1;
+  const hooks = { impact: null };
   function impact() {
+    hooks.impact?.(C, might);
+    // (so much smaller, all of it: a third of itself at the least)
+    const k = 0.35 + 0.65 * might;
     phase = 'boom'; age = 0; real = 0; shockR = 0; shockP = 1; dark = 0.3;
     const g = world.ground(C.x, C.z), onWater = g < world.water;
     // what is thrown out of it: fire along the ground, sparks high and far, and a glare
-    for (let i = 0; i < 110; i++) { const a = Math.random() * 6.283, sp = 16 + 30 * Math.random(); fx.spawn({ kind: 0, x: C.x + rnd(1), y: C.y + 0.5 + 0.6 * Math.random(), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 0.5 + 3 * Math.random(), vz: Math.sin(a) * sp, life: 0.5 + 0.7 * Math.random(), size: [0.8 + Math.random(), 1.8 + 1.6 * Math.random()], colour: [1, 1, 1], drag: 1.8 }); }
-    for (let i = 0; i < 320; i++) { const a = Math.random() * 6.283, sp = 12 + 46 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 1, z: C.z, vx: Math.cos(a) * sp, vy: 8 + 38 * Math.random(), vz: Math.sin(a) * sp, life: 1.5 + 2.8 * Math.random(), size: [0.1, 0.03], colour: [1, 0.65, 0.2], grav: -14, drag: 0.35 }); }
+    for (let i = 0; i < 110 * k; i++) { const a = Math.random() * 6.283, sp = 16 + 30 * Math.random(); fx.spawn({ kind: 0, x: C.x + rnd(1), y: C.y + 0.5 + 0.6 * Math.random(), z: C.z + rnd(1), vx: Math.cos(a) * sp, vy: 0.5 + 3 * Math.random(), vz: Math.sin(a) * sp, life: 0.5 + 0.7 * Math.random(), size: [0.8 + Math.random(), 1.8 + 1.6 * Math.random()], colour: [1, 1, 1], drag: 1.8 }); }
+    for (let i = 0; i < 320 * k; i++) { const a = Math.random() * 6.283, sp = 12 + 46 * Math.random(); fx.spawn({ kind: 1, x: C.x, y: C.y + 1, z: C.z, vx: Math.cos(a) * sp, vy: 8 + 38 * Math.random(), vz: Math.sin(a) * sp, life: 1.5 + 2.8 * Math.random(), size: [0.1, 0.03], colour: [1, 0.65, 0.2], grav: -14, drag: 0.35 }); }
     HEIGHTS.forEach((h, i) => { for (let k = 0; k < 16; k++) { const a = Math.random() * 6.283, sp = 6 + 12 * Math.random(); fx.spawn({ kind: 7, x: C.x + Math.cos(a) * RADII[i], y: C.y + h, z: C.z + Math.sin(a) * RADII[i], vx: Math.cos(a) * sp, vy: rnd(3), vz: Math.sin(a) * sp, life: 1 + 0.8 * Math.random(), size: [0.9, 0.3], colour: [1, 0.75, 0.4], drag: 1.2, rot: 0 }); } });
-    fx.spawn({ kind: 6, x: C.x, y: C.y + 4, z: C.z, life: 0.5, size: [12, 70], colour: [1, 0.85, 0.6], alpha: 1.2 });
-    fx.spawn({ kind: 6, x: C.x, y: C.y + 6, z: C.z, life: 2.4, size: [16, 44], colour: [1, 0.35, 0.06], alpha: 0.35 });
+    fx.spawn({ kind: 6, x: C.x, y: C.y + 4 * k, z: C.z, life: 0.5, size: [12 * k, 70 * k], colour: [1, 0.85, 0.6], alpha: 1.2 });
+    fx.spawn({ kind: 6, x: C.x, y: C.y + 6 * k, z: C.z, life: 2.4, size: [16 * k, 44 * k], colour: [1, 0.35, 0.06], alpha: 0.35 });
     // what it does to the place: frost and fresh growth are gone, the ground is burnt bare and its edge left alight
-    world.mark(C.x, C.z, 17, 1, -1);
-    world.mark(C.x, C.z, 12, 3, -1);
+    world.mark(C.x, C.z, 17 * k, 1, -1);
+    world.mark(C.x, C.z, 12 * k, 3, -1);
     if (onWater) for (let i = 0; i < 40; i++) fx.spawn({ kind: 2, x: C.x + rnd(6), y: world.water + 0.5, z: C.z + rnd(6), vx: rnd(3), vy: 3 + 5 * Math.random(), vz: rnd(3), life: 2.5 + 2 * Math.random(), size: [1.5, 6], colour: [0.92, 0.95, 1], alpha: 0.45, drag: 0.6 });
-    fire.scorch(C.x, C.z, 10.5);
+    fire.scorch(C.x, C.z, 10.5 * k);
     // (and the ground itself: a hole is blown in it, the earth thrown out round it)
-    if (world.digs && !onWater) world.dig(C.x, C.z, 7.2, 2.7);
-    ruin?.blast(at.copy(C).setY(C.y + 1), 17, 3.4);
+    if (world.digs && !onWater) world.dig(C.x, C.z, 7.2 * k, 2.7 * k);
+    ruin?.blast(at.copy(C).setY(C.y + 1), 17 * k, 3.4 * (0.5 + 0.5 * k));
     if (world.digs && !onWater) {
       // (the ground it was dug out of: sods and clods of it thrown up and out, and a fountain of loose earth)
-      ruin?.heave?.(C.x, C.z, 7.2, { sods: 26, clods: 56 });
-      for (let i = 0; i < 150; i++) { const a = Math.random() * 6.283, sp = 5 + 20 * Math.random(), r0 = 5 * Math.random(); fx.spawn({ kind: 4, x: C.x + Math.cos(a) * r0, y: g + 0.3, z: C.z + Math.sin(a) * r0, vx: Math.cos(a) * sp, vy: 9 + 22 * Math.random(), vz: Math.sin(a) * sp, life: 2 + 1.6 * Math.random(), size: [0.09 + 0.12 * Math.random(), 0.09 + 0.1 * Math.random()], colour: Math.random() < 0.5 ? [0.32, 0.2, 0.1] : [0.16, 0.1, 0.06], grav: -16, drag: 0.35, rot: Math.random() * 6.283, spin: rnd(12) }); }
+      ruin?.heave?.(C.x, C.z, 7.2 * k, { sods: Math.round(26 * k), clods: Math.round(56 * k) });
+      for (let i = 0; i < 150 * k; i++) { const a = Math.random() * 6.283, sp = 5 + 20 * Math.random(), r0 = 5 * Math.random(); fx.spawn({ kind: 4, x: C.x + Math.cos(a) * r0, y: g + 0.3, z: C.z + Math.sin(a) * r0, vx: Math.cos(a) * sp, vy: 9 + 22 * Math.random(), vz: Math.sin(a) * sp, life: 2 + 1.6 * Math.random(), size: [0.09 + 0.12 * Math.random(), 0.09 + 0.1 * Math.random()], colour: Math.random() < 0.5 ? [0.32, 0.2, 0.1] : [0.16, 0.1, 0.06], grav: -16, drag: 0.35, rot: Math.random() * 6.283, spin: rnd(12) }); }
       for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, sp = 3 + 7 * Math.random(); fx.spawn({ kind: 2, x: C.x + rnd(4), y: g + 0.6, z: C.z + rnd(4), vx: Math.cos(a) * sp, vy: 5 + 9 * Math.random(), vz: Math.sin(a) * sp, life: 2.2 + 1.5 * Math.random(), size: [1.6, 6.5], colour: [0.42, 0.3, 0.2], alpha: 0.5, drag: 0.9 }); }
     }
     // the trees get it as the ring reaches them
@@ -206,7 +213,9 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     /** The circle left branded on the burnt ground, fading (0 to 1). */
     get brand() { return phase === 'boom' && age > 0.3 && age < 8 ? 1 - age / 8 : 0; },
     /** How much the eye is shaken (0 to 1 and over), and how fast time runs (1 as a rule). */
-    get shake() { return shake; }, get pace() { return pace; },
+    get shake() { return shake; }, get pace() { return duel ? 1 : pace; },
+    /** In a fight: time does not stop for it. And who is told where it came down: fn(centre). */
+    set fight(v) { duel = Boolean(v); }, set onImpact(fn) { hooks.impact = fn; },
     /** Its light on what is round it. */
     light,
     /** Begun, over a place. */
@@ -216,7 +225,9 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
     /** Let go before it was ready. */
     cancel() { if (phase === 'gather') phase = 'fade'; },
     /** It goes. */
-    fire() { if (phase === 'gather') { phase = 'fall'; since = 0; } },
+    fire(of = null) { if (phase === 'gather') { might = of ?? (duel ? Math.max(0.1, charge) : 1); phase = 'fall'; since = 0; } },
+    /** How much of itself the one going off is (a fight's, let go part way: 0 to 1). */
+    get might() { return might; },
     /** Draws every part of it once, small and faint, so that the card has built them before they are needed. */
     warm(p) { warm = 3; C.copy(p); },
 
@@ -303,7 +314,7 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
         age += dt; real += realDt;
         // the instant: ink, and time all but stopped; then white, and time let go again
         if (real < 0.14) { pace = 0.04; ink = real < 0.07 ? 1 : -1; white = 1; } else { pace = 1 - 0.96 * Math.exp(-(real - 0.14) * 5); white = Math.exp(-(real - 0.14) * 7); }
-        const R = 2 + 12 * (1 - Math.exp(-age * 3.5)) + 0.9 * age, H = R * 0.45 + 3.6 * Math.max(age - 0.35, 0) ** 1.15;
+        const kk = 0.35 + 0.65 * might, R = (2 + 12 * (1 - Math.exp(-age * 3.5)) + 0.9 * age) * kk, H = (R * 0.45 + 3.6 * Math.max(age - 0.35, 0) ** 1.15 * kk);
         ballU.uC.value.copy(C); ballU.uBall.value.set(R, H, age, age < 6 ? 1 : Math.max(0, 1 - (age - 6) / 4));
         if (age < 11.5) billows.set(C, R, H, age); else billows.hide();
         ballU.uNear.value = Math.max(0, Math.min(R * 0.9, Math.hypot(C.x - eye.x, C.z - eye.z) - 3));
@@ -345,8 +356,8 @@ export function createBlast({ air, world, fx, fire, ruin, scene }) {
         }
         // (the dark that gathered is burnt off: now the whole day is lit by it)
         want = 0.3 * Math.max(0, 1 - age / 9);
-        blaze = (1.1 * Math.exp(-age * 0.6) + 0.25 * Math.exp(-age * 0.2)) * Math.min(1, far * 1.5);
-        shake = (1.5 * Math.exp(-age * 1.3) + 0.25 * Math.exp(-age * 0.35)) * far;
+        blaze = (1.1 * Math.exp(-age * 0.6) + 0.25 * Math.exp(-age * 0.2)) * Math.min(1, far * 1.5) * (0.35 + 0.65 * might);
+        shake = (1.5 * Math.exp(-age * 1.3) + 0.25 * Math.exp(-age * 0.35)) * far * (0.35 + 0.65 * might);
         Object.assign(light, { x: C.x, y: C.y + H * 0.7 + 3, z: C.z, r: 100, c: [4.2, 2.1, 0.8], power: Math.exp(-age * 0.42) });
         if (age > 16) { phase = 'idle'; U.uShock.value.w = 0; }
       } else {

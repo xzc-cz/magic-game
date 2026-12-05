@@ -370,5 +370,85 @@
   "plash4": {
     "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Wav%20Junction%20Sound%20Effects%20-%20Water/0002_Water_Splashes_2.wav",
     "bytes": 7015036
+  },
+  "dgroar": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2017/individual/MatiasMacSD%20-%20CREATURES%20ZONE/Creature_Dragon_Roar_01.wav",
+    "bytes": 1020662
+  },
+  "dgcrack": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Forest%20Creature%20Sound%20Effects/Bluezone_BC0269_creature_wood_texture_crack_heavy_rumble_006.wav",
+    "bytes": 2385640
+  },
+  "dgcreak": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/BlueZone%20-%20Wood%20Sound%20Effects/Bluezone_BC0254_wood_creaking_tree_005.wav",
+    "bytes": 1911520
+  },
+  "dgpunch": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2017/individual/Gamemaster%20Audio%20-%20%20Punch%20Sound%20Pack/punch_heavy_huge_distorted_01.wav",
+    "bytes": 278738
+  },
+  "dgrush": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/Airborne%20Sound%20-%20Airy%20Whooshes/Whoosh%2CSound%20Design%2CAiry%2CFull%2CForceful%2CSoft.wav",
+    "bytes": 707980
+  },
+  "dgclap": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2018/individual/Soundrangers%20%3F%20Thunder/thunder_clap_04.wav",
+    "bytes": 8459236
+  },
+  "dgbark": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/SmartSoundFX%20-%20Monsters/BEAST%2001%20Attack%2008.wav",
+    "bytes": 506388
+  },
+  "dgsub": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2018/individual/Fox%20Audio%20Post-Production%20-%20Dino%20-%20Roars%20%26%20Growls/DRY_T-Rex_roar_03.wav",
+    "bytes": 2244822
+  },
+  "dgwhoosh": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2017/individual/Glitchedtones%20-%20Whooshes%20%26%20Transitions/Whoosh%20Transition%20Doppler%20FX%20002.wav",
+    "bytes": 2307766
+  },
+  "dgsmash": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Bluezone%20-%20Forest%20Creature%20Sound%20Effects/Bluezone_BC0269_creature_wood_attack_impact_dust_006.wav",
+    "bytes": 936232
+  },
+  "dgdebris": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/Matt%20Script%20-%20You%20Me%20%26%20Debris/impact_wood_debris_fall_hit_02.wav",
+    "bytes": 659972
+  },
+  "dgcrush": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/BlueZone%20-%20Wood%20Sound%20Effects/Bluezone_BC0254_wood_crushing_branches_001_001.wav",
+    "bytes": 474208
+  },
+  "dgtear": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2017/individual/Double%20Trouble%20Audio%20-%20Tools%20and%20Wood/Wooden%20Tearing%2009.wav",
+    "bytes": 356536
+  },
+  "dgland1": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2016/individual/Mattia%20Cellotto%20-%20Rocks%20Momentum/Woodshed%20-%20Rock%20and%20Wood%20Large%20Impacts%20-%201%20Meter.%20Rock%2CWood%2CLarge%2CImpact%2CRoll%2CVarious_02.wav",
+    "bytes": 7230768
+  },
+  "dgland2": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2016/individual/Mattia%20Cellotto%20-%20Rocks%20Momentum/Woodshed%20-%20Rock%20and%20Wood%20Large%20Impacts%20-%201%20Meter.%20Rock%2CWood%2CLarge%2CImpact%2CRoll%2CVarious_02.wav",
+    "bytes": 7230768
+  },
+  "dgland3": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2016/individual/Mattia%20Cellotto%20-%20Rocks%20Momentum/Woodshed%20-%20Rock%20and%20Wood%20Large%20Impacts%20-%201%20Meter.%20Rock%2CWood%2CLarge%2CImpact%2CRoll%2CVarious_02.wav",
+    "bytes": 7230768
+  },
+  "dgland4": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2016/individual/Mattia%20Cellotto%20-%20Rocks%20Momentum/Woodshed%20-%20Rock%20and%20Wood%20Large%20Impacts%20-%201%20Meter.%20Rock%2CWood%2CLarge%2CImpact%2CRoll%2CVarious_02.wav",
+    "bytes": 7230768
+  },
+  "dgclatter": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2019/individual/InspectorJ%20-%20Wooden%20Fence%20Destruction/Dropping_WoodPile_79.wav",
+    "bytes": 312364
+  },
+  "dgscreech": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Olivier%20Girardot%20-%20Monster%20Sounds%20%26%20Atmospheres/Screeching%20Monster%202-1.wav",
+    "bytes": 462474
+  },
+  "dgshout": {
+    "url": "https://ftpmirror.your.org/pub/misc/sonniss2020/individual/Phase%204%20Libraries%20-%20Monster%20Roars/MR%20-%20Orc%20Attack%20VO%2004.wav",
+    "bytes": 309296
   }
 }

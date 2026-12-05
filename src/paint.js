@@ -98,6 +98,7 @@ export function createPaint(air) {
   // lit as the round crown it is part of; a bough in another's shadow is darker; deep inside is darker still
   float dL = smoothstep(-0.45, 0.7, dot(vN, uSun)) * mix(0.5, 1.0, outgoingLight.g) * (0.35 + 0.65 * vCol.a);
   vec3 dAlb = vCol.rgb * (1.0 + 0.2 * dTone);
+  dAlb = mix(dAlb, vec3(dot(dAlb, vec3(0.3, 0.6, 0.1))) * vec3(2.3, 1.5, 0.3), uScorch.z * 0.8); dAlb = mix(dAlb, vec3(0.035, 0.024, 0.02), uScorch.y * 0.94);
   // scorched, it browns and blackens; frozen, it is white
   dAlb = mix(dAlb, vec3(0.16, 0.07, 0.02), smoothstep(0.0, 0.2, vTree.r)); dAlb = mix(dAlb, vec3(0.02), smoothstep(0.2, 0.6, vTree.r));
   dAlb = mix(dAlb, uFrost, vTree.g * 0.85);

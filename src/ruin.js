@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { World } from 'three-avbd';
 import { shadowed } from './air.js';
 import { conj, qmul, rotate } from './physics/builder.ts';
-import { plan } from './structures.js';
+import { ARENA, WEDGE, plan } from './structures.js';
 import { DT, GRAVITY, GROUND_GROUP, ITERATIONS, Structure } from './physics/structure.ts';
 import { MATS } from './physics/materials.ts';
 
@@ -19,11 +19,12 @@ const sleep = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What each piece is painted as, and its colour: 0 stone, 1 timber, 2 plaster, 3 tile (8 the same, lying the other way), 4 boards, 5 brick, 6 paving, 7 hay, 9 cloth. */
 function lookOf(p) {
-  const r = p.role, m = p.mat;
+  const r = p.role.replace(/-(root|top|lump)$/, ''), m = p.mat;
   if (m === 'earth') return [r === 'sod' ? 11 : 12, '#80603f'];
   if (r === 'paving') return [6, '#b7ab96'];
   if (r === 'footing') return [0, '#8d877b'];
-  if (m === 'stone') return [0, { fieldstone: '#9a9488', kerb: '#9a9488', base: '#958e80', band: '#8f897c', quoin: '#d8cfb9', ashlar: '#cdc3ac', drum: '#d2c8b1', foot: '#c3b9a2', cap: '#8f8a80' }[r] ?? '#b3a995'];
+  if (r === 'pillar') return [0, '#7d6c58'];
+  if (m === 'stone') return [0, { fieldstone: '#9a9488', kerb: '#9a9488', base: '#958e80', band: '#8f897c', quoin: '#d8cfb9', ashlar: '#cdc3ac', drum: '#d2c8b1', foot: '#c3b9a2', cap: '#8f8a80', shaft: '#cfc6b0', voussoir: '#b7ae9b', boulder: '#cdc5b2' }[r] ?? '#b3a995'];
   if (m === 'timber') return [1, r === 'spar' || r === 'pole' ? '#6f5236' : '#553a26'];
   if (m === 'plaster') return [2, '#ece2c8'];
   if (m === 'tile') return [r.endsWith('-x') ? 8 : 3, r === 'ridge' ? '#9c4a2b' : '#c2643a'];
@@ -89,25 +90,28 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
 
   // --- drawn the meadow's way: every piece a box, painted as what it is made of ---
   const ids = [], terraces = [];
-  s.pieces.forEach((p, i) => { if (!p.fixed || p.role === 'tree') ids.push(i); else if (p.role === 'paving' || p.role === 'footing') terraces.push(i); });
-  const material = shadowed(air, {
+  s.pieces.forEach((p, i) => { if (!p.fixed || p.role === 'tree' || p.role.endsWith('-root')) ids.push(i); else if (p.role === 'paving' || p.role === 'footing') terraces.push(i); });
+  const pieceLook = {
     key: 'piece', side: THREE.DoubleSide,
-    vertexPars: 'attribute float aLook; attribute vec3 aTint; attribute vec4 aCut; attribute vec4 aClip; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;',
+    vertexPars: 'varying vec3 vTrue; flat varying float vRound; flat varying vec3 vAxisW; flat varying vec3 vUpL; attribute float aRound; attribute float aLook; attribute vec3 aTint; attribute vec4 aCut; attribute vec4 aClip; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;',
     vertex: /* glsl */ `#include <begin_vertex>
+  if (dot(aClip.xyz, aClip.xyz) > 0.5) transformed *= 0.985;
   vec3 pScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-  vLocal = position * pScale; vHalf = pScale * 0.5; vNl = normal; vTint = aTint; vCut = aCut; vClip = aClip; vClipN = mat3(modelMatrix) * mat3(instanceMatrix) * (-aClip.xyz / pScale);
+  vLocal = position * pScale; vTrue = position * pScale; vHalf = pScale * 0.5; vNl = normal; vTint = aTint;
+  vRound = aRound; vAxisW = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(1.0, 0.0, 0.0)); vUpL = normalize((vec3(0.0, 1.0, 0.0) * (mat3(modelMatrix) * mat3(instanceMatrix))) / pScale); vCut = aCut; vClip = aClip; vClipN = mat3(modelMatrix) * mat3(instanceMatrix) * (-aClip.xyz / pScale);
   vNw = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / pScale));
   vWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
   // (which way is down a slab of roof: its tiles overlap that way)
   vec3 pSlope = mat3(modelMatrix) * mat3(instanceMatrix) * (aLook > 7.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0));
   vLook = vec2(aLook, pSlope.y < 0.0 ? 1.0 : -1.0);
-  float pId = float(gl_InstanceID) + aLook * 31.0; vSeed = fract(sin(vec3(pId * 12.9898, pId * 78.233, pId * 37.719)) * 43758.5453);`,
-    fragmentPars: 'flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;\nfloat pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+  float pId = float(gl_InstanceID) + aLook * 31.0; vSeed = fract(sin(vec3(pId * 12.9898, pId * 78.233, pId * 37.719)) * 43758.5453);
+  if (aRound > 0.5 && aRound < 6.5) transformed *= 0.0;`,
+    fragmentPars: 'varying vec3 vTrue; flat varying float vRound; flat varying vec3 vAxisW; flat varying vec3 vUpL; flat varying vec4 vClip; flat varying vec3 vClipN; flat varying vec4 vCut; varying vec3 vLocal; flat varying vec3 vHalf; varying vec3 vNw; flat varying vec3 vNl; varying vec3 vWorld; flat varying vec3 vSeed; flat varying vec3 vTint; flat varying vec2 vLook;\nfloat pHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     fragment: /* glsl */ `
   // (a piece the Cleave passed through is drawn only on its own side of the cut, and the cut is closed: what is seen
   // of its far faces through the opening is drawn as the flat face of the cut. For a box that is exactly the face.)
   bool pClipped = dot(vClip.xyz, vClip.xyz) > 0.5;
-  if (pClipped ? dot(vClip.xyz, vLocal) < vClip.w : !gl_FrontFacing) discard;
+  if (pClipped ? dot(vClip.xyz, vTrue) < vClip.w : !gl_FrontFacing) discard;
   bool pCap = pClipped && !gl_FrontFacing;
   vec3 pN = pCap ? normalize(vClipN) : normalize(vNw), nl = abs(vNl);
   // the two ways across the face that is seen, in the piece's own measure (m); how near its edge; its long way, and the way across that
@@ -210,11 +214,58 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // (a face the Cleave cut glows hot, and cools: it goes with the piece, wherever it is thrown)
   if (dot(vCut.xyz, vCut.xyz) > 0.5) { float cf = (pCap ? 1.0 : pClipped ? 0.0 : smoothstep(0.5, 0.92, dot(vNl, vCut.xyz))) * exp(-max(uNow - vCut.w, 0.0) / 1.4); pC += mix(vec3(2.6, 0.75, 0.12), vec3(3.4, 2.4, 0.9), pCap ? 0.8 : smoothstep(0.0, 0.035, pEdge)) * cf; }
   gl_FragColor = vec4(air(pC, vWorld), 1.0);`,
-  });
+  };
+  // (in a fight's place what stands has stood long: more moss on it, on its sides as well as on what faces up)
+  if (ARENA) pieceLook.fragment = pieceLook.fragment.replace('dot(pN, uSun)) * outgoingLight.g;', 'dot(pN, uSun)) * (pCap ? 1.0 : outgoingLight.g);').replace('    pAlb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.045, pEdge));', '').replace('    float pMoss = smoothstep(0.55, 0.9, pN.y) * smoothstep(0.42, 0.7, aNoise3(vWorld * 1.6 + vSeed.z * 5.0));', '').replace('    pAlb = mix(pAlb, mix(uG4, uG2, aNoise3(vWorld * 3.0)) * 0.8, pMoss * 0.7);', '').replace('    pAlb = mix(pAlb * (1.0 - 0.28 * damp), mix(uG4, uG2, 0.4) * 0.7, damp * smoothstep(0.35, 0.7, aNoise3(vWorld * 2.3 + 9.0)) * 0.6);', `    // (a fight's place: stone long left. A drum is fluted, with a dark joint and a chipped lip where it meets the next
+    // and streaks of weather down it; a block is cracked and worn at its edges; a boulder has a tone to each face. Moss,
+    // in hard-edged clumps of two greens: on what faces the sky, over the edge under it, down in streaks, at the foot.)
+    float aUpE = dot(vHalf, abs(vUpL)), aHgt = dot(vLocal, vUpL);
+    float aFringe = (vRound < 0.5 || vRound > 2.5 && vRound < 5.5 ? 1.0 : 0.0) * smoothstep(aUpE - 0.22 - 0.3 * aNoise3(vWorld * 1.3), aUpE - 0.03, aHgt);
+    vec3 aN = pN;
+    if (vRound > 0.5 && vRound < 1.5 || vRound > 5.5 && vRound < 6.5) {
+      if (!pCap && abs(vNl.x) < 0.5) {
+        float aTh = atan(vLocal.z, vLocal.y), aFl = cos(aTh * 14.0);
+        pAlb *= mix(0.8, 1.04, smoothstep(-0.8, 0.4, aFl));
+        aN = normalize(pN + normalize(cross(vAxisW, pN)) * 0.45 * sin(aTh * 14.0));
+        float aJ = vHalf.x - abs(vLocal.x);
+        pAlb *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.03, aJ));
+        pAlb *= 1.0 + 0.12 * (smoothstep(0.03, 0.06, aJ) - smoothstep(0.06, 0.15, aJ));
+        pAlb *= 0.9 + 0.14 * smoothstep(0.3, 0.7, aNoise(vec2(aTh * 2.5 + vSeed.x * 9.0, vWorld.y * 0.22)));
+      } else if (!pCap) pAlb *= 0.9;
+    } else if (vRound > 1.5 && (vRound < 2.5 || vRound > 3.5) && vRound < 5.5) {
+      pAlb *= 0.9 + 0.16 * pHash(floor(vNl.xy * 3.0 + vNl.z * 7.0) + floor(vSeed.xy * 13.0));
+      pAlb *= 0.9 + 0.2 * smoothstep(0.3, 0.7, aNoise3(vWorld * 0.55 + vSeed.x * 3.0));
+    } else {
+      pAlb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.05, pEdge));
+      pAlb *= 1.0 + 0.1 * (smoothstep(0.05, 0.09, pEdge) - smoothstep(0.09, 0.2, pEdge));
+      float aCr = abs(aNoise(uv * 0.9 + vSeed.xy * 17.0) - 0.5);
+      pAlb *= 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.012, aCr)) * step(0.4, aNoise(uv * 0.4 + vSeed.yz * 5.0));
+      // (and tooled: the marks of the chisel across each face, a little pitting; what faces down is in its own shade)
+      pAlb *= 0.93 + 0.09 * smoothstep(0.35, 0.65, aNoise(vec2(dot(uv, vec2(0.5, 0.87)) * 26.0, dot(uv, vec2(0.87, -0.5)) * 2.2) + vSeed.xy * 31.0));
+      pAlb *= 1.0 - 0.16 * smoothstep(0.62, 0.74, aNoise(uv * 5.5 + vSeed.zx * 23.0));
+      pAlb *= mix(0.74, 1.0, smoothstep(-0.7, 0.15, pN.y));
+      // (an arch's stone: on its faces, the inner band set back a step, a line of shade under the step, a fine line near the outside)
+      if (vRound > 2.5 && !pCap && abs(vNl.z) > 0.5) { float aR = vLocal.y / vHalf.y; pAlb *= mix(0.8, 1.0, smoothstep(-0.2, -0.14, aR)); pAlb *= 1.0 - 0.5 * (smoothstep(-0.24, -0.2, aR) - smoothstep(-0.17, -0.12, aR)); pAlb *= 1.0 - 0.22 * (smoothstep(0.5, 0.54, aR) - smoothstep(0.56, 0.6, aR)); }
+    }
+    float aM = max(smoothstep(0.45, 0.8, pN.y) * smoothstep(0.4, 0.56, aNoise3(vWorld * 1.4 + vSeed.z * 5.0)), aFringe * smoothstep(0.46, 0.6, aNoise3(vWorld * 2.1 + 7.0)));
+    aM = max(aM, 0.8 * smoothstep(0.66, 0.75, aNoise(vec2(dot(vWorld.xz, vec2(0.7, 0.71)) * 1.6 + vSeed.x * 20.0, vWorld.y * 0.16))) * smoothstep(0.5, 0.64, aNoise3(vWorld * 0.3 + 3.0)));
+    aM = max(aM, damp * smoothstep(0.42, 0.6, aNoise3(vWorld * 2.3 + 9.0)));
+    // (a column's highest drum: the moss hangs down it from the cap, further here and less there, hard-edged)
+    if (vRound > 5.5 && vRound < 6.5 && abs(vNl.x) < 0.5) { float aTh2 = atan(vLocal.z, vLocal.y), aD = (vHalf.x - vLocal.x) / (2.0 * vHalf.x), aHang = aNoise(vec2(cos(aTh2), sin(aTh2)) * 2.4 + vSeed.xy * 7.0); aM = max(aM, 1.0 - smoothstep(0.0, 0.05, aD - (1.3 * aHang - 0.25) * (0.75 + 0.5 * aNoise(vec2(aTh2 * 9.0, vSeed.z * 5.0))))); }
+    if (vRound > 3.5 && vRound < 5.5) { float aD = (vHalf.x - vLocal.x) / (2.0 * vHalf.x); aM = max(aM, 1.0 - smoothstep(0.0, 0.04, aD - (0.42 * aNoise3(vWorld * 1.1 + vSeed.y * 9.0) - 0.07))); }
+    aM = pCap || vRound > 6.5 ? 0.0 : smoothstep(0.45, 0.6, aM);
+    pAlb = mix(pAlb * (1.0 - 0.2 * damp), mix(vec3(0.15, 0.23, 0.07), vec3(0.31, 0.41, 0.12), smoothstep(0.4, 0.6, aNoise3(vWorld * 3.5 + 1.0))), aM * 0.9);
+    pN = aN;`);
+  // A column's drums are round. The physics has each as a block; it is drawn as a drum: a twin of the pieces' mesh,
+  // of drums in place of boxes, in the same places, with the same cuts. `aRound` says which a piece is: the boxes'
+  // mesh draws nothing for a round one, and the drums' mesh nothing for a square one.
+  const material = shadowed(air, pieceLook), roundMat = shadowed(air, { ...pieceLook, key: 'piece-round', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - 1.0) > 0.5 && abs(aRound - 6.0) > 0.5)') }), rockMat = shadowed(air, { ...pieceLook, key: 'piece-rock', vertexPars: pieceLook.vertexPars + ' attribute float aShape;', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (abs(aRound - aShape) > 0.5)') }), wedgeMat = shadowed(air, { ...pieceLook, key: 'piece-wedge', vertex: pieceLook.vertex.replace('if (aRound > 0.5 && aRound < 6.5)', 'if (aRound < 2.5 || aRound > 3.5)').replace('vLocal = position * pScale;', `vLocal = position * pScale; vLocal.x /= 0.985 * (position.y > 0.0 ? ${WEDGE.toFixed(4)} : 1.0);`) });
   const dress = (mesh, list, spare = 0) => {
     const n = list.length + spare, look = new Float32Array(n), tint = new Float32Array(n * 3), c = new THREE.Color();
     list.forEach((i, k) => { const [l, hex] = lookOf(s.pieces[i]); look[k] = l; c.set(hex); const v = 0.92 + 0.16 * (s.pieces[i].shade || 0.5); tint.set([c.r * v, c.g * v, c.b * v], k * 3); });
     mesh.geometry.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 1)); mesh.geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3));
+    const round = new Float32Array(n); list.forEach((i, k) => { const role = s.pieces[i].role, r = role.replace(/-(root|top|lump)$/, ''); round[k] = r === 'pillar' ? 7 : r === 'shaft' ? (role.endsWith('-top') ? 6 : 1) : r === 'voussoir' ? 3 : r !== 'boulder' ? 0 : role.endsWith('-top') ? 4 : role.endsWith('-lump') ? 5 : 2; });
+    mesh.geometry.setAttribute('aRound', new THREE.InstancedBufferAttribute(round, 1));
     mesh.geometry.setAttribute('aCut', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.geometry.setAttribute('aClip', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
@@ -224,9 +275,46 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // (a piece the Cleave passes through is shown as two: itself, on the side its middle is on, and its other half,
   // which is only drawn (HALVES of them at most, after the pieces), and goes wherever a piece on that side goes)
   const HALVES = 1600, halves = [];
+  // (what a walker is stopped by though it is turned: ruin.block)
+  const turnedRoles = new Set(['shaft', 'voussoir', 'boulder', 'ashlar', 'pillar']), TQ = new THREE.Quaternion(), TL = new THREE.Vector3(), TW = new THREE.Vector3();
   const mesh = dress(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, ids.length + HALVES), ids, HALVES);
   mesh.count = ids.length;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // (the drums: lying along each piece's own long way, x; their shadows are the boxes')
+  const roundGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 18).rotateZ(Math.PI / 2);
+  for (const a of ['aLook', 'aTint', 'aCut', 'aClip', 'aRound']) roundGeo.setAttribute(a, mesh.geometry.attributes[a]);
+  const rounds = new THREE.InstancedMesh(roundGeo, roundMat, ids.length + HALVES);
+  rounds.instanceMatrix = mesh.instanceMatrix; rounds.count = mesh.count; rounds.receiveShadow = true; rounds.frustumCulled = false; scene.add(rounds);
+  // (and boulders are slabs of rock with their long corners struck off, each corner by its own amount: a length of
+  // one (shape 2), its top, struck off at the far end as well (4), and a lump, struck off at both (5). Each lies
+  // within its block: where a length meets the next their outlines are the same, so a slab is one stone to look at.)
+  const prism = (shape, lo, hi) => {
+    const A = [0.2, 0.15, 0.25, 0.17, 0.22, 0.14, 0.18, 0.24], B = 0.26;
+    const poly = [[0.5, -0.5 + A[0]], [0.5, 0.5 - A[1]], [0.5 - A[2], 0.5], [-0.5 + A[3], 0.5], [-0.5, 0.5 - A[4]], [-0.5, -0.5 + A[5]], [-0.5 + A[6], -0.5], [0.5 - A[7], -0.5]];
+    const rings = [];
+    if (lo) rings.push([-0.5, 0.58, 0.05, -0.04]);
+    rings.push([lo ? -0.5 + B : -0.5, 1, 0, 0], [hi ? 0.5 - B : 0.5, 1, 0, 0]);
+    if (hi) rings.push([0.5, 0.58, -0.06, 0.05]);
+    const pt = (R, i) => [R[0], poly[i][0] * R[1] + R[2], poly[i][1] * R[1] + R[3]], vs = [], tri = (a, b, c) => vs.push(...a, ...b, ...c);
+    for (let q = 0; q + 1 < rings.length; q++) for (let i = 0; i < 8; i++) { const k = (i + 1) % 8, a = pt(rings[q], i), b = pt(rings[q], k), c = pt(rings[q + 1], k), d = pt(rings[q + 1], i); tri(a, b, c); tri(a, c, d); }
+    const R0 = rings[0], R1 = rings[rings.length - 1];
+    for (let i = 0; i < 8; i++) { const k = (i + 1) % 8; tri([R0[0], R0[2], R0[3]], pt(R0, k), pt(R0, i)); tri([R1[0], R1[2], R1[3]], pt(R1, i), pt(R1, k)); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(vs, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((vs.length / 3) * 2), 2));
+    g.setAttribute('aShape', new THREE.Float32BufferAttribute(new Float32Array(vs.length / 3).fill(shape), 1));
+    g.computeVertexNormals();
+    for (const a of ['aLook', 'aTint', 'aCut', 'aClip', 'aRound']) g.setAttribute(a, mesh.geometry.attributes[a]);
+    const im = new THREE.InstancedMesh(g, rockMat, ids.length + HALVES);
+    im.instanceMatrix = mesh.instanceMatrix; im.count = mesh.count; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    return im;
+  };
+  const lumps = prism(2, false, false), lumpTops = prism(4, false, true), lumpAll = prism(5, true, true);
+  // (and an arch's stones are wedges: a box, widened toward its outer edge, y, by WEDGE, and a hair short of its neighbours)
+  const wedgeGeo = new THREE.BoxGeometry(1, 1, 1);
+  { const q = wedgeGeo.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) * 0.985 * (q.getY(i) > 0 ? WEDGE : 1)); wedgeGeo.computeVertexNormals(); }
+  for (const a of ['aLook', 'aTint', 'aCut', 'aClip', 'aRound']) wedgeGeo.setAttribute(a, mesh.geometry.attributes[a]);
+  const wedges = new THREE.InstancedMesh(wedgeGeo, wedgeMat, ids.length + HALVES);
+  wedges.instanceMatrix = mesh.instanceMatrix; wedges.count = mesh.count; wedges.receiveShadow = true; wedges.frustumCulled = false; scene.add(wedges);
   const base = new THREE.Matrix4().makeRotationX(-Math.PI / 2), m = new THREE.Matrix4();
   const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), inv = new THREE.Quaternion(), loc = new THREE.Vector3(), dl = new THREE.Vector3();
   // the terraces they stand on do not move: set once
@@ -259,7 +347,16 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   for (let k = 0; k < ids.length; k++) if (partOfK[k]) mesh.setMatrixAt(k, m.makeScale(0, 0, 0));
   let stirred = true;
   /** Where a point of a tree (given as it was grown) now is. */
-  const poseOf = (g, rest) => add3(g.O, rotate(g.Q, sub3(rest, g.pivot)));
+  // (A tree the Gaze is crushing, `move.kind` 'squash', is not carried whole: each point of it comes straight down
+  // toward the ground at its foot by as much of its height as the weight has left it, `move.rel`, and is pressed
+  // outward from the trunk as it comes, so that the crown is spread flat over the place and the trunk is driven
+  // into it.)
+  const poseOf = (g, rest) => {
+    const o = g.move;
+    if (o?.kind !== 'squash') return add3(g.O, rotate(g.Q, sub3(rest, g.pivot)));
+    const gone = 1 - o.rel, wide = 1 + 0.7 * gone, x = g.pivot[0] + (rest[0] - g.pivot[0]) * wide, y = g.pivot[1] + (rest[1] - g.pivot[1]) * wide;
+    return [x, y, meadow.ground(x, -y) + 0.12 + Math.max(0, rest[2] - g.pivot[2]) * o.rel * o.rel];
+  };
   const put = (p, at, q, flag) => { PT.data.set([at[0], at[2], -at[1], flag], (PW + p.id) * 4); const dq = qmul(q, conj(p.rot0)); PT.data.set([dq[0], dq[2], -dq[1], dq[3]], (2 * PW + p.id) * 4); };
   /** The meadow is told where each part of a tree is, and how much of its leaves are gone. */
   const show = (g) => {
@@ -269,6 +366,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       else if (p.log) put(p, [pos[p.k * 3], pos[p.k * 3 + 1], pos[p.k * 3 + 2]], [rot[p.k * 4], rot[p.k * 4 + 1], rot[p.k * 4 + 2], rot[p.k * 4 + 3]], 1);
       else if (g.state === 'logs') PT.data.set([0, -999, 0, 1], (PW + p.id) * 4);
       else if (g.stump?.has(p.id)) PT.data[(PW + p.id) * 4 + 3] = 0;
+      else if (g.move?.kind === 'squash') { const gone = 1 - g.move.rel, a = p.id * 2.399; put(p, poseOf(g, p.rest), qmul(spinOf([Math.cos(a), Math.sin(a), 0], (0.25 + 0.9 * ((p.id * 0.618) % 1)) * gone), p.rot0), g.flag); }
       else put(p, poseOf(g, p.rest), qmul(g.Q, p.rot0), g.flag);
       PT.data[p.id * 4 + 3] = g.strip;
     }
@@ -396,6 +494,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   let replay = false, mendIn = 0, easing = 0, renewing = false;
   // What the Cleave has lifted off its cut and holds in the air (see `cleave` and `hang`).
   const hung = [], SNAP = 0.2, HANG = 1.0;
+  let hungDone = false;
+  // (pieces a fight's cut is carrying off along it: no other cut takes them up until they are let go)
+  const gliding = new Set();
   // How many pieces may be in something's grip at once. With a castle and a village in reach a singularity took
   // 2,600 and gave them all back in one frame, packed together: the physics took 33 ms a frame over that, and 200 at
   // worst. With the hamlet alone it was about a thousand, and 11 ms. So it takes the nearest thousand and no more,
@@ -450,7 +551,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     if (n > 0 && !timing) { timing = true; const t0 = performance.now(); device.queue.onSubmittedWorkDone().then(() => { stepTook(Math.max(0, performance.now() - t0 - 5) / n); timing = false; }, () => { timing = false; }); }
   };
   // (asleep: nothing has moved for a while, so the physics is not stepped. `wake()` at anything that could move a piece.)
-  let quiet = 0, asleep = false, stir = 0;
+  let quiet = 0, asleep = false, stir = 0, pressTop = null, squashTop = 0;
   const wake = () => { quiet = 0; asleep = false; };
   const EASE = 1.6;
   // ---- only what is touched is live ----
@@ -509,7 +610,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     comps = [];
     for (let k = 0; k < ids.length; k++) {
       compOf[k] = -1;
-      if ((partOfK[k] && !logK[k]) || !s.bodies[ids[k]]) continue;
+      // (a root is in no group: nothing ever lets it go)
+      if ((partOfK[k] && !logK[k]) || !s.bodies[ids[k]] || s.pieces[ids[k]].role.endsWith('-root')) continue;
       const r = find(ids[k]);
       let c = byRoot.get(r);
       if (c === undefined) { c = comps.length; byRoot.set(r, c); comps.push({ ks: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], live: true }); }
@@ -732,7 +834,14 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   // ================================================================================================ the ground, broken
   // Sods and clods (structures.js): put where the ground is broken, at the height it was, and thrown. Sods are laid
   // over the place like paving that has cracked, each with a corner broken off it; clods anywhere among them.
-  const sodKs = [], clodKs = [];
+  const sodKs = [], clodKs = [], rockKs = [];
+  for (let k = 0; k < ids.length; k++) { const pc = s.pieces[ids[k]]; if (pc.mat === 'stone' && pc.role === 'pillar') rockKs.push(k); }
+  let rockNext = 0;
+  // (the weld from each rock to the one before it, in the chain they were built in)
+  // (and where each piece and each of those welds was built, to be given back when the meadow is put back)
+  const rockHome = rockKs.map((k) => ({ pos: [...s.pieces[ids[k]].pos], rot: [...s.pieces[ids[k]].rot] }));
+  const rockWeld = rockKs.map((k, q) => (q === 0 ? -1 : s.weldsOf[ids[k]].find((i) => { const w = s.welds[i]; return w.a === ids[rockKs[q - 1]] || w.b === ids[rockKs[q - 1]]; }) ?? -1));
+  const rockAt = rockWeld.map((i) => (i >= 0 ? [...s.welds[i].at] : null));
   for (let k = 0; k < ids.length; k++) { const pc = s.pieces[ids[k]]; if (pc.mat === 'earth') (pc.role === 'sod' ? sodKs : clodKs).push(k); }
   let sodNext = 0, clodNext = 0;
   const lookAttr = mesh.geometry.attributes.aLook, clipAttr0 = mesh.geometry.attributes.aClip;
@@ -750,9 +859,12 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
   const api = {
     mesh, world, structure: s, count: ids.length,
     get broken() { return s.broken; },
+    /** For looking into it: each piece raised within r of (x, z): its role, where it was raised and where it is now (x, height, z), and how far it has turned. */
+    peek(x, z, r) { const out = [], f = (v) => Math.round(v * 100) / 100; for (let k = 0; k < ids.length; k++) { const P = s.pieces[ids[k]], a = P.pos; if (P.role === 'ground' || Math.hypot(a[0] - x, a[1] + z) > r) continue; out.push({ role: P.role, was: [f(a[0]), f(a[2]), f(-a[1])], is: [f(pos[k * 3]), f(pos[k * 3 + 2]), f(-pos[k * 3 + 1])], w: f(rot[k * 4 + 3]) }); } return out; },
     /** How many blocks have moved more than half a metre from where they were built. */
     get fallen() { let f = 0; for (let k = 0; k < ids.length; k++) { const a = s.pieces[ids[k]].pos; if (Math.hypot(pos[k * 3] - a[0], pos[k * 3 + 1] - a[1], pos[k * 3 + 2] - a[2]) > 0.5) f++; } return f; },
     update(dt) {
+      hungDone = false;
       { const now = performance.now(); if (frameAt) frameMs += (Math.min(120, now - frameAt) - frameMs) * 0.08; frameAt = now; }
       // (on time: within an eighth of the shortest they have lately been. Late, the physics' share comes down a quarter to one a second; on time, it goes back up an eighth a second)
       if (frameMs < best) best = frameMs; else best += (frameMs - best) * 0.0005;
@@ -775,7 +887,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       // (welds made again by the spell of time are unbreakable for a moment, then as strong as they were)
       if (dt > 0 && mendIn > 0 && (mendIn -= dt) <= 0 && s.rearm(350) > 0) mendIn = 1e-6;
       bedDt = dt; draw(); bedDt = 0; grow(dt);
-      if (dt > 0) { if (stir > 1.5e-3 || cap.some(Boolean)) wake(); else if ((quiet += dt) > 2.5 && !asleep && !renewing && !hung.length && mendIn <= 0 && easing <= 0 && !outgoing.length) { asleep = true; holdAll(); } }
+      if (dt > 0) { if (stir > 1.5e-3 || cap.some((c) => c && !c.squash)) wake(); else if ((quiet += dt) > 2.5 && !asleep && !renewing && !hung.length && mendIn <= 0 && easing <= 0 && !outgoing.length) { asleep = true; holdAll(); } }
     },
     /** Whether the physics is resting (nothing has moved for a while), and how far the piece that moved most went last frame. */
     get asleep() { return asleep; },
@@ -793,6 +905,49 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
      * it lay, and so many clods. `power`: how hard (1: a great blast). They go up and outward from the middle; what
      * was nearest the middle goes highest. (Call it once the hole is dug: they start from where the ground was.)
      */
+    /**
+     * A piece of rock off its shelf, set at p (the meadow's measures) lying along d, and held fast there as all that
+     * stands is: until a spell reaches it, and then it falls as any stone does (earth.js raises its pillars of these).
+     * The oldest is taken again once all have been used. Says which piece it is, or -1.
+     */
+    rock(p, d, join = false) {
+      if (!rockKs.length) return -1;
+      const q0 = rockNext++ % rockKs.length, k = rockKs[q0], body = s.bodies[ids[k]];
+      if (!body) return -1;
+      cap[k] = null;
+      const P = toPhys(p), D = toPhys(d), l = Math.hypot(D[0], D[1], D[2]) || 1;
+      let q = [-D[1] / l, D[0] / l, 0, 1 + D[2] / l];
+      const ql = Math.hypot(...q); q = ql < 1e-4 ? [1, 0, 0, 0] : q.map((v) => v / ql);
+      body.set({ position: P, rotation: q, velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+      body.setFixed(true);
+      for (let a = 0; a < 3; a++) pos[k * 3 + a] = P[a];
+      for (let a = 0; a < 4; a++) rot[k * 4 + a] = q[a];
+      // (it is that piece now, where it is: so a weld made to it is made as it lies)
+      const pc = s.pieces[ids[k]]; pc.pos = [...P]; pc.rot = [...q];
+      // (no longer joined to the next in the chain, which may be of some other pillar)
+      const wn = rockWeld[(q0 + 1) % rockKs.length]; if (wn >= 0 && s.joints[wn]) s.cut(wn);
+      // joined to the piece before it, if that is of the same pillar: welded where the two meet; else free of it
+      const wp = rockWeld[q0];
+      if (wp >= 0) {
+        if (s.joints[wp]) s.cut(wp);
+        if (join) { const half = (pc.size[2] / 2) / l; s.welds[wp].at = [P[0] - D[0] * half, P[1] - D[1] * half, P[2] - D[2] * half]; s.reweld(wp); }
+      }
+      // (its company: out of the shelf's, into its pillar's: that of the piece before it, if it is joined to that; else a new one)
+      { const old = comps[compOf[k]]; if (old) { const i = old.ks.indexOf(k); if (i >= 0) old.ks.splice(i, 1); }
+        const kp = rockKs[(q0 + rockKs.length - 1) % rockKs.length], cp = join && wp >= 0 ? comps[compOf[kp]] : null;
+        let c = cp && cp.rock ? compOf[kp] : -1;
+        if (c < 0) { c = comps.length; comps.push({ ks: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], live: false, rock: true }); }
+        const C = comps[c]; compOf[k] = c; C.ks.push(k);
+        for (let a = 0; a < 3; a++) { C.lo[a] = Math.min(C.lo[a], P[a] - 1.6); C.hi[a] = Math.max(C.hi[a], P[a] + 1.6); } }
+      wake();
+      return k;
+    },
+    /** Whether a piece has been let go (a spell reached it, or what it stood on). */
+    loose(k) { const C = comps[compOf[k]]; return !C || C.live; },
+    /** A piece is held fast again where it is (a pillar that smashed through something keeps its own pieces standing). */
+    keep(k) { const C = comps[compOf[k]], body = s.bodies[ids[k]]; if (!C || !body || cap[k]) return; C.live = false; body.set({ velocity: [0, 0, 0], angularVelocity: [0, 0, 0] }); body.setFixed(true); },
+    /** A piece is let go: what held it up is gone. */
+    drop(k) { const C = comps[compOf[k]]; if (C && !C.live) { letGo(C); wake(); } },
     heave(x, z, r, { sods = 24, clods = 48, power = 1, up = 1 } = {}) {
       wake();
       const rnd = (v) => (Math.random() - 0.5) * 2 * v;
@@ -824,12 +979,16 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
      */
     hang(realDt) {
       if (!hung.length) return 0;
+      // (once a frame: in a fight there are two Cleaves, and each calls this)
+      if (hungDone) return hung.length;
+      hungDone = true;
       wake();
       for (let h = hung.length - 1; h >= 0; h--) {
         const H = hung[h];
         H.t += realDt;
-        const u = Math.min(1, H.t / SNAP), e = 1 - (1 - u) ** 3, done = H.t >= HANG;
-        if (!H.put || done) {
+        // (a glide: along the cut from rest, ever faster, for as long as it was given, and let go at the end of it)
+        const u = Math.min(1, H.t / (H.glide ?? SNAP)), e = H.glide ? u * u : 1 - (1 - u) ** 3, done = H.t >= (H.glide ?? HANG);
+        if (!H.put || done || H.glide) {
           for (let i = 0; i < H.ks.length; i++) {
             const k = H.ks[i], body = s.bodies[ids[k]];
             if (!body || cap[k]) continue;
@@ -839,7 +998,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
           }
           if (u >= 1) H.put = true;
         }
-        if (done) hung.splice(h, 1);
+        if (done) { if (H.glide) for (const k of H.ks) gliding.delete(k); hung.splice(h, 1); }
       }
       return hung.length;
     },
@@ -854,7 +1013,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     reset() {
       relayQ.length = 0;
       wake();
-      outgoing.length = 0; holeAt = null; holeFar = Infinity; moonFar = null; moonWant.clear(); eaten.clear(); hung.length = 0;
+      outgoing.length = 0; holeAt = null; holeFar = Infinity; moonFar = null; moonWant.clear(); eaten.clear(); hung.length = 0; gliding.clear();
       easing = 0; mendIn = 0; world.gravity = [0, 0, -GRAVITY];
       for (const g of groves) api.memory.setTree(g.n, trees0[g.n], true);
       pos.set(pos0); rot.set(rot0);
@@ -865,6 +1024,8 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         body.set({ position: [pos0[k * 3], pos0[k * 3 + 1], pos0[k * 3 + 2]], rotation: [rot0[k * 4], rot0[k * 4 + 1], rot0[k * 4 + 2], rot0[k * 4 + 3]], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
         body.setFixed(true);
       }
+      // (Earth's rock: each piece is the piece on its shelf again, and the shelf's welds lie where they were built)
+      rockKs.forEach((k, q) => { const pc = s.pieces[ids[k]]; pc.pos = [...rockHome[q].pos]; pc.rot = [...rockHome[q].rot]; if (rockWeld[q] >= 0) s.welds[rockWeld[q]].at = [...rockAt[q]]; }); rockNext = 0;
       const mended = s.remakeAll();
       putBackAt = performance.now(); remend.length = 0;
       sortOut(); noBeds();
@@ -873,7 +1034,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       renewing = true;
       const cutAttr = mesh.geometry.attributes.aCut; cutAttr.array.fill(0); cutAttr.needsUpdate = true;
       const clipAttr = mesh.geometry.attributes.aClip; clipAttr.array.fill(0); clipAttr.needsUpdate = true;
-      halves.length = 0; mesh.count = ids.length;
+      halves.length = 0; mesh.count = ids.length; rounds.count = lumps.count = lumpTops.count = lumpAll.count = wedges.count = mesh.count;
       seenP.fill(1e9);
       return { mended };
     },
@@ -961,9 +1122,44 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
     /** Whoever walks is kept out of what still stands where it was built (f: their feet, moved if need be). What has fallen, or is only set down, they walk through. */
     block(f) {
       const r = 0.3;
+      // (`at`: where it is and how it is turned, if not as the piece itself is: a cut stone's other half, carried by
+      // a neighbour. `clip`: the cut, in its own frame: nothing stops them on the side of it that was cut away.)
+      const TURNED = turnedRoles, turned = (k, pc, f, r, at = null, clip = null) => {
+        const px = at ? at[0] : pos[k * 3], py = at ? at[1] : pos[k * 3 + 1], pz = at ? at[2] : pos[k * 3 + 2], reach = Math.hypot(pc.size[0], pc.size[1], pc.size[2]) / 2 + r + 0.1;
+        if (Math.abs(f.x - px) > reach || Math.abs(-f.z - py) > reach) return;
+        // (a village's: only where it was built. A fight's great stones: wherever they lie, as they lie.)
+        if (!ARENA && Math.abs(px - pc.pos[0]) + Math.abs(py - pc.pos[1]) + Math.abs(pz - pc.pos[2]) > 0.15) return;
+        const q = at ? at[3] : ARENA ? [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]] : pc.rot, hx = pc.size[0] / 2, hy = pc.size[1] / 2, hz = pc.size[2] / 2, round = pc.role.replace(/-(root|top|lump)$/, '') === 'shaft';
+        // (their body at three heights: each, in the piece's own frame; pushed out the nearest way, along the ground)
+        for (const up of [0.5, 1.0, 1.5]) {
+          TQ.set(q[0], q[1], q[2], q[3]); TL.set(f.x - px, -f.z - py, f.y + up - pz).applyQuaternion(TQ.invert());
+          if (clip && clip[0] * TL.x + clip[1] * TL.y + clip[2] * TL.z < clip[3] - r) continue;
+          let out = null, deep = 0;
+          if (round) { const d = Math.hypot(TL.y, TL.z); if (Math.abs(TL.x) < hx + r && d < hy + r && d > 1e-4) { const side = hy + r - d, end = hx + r - Math.abs(TL.x); if (side < end) { out = TW.set(0, TL.y / d, TL.z / d); deep = side; } else { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = end; } } }
+          else if (Math.abs(TL.x) < hx + r && Math.abs(TL.y) < hy + r && Math.abs(TL.z) < hz + r) { const ex = hx + r - Math.abs(TL.x), ey = hy + r - Math.abs(TL.y), ez = hz + r - Math.abs(TL.z); if (ex <= ey && ex <= ez) { out = TW.set(Math.sign(TL.x) || 1, 0, 0); deep = ex; } else if (ey <= ez) { out = TW.set(0, Math.sign(TL.y) || 1, 0); deep = ey; } else { out = TW.set(0, 0, Math.sign(TL.z) || 1); deep = ez; } }
+          if (!out) continue;
+          TQ.set(q[0], q[1], q[2], q[3]); out.applyQuaternion(TQ);
+          // (the way out, laid along the ground: a face that leans is left the long way round, but never by more than a stride)
+          const flat = Math.hypot(out.x, out.y);
+          if (flat < 0.25) { const ax = f.x - px, ay = -f.z - py, al = Math.hypot(ax, ay) || 1; f.x += (ax / al) * Math.min(deep, 0.3); f.z -= (ay / al) * Math.min(deep, 0.3); }
+          else { const push = Math.min(deep / flat, 0.6); f.x += (out.x / flat) * push; f.z -= (out.y / flat) * push; }
+        }
+      };
+      const CA = mesh.geometry.attributes.aClip, clipOf = (g) => (CA.getX(g) ** 2 + CA.getY(g) ** 2 + CA.getZ(g) ** 2 > 0.5 ? [CA.getX(g), CA.getY(g), CA.getZ(g), CA.getW(g)] : null);
+      // (a cut stone's other half: where the piece that carries it has taken it)
+      if (ARENA) for (let i = 0; i < halves.length; i++) {
+        const h = halves[i], pc = s.pieces[ids[h.src]];
+        if (!pc.manual || !TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) continue;
+        let at;
+        if (h.host < 0) at = [h.rp[0], h.rp[1], h.rp[2], h.rq];
+        else { const a = h.host * 3, b = h.host * 4; TQ.set(rot[b], rot[b + 1], rot[b + 2], rot[b + 3]); TL.set(h.rp[0], h.rp[1], h.rp[2]).applyQuaternion(TQ); const hq2 = new THREE.Quaternion(h.rq[0], h.rq[1], h.rq[2], h.rq[3]).premultiply(TQ); at = [TL.x + pos[a], TL.y + pos[a + 1], TL.z + pos[a + 2], [hq2.x, hq2.y, hq2.z, hq2.w]]; }
+        turned(h.src, pc, f, r, at, clipOf(ids.length + i));
+      }
       for (let k = 0; k < ids.length; k++) {
         const pc = s.pieces[ids[k]];
-        if (pc.manual || partOfK[k]) continue;
+        if (partOfK[k]) continue;
+        // (a fight's stones are turned or round: each stops them as it lies, a drum as a drum)
+        if (pc.manual) { if (s.bodies[ids[k]] && TURNED.has(pc.role.replace(/-(root|top|lump)$/, ''))) turned(k, pc, f, r, null, clipOf(k)); continue; }
         const hx = pc.size[0] / 2 + r, hy = pc.size[1] / 2 + r, dx = f.x - pos[k * 3], dy = -f.z - pos[k * 3 + 1];
         if (Math.abs(dx) >= hx || Math.abs(dy) >= hy) continue;
         if (Math.abs(pos[k * 3] - pc.pos[0]) + Math.abs(pos[k * 3 + 1] - pc.pos[1]) + Math.abs(pos[k * 3 + 2] - pc.pos[2]) > 0.15) continue;
@@ -1043,11 +1239,12 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       }
       return best.any ? best.t : null;
     },
-    /** Whether a ball of radius r at p touches any block. */
-    touches(p, r) {
+    /** Whether a ball of radius r at p touches any block (`noRock`: earth's own rock is not counted). */
+    touches(p, r, noRock = false) {
       const pp = toPhys(p);
       for (let k = 0; k < ids.length; k++) {
         const h = s.pieces[ids[k]].size;
+        if (noRock && s.pieces[ids[k]].role === 'pillar') continue;
         local(k, P.set(pp[0] - pos[k * 3], pp[1] - pos[k * 3 + 1], pp[2] - pos[k * 3 + 2]), loc);
         const dx = Math.max(Math.abs(loc.x) - h[0] / 2, 0), dy = Math.max(Math.abs(loc.y) - h[1] / 2, 0), dz = Math.max(Math.abs(loc.z) - h[2] / 2, 0);
         if (dx * dx + dy * dy + dz * dz < r * r) return true;
@@ -1073,7 +1270,9 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         if (!body || (partOfK[k] && !logK[k])) continue;
         const dx = pos[k * 3] - c[0], dy = pos[k * 3 + 1] - c[1], dz = pos[k * 3 + 2] - c[2] + 0.3, d = Math.hypot(dx, dy, dz);
         if (d > radius) continue;
-        const f = 1 - d / radius, mass = s.mass[ids[k]], v = (power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
+        // (a fight's great stones are heavy: less of it for the bigger)
+        const sz = s.pieces[ids[k]].size, heavy = ARENA ? Math.min(1, Math.cbrt(0.8 / (sz[0] * sz[1] * sz[2]))) : 1;
+        const f = 1 - d / radius, mass = s.mass[ids[k]], v = (heavy * power * 12 * Math.pow(f, 1.5)) / Math.max(d, 0.3);
         if (f > 0.42) s.release(ids[k]);
         body.applyImpulse([dx * v * mass, dy * v * mass, dz * v * mass]);
         body.applyAngularImpulse([(Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f, (Math.random() - 0.5) * mass * f]);
@@ -1228,14 +1427,15 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
      * sliding along it (`slide`), what is below is barely moved, and a tree whose trunk it crosses loses all of it above
      * the cut, which slides off and goes over. Says how much it cut.
      */
-    cleave({ eye, n, e1, e2, theta, reach, slide, hang = true }) {
+    cleave({ eye, n, e1, e2, theta, reach, slide, hang = true, shove = 1, near = 0 }) {
       wake();
       const E = toPhys(eye), N = toPhys(n), A = toPhys(e1), B = toPhys(e2), SL = toPhys(slide);
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], d0 = dot(N, E);
       const side = (p) => dot(N, p) - d0;
       const inW = (p) => {
         const v = [p[0] - E[0], p[1] - E[1], p[2] - E[2]];
-        if (Math.hypot(v[0], v[1], v[2]) > reach) return false;
+        const far = Math.hypot(v[0], v[1], v[2]);
+        if (far > reach || far < near) return false;
         const a = Math.atan2(dot(v, B), dot(v, A));
         return a > -0.035 && a < theta + 0.035;
       };
@@ -1300,6 +1500,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         clipAttr.setXYZW(g, -n[0] * o, -n[1] * o, -n[2] * o, sd * o); cutAttr.setXYZW(g, n[0], n[1], n[2], nowT);
         look.setX(g, look.getX(k)); tint.setXYZ(g, tint.getX(k), tint.getY(k), tint.getZ(k));
         look.needsUpdate = tint.needsUpdate = true;
+        { const rd = mesh.geometry.attributes.aRound; rd.setX(g, rd.getX(k)); rd.needsUpdate = true; }
         halves.push({ src: k, host, rp, rq });
         return true;
       };
@@ -1312,33 +1513,71 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
       for (const c of crossed) {
         const C = comps[c], up = [], down = [];
         for (const k of C.ks) {
-          if (!s.bodies[ids[k]] || cap[k] || (partOfK[k] && !logK[k])) continue;
+          if (!s.bodies[ids[k]] || cap[k] || gliding.has(k) || (partOfK[k] && !logK[k])) continue;
           const p = [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]];
           if (!inW(p)) continue;
           (side(p) > 0 ? up : down).push(k);
         }
         // (it turns about the middle of what lies on the cut, pushed off toward the slide)
         let cx = 0, cy = 0, cz = 0, cn = 0;
-        for (const k of up) if (side([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]) < 1.2) { cx += pos[k * 3]; cy += pos[k * 3 + 1]; cz += pos[k * 3 + 2]; cn++; }
+        // (those nearest the cut, however far that is: a column's drum is long, and its middle may be well off the sheet)
+        let nearest = Infinity;
+        for (const k of up) nearest = Math.min(nearest, side([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]));
+        for (const k of up) if (side([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]) < Math.max(1.2, nearest + 0.7)) { cx += pos[k * 3]; cy += pos[k * 3 + 1]; cz += pos[k * 3 + 2]; cn++; }
         if (cn) { cx /= cn; cy /= cn; cz /= cn; }
         // (the violence of it: what is above is thrown up off the cut, sliding and turning over as it goes; the
         // stones along the cut itself are torn loose from both halves and burst out of it; what is below jumps)
         // (lifted 2 to 3.5 m: it hangs over where it stood, in the slowed time after the cut, before it comes down)
-        const w = 0.22 + 0.2 * Math.random(), sp = 0.45 + 0.4 * Math.random();
-        const spinAx = [tipAx[0] + (Math.random() - 0.5) * 0.6, tipAx[1] + (Math.random() - 0.5) * 0.6, tipAx[2] + (Math.random() - 0.5) * 0.6];
+        // (`shove`: a fight's Cleave neither lifts nor holds what it cuts: it is sent off along the cut, hard, turning)
+        const w = (0.22 + 0.2 * Math.random()) * (shove > 1 ? 0.55 : 1), sp = (0.45 + 0.4 * Math.random()) * (shove > 1 ? 0.62 * shove : 1), rise = shove > 1 ? 1.5 : 0.9, wild = shove > 1 ? 0.15 : 0.6;
+        const spinAx = [tipAx[0] + (Math.random() - 0.5) * wild, tipAx[1] + (Math.random() - 0.5) * wild, tipAx[2] + (Math.random() - 0.5) * wild];
         // What is above is not thrown: it is lifted off the cut all at once, every building the cut crossed by the
         // same amount, and held there, still, in the air; then it is let go, tipping, and comes down (`hang`).
+        // (a fight's: which way it glides along the cut, how far, for how long, and how fast it is going when it is let go)
+        let glide = null, GS = SL;
+        if (shove > 1 && !steep && up.length && Math.hypot(SL[0], SL[1]) > 0.3) {
+          const gv = new THREE.Vector3(), nearCut = up.filter((k) => side([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]) < Math.max(1.2, nearest + 0.7));
+          const ext = (k, x, y, z) => { const sz = s.pieces[ids[k]].size; local(k, gv.set(x, y, z), gv); return (Math.abs(gv.x) * sz[0] + Math.abs(gv.y) * sz[1] + Math.abs(gv.z) * sz[2]) * 0.5; };
+          // (its footing along a way: from where to where the pieces on the cut reach)
+          const footing = (hx, hy) => { let lo = Infinity, hi = -Infinity; for (const k of nearCut) { const e = ext(k, hx, hy, 0), pr = pos[k * 3] * hx + pos[k * 3 + 1] * hy; lo = Math.min(lo, pr - e); hi = Math.max(hi, pr + e); } return [lo, hi]; };
+          let room = Infinity;
+          for (const k of up) room = Math.min(room, pos[k * 3 + 2] - ext(k, 0, 0, 1) - meadow.ground(pos[k * 3], -pos[k * 3 + 1]));
+          // (down the sheet, if it slopes: until it is clear of what it stood on)
+          let level = -SL[2] < 0.06, L = 0, fall = 0;
+          if (!level) {
+            const flat = Math.hypot(SL[0], SL[1]), hx = SL[0] / flat, hy = SL[1] / flat, [lo, hi] = footing(hx, hy);
+            let maxDown = -Infinity;
+            for (const k of down) if (side([pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]) > -1.7) maxDown = Math.max(maxDown, pos[k * 3] * hx + pos[k * 3 + 1] * hy + ext(k, hx, hy, 0));
+            fall = -SL[2]; L = Math.min(5, (Math.max(hi - lo, Math.min(maxDown - lo, (hi - lo) * 2)) + 0.12) / flat);
+            // (no room to: it would be in the ground. Along the sheet's level line instead, away from the eye.)
+            if (fall * L > room - 0.05) { level = true; const nl = Math.hypot(N[0], N[1]) || 1; GS = [N[1] / nl, -N[0] / nl, 0]; if (GS[0] * (cx - E[0]) + GS[1] * (cy - E[1]) < 0) GS = [-GS[0], -GS[1], 0]; }
+          } else {
+            // (flat: along the stroke; or, if what it stands on is long that way and shorter across, across, away from the eye)
+            let PX = N[1] * SL[2] - N[2] * SL[1], PY = N[2] * SL[0] - N[0] * SL[2], PZ = N[0] * SL[1] - N[1] * SL[0];
+            if (PX * (cx - E[0]) + PY * (cy - E[1]) < 0) { PX = -PX; PY = -PY; PZ = -PZ; }
+            const fl = Math.hypot(SL[0], SL[1]), pl = Math.hypot(PX, PY) || 1, a = footing(SL[0] / fl, SL[1] / fl), b = footing(PX / pl, PY / pl);
+            if ((a[1] - a[0]) / 2 > 2.2 && b[1] - b[0] < a[1] - a[0]) GS = [PX, PY, PZ];
+          }
+          // (flat, or as good as: until its middle is over the edge of what it stands on)
+          if (level) { const flat = Math.hypot(GS[0], GS[1]) || 1, [lo, hi] = footing(GS[0] / flat, GS[1] / flat); fall = 0; L = Math.min(2.6, (hi - lo) / 2 + 0.15); }
+          const acc = Math.max(1.3 * shove, 12 * fall), T = Math.sqrt((2 * L) / acc);
+          glide = { L, T, v: acc * T };
+          // (it tips the way it goes)
+          if (GS !== SL) { spinAx[0] = N[1] * GS[2] - N[2] * GS[1]; spinAx[1] = N[2] * GS[0] - N[0] * GS[2]; spinAx[2] = N[0] * GS[1] - N[1] * GS[0]; }
+        }
         const slab = { ks: [], from: [], q: [], v: [], spin: [spinAx[0] * w, spinAx[1] * w, spinAx[2] * w], t: 0, put: false };
         for (const k of up) {
           const p = [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], r = [p[0] - cx, p[1] - cy, p[2] - cz];
           slab.ks.push(k); slab.from.push(p); slab.q.push([rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]]);
-          slab.v.push([SL[0] * sp + (spinAx[1] * r[2] - spinAx[2] * r[1]) * w, SL[1] * sp + (spinAx[2] * r[0] - spinAx[0] * r[2]) * w, SL[2] * sp + 0.9 + (spinAx[0] * r[1] - spinAx[1] * r[0]) * w]);
+          const go = glide ? glide.v : sp, hop = glide ? 0 : rise;
+          slab.v.push([GS[0] * go + (spinAx[1] * r[2] - spinAx[2] * r[1]) * w, GS[1] * go + (spinAx[2] * r[0] - spinAx[0] * r[2]) * w, GS[2] * go + hop + (spinAx[0] * r[1] - spinAx[1] * r[0]) * w]);
           s.bodies[ids[k]].setFixed(true);
           pieces++;
         }
         if (slab.ks.length) {
           // (the Shrine's Cleaves, one on another: what each cuts falls at once, not lifted and held a second and let go late)
-          if (hang) slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; else { slab.D = [0, 0, 0]; slab.t = HANG; }
+          if (glide) { slab.D = [GS[0] * glide.L + liftD[0] * 0.02, GS[1] * glide.L + liftD[1] * 0.02, GS[2] * glide.L + liftD[2] * 0.02]; slab.glide = glide.T; for (const k of slab.ks) gliding.add(k); }
+          else if (hang) slab.D = [liftD[0] * liftL, liftD[1] * liftL, liftD[2] * liftL]; else { const clear = shove > 1 ? 0.1 : 0; slab.D = [liftD[0] * clear, liftD[1] * clear, liftD[2] * clear]; slab.t = HANG; }
           hung.push(slab);
         }
         // (what is below is left exactly as it stands. And every piece the cut passed through is shown cut, clean:
@@ -1347,7 +1586,7 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         for (const k of down) if (cleft(k, up)) { pieces++; if (fx && Math.random() < 0.3) { const look = lookOf(s.pieces[ids[k]])[1], c = new THREE.Color(typeof look === 'string' ? look : '#b3a995'); fx.spawn({ kind: 2, x: pos[k * 3], y: pos[k * 3 + 2], z: -pos[k * 3 + 1], vx: fx.rnd(1.5), vy: 0.6 + 1.2 * Math.random(), vz: fx.rnd(1.5), life: 1.4 + Math.random(), size: [0.4, 1.8], colour: [c.r * 0.9 + 0.1, c.g * 0.9 + 0.1, c.b * 0.9 + 0.1], alpha: 0.26 }); } }
       }
       cutAttr.needsUpdate = clipAttr.needsUpdate = true;
-      mesh.count = ids.length + halves.length; halvesNew = true;
+      mesh.count = ids.length + halves.length; rounds.count = lumps.count = lumpTops.count = lumpAll.count = wedges.count = mesh.count; halvesNew = true;
       // the trees: one whose trunk it crosses is cut there
       for (const g of groves) {
         if (g.state !== 'stand') continue;
@@ -1575,6 +1814,158 @@ export async function createRuin({ air, meadow, scene, fx, say, turn, slowCard =
         n++;
       }
       if (n) wake();
+      return n;
+    },
+    /**
+     * A well of weight is opened at a place (the Gaze: gaze.js). Everything within `r` of p, a ball about it, is drawn
+     * to p so
+     * hard (m/s², over and above its own weight). `crush` (0 to 1) is how far down from its top what stands there
+     * has given way: the welds of the pieces above that line are let go, the highest first, and they are squeezed
+     * out sideways, so a building goes storey by storey and not all at once. Trees in it lean and go over, and under the full weight are broken up.
+     * Says how many pieces it bore on.
+     */
+    /** How high the tallest thing it last bore on stood (the meadow's measure), or null if there was nothing. */
+    get pressTop() { return pressTop; },
+    // ---- crushed by hand (the Gaze) ----
+    // A weight that bears on everything under it for seconds is the dearest thing the physics can be asked for:
+    // every piece live, every frame, for as long as it is held (on a strong card a frame took more than twice as
+    // long; on a weak one the game stopped). And what it gave was not a crushing: pieces slid, bounced and churned.
+    // So what the Gaze crushes is not given to the physics at all. Each piece under it is taken out (held fast and
+    // parked, as a singularity's are) and carried by hand: straight down toward the ground under it as the weight
+    // comes on, by as much of its height as the weight has left it (`squashTo`), squeezed a little outward, and
+    // turned over as it goes; each a little behind or ahead of the rest. When the weight is lifted they are laid
+    // where they are and left at rest, as loose pieces that have stopped are. The physics sleeps throughout.
+    /** Whatever is built within r of p (on the ground, at any height) is taken to be crushed: `left` is how much of its height the weight has left things by now (1: all). Trees there go over toward the middle. */
+    /** How high the tallest thing being crushed stood, m over its ground (0: nothing is). */
+    get squashTall() { return squashTop; },
+    squashTake(p, r, left = 1) {
+      const cx = p.x, cy = -p.z;
+      if (!cap.some((c) => c?.squash)) squashTop = 0;
+      let n = 0;
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || cap[k] || (partOfK[k] && !logK[k])) continue;
+        const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2], flat = Math.hypot(x - cx, y - cy);
+        if (flat > r || z < -50) continue;
+        if (abed[k]) unbed(k);
+        s.release(ids[k]);
+        const C = comps[compOf[k]]; if (C) C.squashed = (C.squashed ?? 0) + 1;
+        const g = meadow.ground(x, -y), sz = s.pieces[ids[k]].size, ax = [Math.random() - 0.5, Math.random() - 0.5, (Math.random() - 0.5) * 0.4], l = Math.hypot(...ax) || 1, a = Math.random() * 6.283;
+        // (outward from the middle, mostly; the higher it stood the further it may be squeezed out)
+        const ux = flat > 0.3 ? (x - cx) / flat : Math.cos(a), uy = flat > 0.3 ? (y - cy) / flat : Math.sin(a), h = Math.max(0, z - g), far = (0.25 + 0.75 * Math.random()) * Math.min(3.2, 0.5 + h * 0.16);
+        cap[k] = { squash: true, from: [x, y, z], q0: [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]], p: [x, y, z], q: [rot[k * 4], rot[k * 4 + 1], rot[k * 4 + 2], rot[k * 4 + 3]], v: [0, 0, 0],
+          h, lie: 0.12 + 0.5 * Math.min(sz[0], sz[1], sz[2]), out: [ux * far + Math.cos(a) * 0.35, uy * far + Math.sin(a) * 0.35], ax: ax.map((v) => v / l), tilt: (0.5 + 1.3 * Math.random()) * (h > 0.6 ? 1 : 0.35), spin: 0,
+          at0: left, at: left, quick: 9 + 16 * Math.random(), jit: Math.random() };
+        body.setFixed(true); body.set({ position: [400 + k * 3, 400, -200], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] });
+        squashTop = Math.max(squashTop, h);
+        n++;
+      }
+      // (trees: pressed down where they stand, as everything else is. Only one that stands whole: one already down, or cut, is left)
+      for (const g of groves) {
+        if (g.state !== 'stand' || g.stump || Math.hypot(g.x0 - p.x, g.z0 - p.z) > r) continue;
+        park(g); g.tree.down = true;
+        g.state = 'held'; g.flag = 1; g.Q = [0, 0, 0, 1];
+        g.move = { kind: 'squash', rel: 1, at0: left, at: left, quick: 7 + 9 * Math.random(), v: [0, 0, 0] };
+        n++;
+      }
+      return n;
+    },
+    /** They are carried: `left` is how much of its height the weight has left things now. Says how many it carries. */
+    squashTo(left, dt) {
+      let n = 0;
+      for (let k = 0; k < ids.length; k++) {
+        const own = cap[k];
+        if (!own?.squash) continue;
+        n++;
+        // (each comes after the weight at its own rate, so that they do not move as one thing)
+        own.at += (left - own.at) * Math.min(1, dt * own.quick);
+        // It is pressed from the top down, as under a thing coming down on it: nothing moves until the weight has
+        // come down as far as where it stood (`lid`, which starts at the top of the tallest thing taken); then it
+        // goes down under it, with all that stood above it, on top of what stands below and has not moved yet. So a
+        // tower loses its top storey to the first beat, the next to the second, and its foot stands to the last.
+        const lid = squashTop * own.at * (0.94 + 0.06 * own.jit), under = Math.min(own.h, Math.max(0, lid)), rel = own.h > 0.05 ? under / own.h : Math.min(1, own.at / own.at0), gone = 1 - rel, was = own.p;
+        const x = own.from[0] + own.out[0] * gone, y = own.from[1] + own.out[1] * gone, g = meadow.ground(x, -y);
+        const at = [x, y, g + own.lie * Math.min(1, 0.35 + gone) + under];
+        if (dt > 0) own.v = [(at[0] - was[0]) / dt, (at[1] - was[1]) / dt, (at[2] - was[2]) / dt];
+        own.p = at; own.q = qmul(spinOf(own.ax, own.tilt * gone), own.q0);
+      }
+      // (and the trees: their leaves are pressed off them as they go down)
+      for (const g of groves) {
+        const o = g.move;
+        if (g.state !== 'held' || o?.kind !== 'squash' || o.done) continue;
+        n++;
+        o.at += (left - o.at) * Math.min(1, dt * o.quick);
+        o.rel = Math.min(1, o.at / o.at0);
+        g.stripTo = Math.max(g.stripTo, 0.7 * (1 - o.rel));
+      }
+      return n;
+    },
+    /** The weight is lifted: they are laid where they are, at rest. What stood joined to them and was not taken is let go, to fall as it will. */
+    squashEnd() {
+      const part = new Set();
+      let n = 0;
+      for (let k = 0; k < ids.length; k++) {
+        const own = cap[k], body = s.bodies[ids[k]];
+        if (!own?.squash) continue;
+        cap[k] = null; n++;
+        if (!body) continue;
+        body.set({ position: [...own.p], rotation: [...own.q], velocity: [0, 0, 0], angularVelocity: [0, 0, 0] }); body.setFixed(true);
+        pos.set(own.p, k * 3); rot.set(own.q, k * 4); wasP.set(own.p, k * 3);
+        const C = comps[compOf[k]];
+        if (C) { if (!abed[k]) { abed[k] = 1; abedN++; C.abed = (C.abed ?? 0) + 1; const key = (Math.floor(own.p[0] / BED) + 512) * 2048 + Math.floor(own.p[1] / BED) + 512, list = beds.get(key); if (list) list.push(k); else beds.set(key, [k]); }
+          if ((C.squashed ?? 0) < C.ks.length) part.add(C); }
+      }
+      // (a building only part of which was under it: the rest of it is let go; what was crushed stays lying)
+      for (const C of part) { if (!C.live) { letGo(C); for (const k of C.ks) if (abed[k]) s.bodies[ids[k]]?.setFixed(true); wake(); } }
+      for (const C of comps) C.squashed = 0;
+      // (a tree that was pressed flat lies as it is)
+      for (const g of groves) if (g.state === 'held' && g.move?.kind === 'squash') g.move.done = true;
+      return n;
+    },
+    press(p, r, accel, crush, dt, way = null, drawn = 0.75, rousing = true) {
+      if (rousing) wake();
+      const cx = p.x - ox, cy = -(p.z - oz), cz = p.y;
+      // (`rousing` false: what has come to rest under it is left at rest. A weight held on for seconds would else keep
+      // every stone it has already laid flat live, and the card working them, for as long as it was held.)
+      if (rousing) rouse(cx, cy, cz, r);
+      // It is a well, and which way is down in it is `way` (the meadow's measures; straight down unless told). With down
+      // being down, everything is also drawn in to its middle, p, which is on the ground: so what is built is packed
+      // in on the middle in a heap. Turned any other way, things simply fall that way: sideways, or up.
+      // What is nearest to where the weight comes from gives way first (`crush` is measured back along `way`).
+      const W = way ? [way.x, -way.z, way.y] : [0, 0, -1], downness = Math.max(0, -W[2]);
+      let top = -1e9, foot = 1e9, high = -1e9, n = 0, m = 0;
+      for (let k = 0; k < ids.length; k++) {
+        if (!s.bodies[ids[k]] || cap[k] || (partOfK[k] && !logK[k]) || Math.hypot(pos[k * 3] - cx, pos[k * 3 + 1] - cy, pos[k * 3 + 2] - cz) > r) continue;
+        const h = (cx - pos[k * 3]) * W[0] + (cy - pos[k * 3 + 1]) * W[1] + (cz - pos[k * 3 + 2]) * W[2];
+        top = Math.max(top, h); foot = Math.min(foot, h); high = Math.max(high, pos[k * 3 + 2]); m++;
+      }
+      pressTop = m ? high + oz : null;
+      const line = top - crush * (top - foot + 0.5) * 1.05;
+      for (let k = 0; k < ids.length; k++) {
+        const body = s.bodies[ids[k]];
+        if (!body || cap[k] || (partOfK[k] && !logK[k])) continue;
+        const dx = cx - pos[k * 3], dy = cy - pos[k * 3 + 1], dz = cz - pos[k * 3 + 2], d = Math.hypot(dx, dy, dz);
+        if (d > r) continue;
+        // (as strong at its rim as at its middle, or nearly: it is a weight laid on, not a blow)
+        const f = 1 - 0.35 * (d / r) ** 3, mass = s.mass[ids[k]], push = accel * f * dt * mass;
+        // (inward, eased to nothing within two metres of the middle so that the heap does not churn: only as far as down is down)
+        const flat = Math.hypot(dx, dy), inward = Math.min(1, flat / 2) * drawn * downness, l = flat || 1;
+        let wx = (dx / l) * inward + W[0], wy = (dy / l) * inward + W[1], wz = W[2];
+        const wl = Math.hypot(wx, wy, wz) || 1; wx /= wl; wy /= wl; wz /= wl;
+        body.applyImpulse([wx * push, wy * push, wz * push]);
+        if (crush > 0 && dx * W[0] + dy * W[1] + dz * W[2] > line && Math.random() < dt * 5) s.release(ids[k]);
+        n++;
+      }
+      const side = Math.hypot(W[0], W[1]);
+      for (const g of groves) {
+        if (g.state === 'logs' || g.state === 'held') continue;
+        // (a tree is in it if any of its trunk is)
+        const dx = g.x0 - p.x, dz = g.z0 - p.z, d = Math.hypot(dx, dz, p.y - Math.max(g.y0, Math.min(g.y0 + g.H, p.y)));
+        if (d > r) continue;
+        // (it goes over the way things fall there: toward the middle, if down is down; under the whole weight it is broken up, and its logs go that way too)
+        if (crush > 0.8 && Math.random() < dt * 2.5) toLogs(g, (at) => { const ex = cx - at[0], ey = cy - at[1], el = Math.hypot(ex, ey) || 1, sp = Math.min(6, el * 1.5) * downness; return [(ex / el) * sp + W[0] * 7, (ey / el) * sp + W[1] * 7, W[2] * 7 - 1 + 2 * Math.random()]; });
+        else if (crush > 0.25 && g.state === 'stand' && Math.random() < dt * 1.2 * crush) { const fl = Math.hypot(dx, dz); if (side > 0.3) fall(g, W[0], W[1]); else if (fl > 0.5) fall(g, -dx, dz); else fall(g, Math.random() - 0.5, Math.random() - 0.5); }
+      }
       return n;
     },
     /** Wind over the ground at (x, z), blowing along (dx, dz): what stands in it within `wide` is pushed so hard (m/s²). */

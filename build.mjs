@@ -20,6 +20,16 @@ put('LICENCE-NOTES.md', 'LICENCE-NOTES.md');
 put('vendor/three-avbd/LICENSE', 'LICENSE-three-avbd.txt');
 put('vendor/three-avbd/THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
 
+// the boss's moves: of Mixamo's files, only those the fight plays go out with the game (his stand, his walk, his
+// run; the walk is src/titan-walk.js `WAY`). The rest are for the bench (`?moves`), and stay here; `--bench` keeps them all in the build.
+const movesDir = path.join(dist, 'boss/moves');
+if (!process.argv.includes('--bench') && fs.existsSync(path.join(movesDir, 'moves.json'))) {
+  const list = JSON.parse(fs.readFileSync(path.join(movesDir, 'moves.json'), 'utf8'));
+  const files = new Map(list.groups.flatMap((g) => g.moves).filter((m) => m.file).map((m) => [m.id, m.file]));
+  const WAY = 1, keep = new Set([list.walks?.[WAY]?.idle, list.walks?.[WAY]?.walk, list.run?.id].map((id) => files.get(id)).filter(Boolean));
+  for (const f of fs.readdirSync(movesDir)) if (f.endsWith('.fbx') && !keep.has(f)) fs.rmSync(path.join(movesDir, f));
+}
+
 let bytes = 0;
 const walk = (dir) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

@@ -13,7 +13,9 @@ Staff magic in a painted meadow, in two ways.
 - **The sandbox:** alone, with eleven spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, and Gather, which stands
   a bead before the sun and draws the meadow up to it into a ball of rock that falls when it is let go, and Zenith,
-  which makes a sun over the staff, carries whoever cast it into the sky and is thrown at where they look; a hamlet whose
+  which makes a sun over the staff, carries whoever cast it into the sky and is thrown at where they look, and the Gaze, a pair of
+  eyes that open over a place and draw all that is under them down into it, and Zeus's Spear, a spear of lightning
+  thrown from a leap, that plants where it lands and brings the sky down on it; a hamlet whose
   buildings and trees really come apart; and ground that breaks with them: an explosion leaves a crater that stones come to rest in, the Cleave
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
   that slides away with its grass still on it and breaks into blocks that can be climbed,
@@ -59,6 +61,8 @@ The sandbox:
 | The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
+| The Gaze (key 1 as made) | its mark lies on the ground where you point; press and hold, and the eyes open over it and stay open, the weight coming on in beats; let go and they shut; a quick press is one blow | right trigger held; let go |
+| Zeus's Spear (key 2 as made) | press and hold: you leap and draw the spear back, and rune circles come on it one by one as it gathers; aim and let go to throw it; a quick press is a small one | right trigger held; aim with the right stick; let go |
 | Reset the meadow | R | hold the top one of the four |
 | Pause | P | Start |
 

@@ -4,7 +4,7 @@
 //
 // It is small, and what is in it is put there by hand. Only the grass, the flowers and the far woods are scattered.
 import * as THREE from 'three';
-import { GARDENS, LANES, PADS, YARDS } from '../structures.js';
+import { ARENA, GARDENS, LANES, PADS, YARDS } from '../structures.js';
 import { noise, rng } from '../noise.js';
 import { ball, block, knead, put, roll, sstep } from '../shape.js';
 import { AIR, GROUND, MAP, SUN, shadowed } from '../air.js';
@@ -43,10 +43,13 @@ const streamLine = new THREE.CatmullRomCurve3(STREAM.map(([x, z]) => V(x, 0, z))
 const wayLine = new THREE.CatmullRomCurve3(WAY.map(([x, z]) => V(x, 0, z))).getPoints(60).map((p) => [p.x, p.z]);
 const nearStream = along(streamLine), nearWay = along(wayLine);
 /** How far inside the water's edge (x, z) is: above 0 in the stream or the pond. */
-const wet = (x, z) => Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
+// (a fight's place has no water in it: ARENA, structures.js)
+const wet = (x, z) => ARENA ? -30 : Math.max(1.7 - nearStream(x, z), POND[2] - Math.hypot(x - POND[0], z - POND[1]) + 1.2 * noise(x * 0.3, z * 0.3));
 
 function raw(x, z) {
   const w = wet(x, z), r = Math.hypot(x - HOME[0], z - HOME[1]);
+  // (a fight's place: a highland that rolls gently, long swells and nothing steep, and rises into the hills far off)
+  if (ARENA) return 2.4 + 1.7 * noise(x * 0.011 + 2, z * 0.011) + 0.6 * noise(x * 0.03 + 7, z * 0.03) + 0.16 * noise(x * 0.09, z * 0.09 + 4) + sstep(94, 250, r) * (14 + 20 * noise(x * 0.0042 + 11, z * 0.0042) + 7 * noise(x * 0.012, z * 0.012 + 3));
   // (the land lies low and level by the water, and rolls away from it)
   const roll_ = sstep(-1, -14, w);
   let h = 0.42 + (1.5 * noise(x * 0.014 + 2, z * 0.014) + 0.55 * noise(x * 0.045 + 7, z * 0.045) + 2.1) * roll_;
@@ -294,8 +297,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       madeAt[j * N + i] = y; h[(j * N + i) * 4] = THREE.DataUtils.toHalfFloat(y);
       // the path, the lanes that leave it for each door, and the yards trodden bare
       const lane = Math.max(sstep(0.95, 0.35, nearLane(x, z) + 0.3 * noise(x * 0.7 + 9, z * 0.7)), 0.8 * sstep(-0.1, 0.6, inside(YARDS, x, z) + 0.5 * noise(x * 0.8, z * 0.8)));
-      const path = Math.max(sstep(1.25, 0.5, nearWay(x, z) + 0.35 * noise(x * 0.6, z * 0.6)), lane) * sstep(WATER + 0.05, WATER + 0.35, y), w = wet(x, z);
-      const shore = sstep(-1.6, -0.2, w), ring = Math.hypot(x - CIRCLE[0], z - CIRCLE[1]);
+      const path = Math.max(ARENA ? 0 : sstep(1.25, 0.5, nearWay(x, z) + 0.35 * noise(x * 0.6, z * 0.6)), lane) * sstep(WATER + 0.05, WATER + 0.35, y), w = wet(x, z);
+      const shore = sstep(-1.6, -0.2, w), ring = ARENA ? 99 : Math.hypot(x - CIRCLE[0], z - CIRCLE[1]);
       // flowers: thick in drifts, none on the path, the shore or among the stones
       // (and thickest of all in a garden)
       const drift = Math.max(0.07 + 0.62 * sstep(0.12, 0.6, noise(x * 0.035 + 50, z * 0.035) + 0.5 * noise(x * 0.11, z * 0.11 + 9)), sstep(0, 0.5, inside(GARDENS, x, z))) * (1 - path) * (1 - shore);
@@ -317,13 +320,45 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   await turn();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 } },
+    uniforms: { uNow: U.uNow, uSun: U.uSun, uZenith: { value: C('#2f79e6') }, uHorizon: { value: C('#b9e2ff') }, uCloud: { value: C('#fffaf0').multiplyScalar(1.45) }, uCloudMid: { value: C('#f6e4ee') }, uCloudShade: { value: C('#9fb4ea') }, uEclipse: { value: new THREE.Vector4(0, 0, 0, 0.023) }, uDoomSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uDoomB: { value: new THREE.Vector4(0.1, 0, 0, 0) }, uStarSky: { value: new THREE.Vector4(0, 1, 0, 0) }, uStarB: { value: new THREE.Vector4(1, 1, 1, 0) }, uStarC: { value: new THREE.Vector4(0, 0.05, 0, 0) }, uBlow: { value: new THREE.Vector4(0, 1, 0, 0) }, uBlowK: { value: 0 }, uGiant: { value: new THREE.Vector4(0.03, 0, 0, 0) } },
     vertexShader: /* glsl */ `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vDir; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uBlow; uniform float uBlowK; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
+      varying vec3 vDir; uniform float uNow; uniform vec3 uSun; uniform vec4 uEclipse; uniform vec4 uDoomSky; uniform vec4 uDoomB; uniform vec4 uStarSky; uniform vec4 uStarB; uniform vec4 uStarC; uniform vec4 uBlow; uniform float uBlowK; uniform vec4 uGiant; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uCloud; uniform vec3 uCloudMid; uniform vec3 uCloudShade;
       float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+      float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      // ---- the night (the Sun That Walks's last, once his sun is a black hole) ----
+      // Its stars are small balls in a grid of cells that the sky's sphere cuts through: no seam, no pole, each as
+      // round and as fine as a pixel allows. Few are bright. They are blue-white through white to gold.
+      vec3 nStars(vec3 d, float S, float many, float wide, float px, float tw) {
+        vec3 p = d * S, i = floor(p), f = p - i - 0.5; float h = h3(i);
+        if (h > many) return vec3(0.0);
+        vec3 o = (vec3(h3(i + 17.0), h3(i + 31.0), h3(i + 53.0)) - 0.5) * 0.5;
+        float r = min(0.2, max(wide, px * S * 0.9)), dist = length(f - o), mag = pow(h3(i + 71.0), 7.0), t = h3(i + 91.0);
+        float b = (0.5 + 5.0 * mag) * (wide * wide) / (r * r) * (exp(-dist * dist / (r * r * 0.4)) + 0.1 * mag * exp(-dist / (r * 1.6)));
+        vec3 c = t < 0.5 ? mix(vec3(0.6, 0.74, 1.0), vec3(1.0), t * 2.0) : mix(vec3(1.0), vec3(1.0, 0.74, 0.5), (t - 0.5) * 2.0);
+        return c * b * (1.0 + tw * 0.35 * sin(uNow * (3.0 + 6.0 * t) + h * 40.0));
+      }
+      float nFbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p.yzx * 2.07 + vec3(3.1, 7.7, 1.3); a *= 0.5; } return s; }
+      // The whole of it one way: the dark, lighter toward the land; the band of the galaxy about pole, its heart
+      // toward heart, clouds of light with lanes of dust down its middle, where the faintest stars crowd; the stars.
+      vec3 nNightSky(vec3 d, vec3 pole, vec3 heart, float px) {
+        float lat = dot(d, pole), warp = nFbm(d * 2.6 + 11.0), toward = 0.5 + 0.5 * dot(d, heart);
+        float wide = 0.13 + 0.16 * toward * toward, l2 = lat + 0.1 * (warp - 0.5);
+        float band = exp(-l2 * l2 / (wide * wide)), clouds = nFbm(d * 6.5 + 2.0), fine = nFbm(d * 17.0 + 5.0);
+        float dust = smoothstep(0.4, 0.62, nFbm(d * 4.6 + vec3(9.0, 1.0, 4.0)) * 0.75 + 0.25 * fine) * exp(-lat * lat / (wide * wide * 0.3));
+        float glow = band * (0.4 + 1.0 * clouds + 0.5 * fine) * (0.5 + 0.8 * toward * toward) * (1.0 - 0.85 * dust);
+        vec3 mw = mix(vec3(0.2, 0.28, 0.72), vec3(0.95, 0.66, 0.5), smoothstep(0.35, 0.95, toward) * band) * glow * 0.085;
+        mw += vec3(0.75, 0.16, 0.38) * smoothstep(0.52, 0.74, nFbm(d * 5.2 + 20.0)) * band * (1.0 - dust) * 0.07;
+        mw += vec3(0.1, 0.34, 0.42) * smoothstep(0.56, 0.8, nFbm(d * 3.1 + 40.0)) * 0.035;
+        vec3 st = nStars(d, 38.0, 0.1, 0.085, px, 1.0) * 2.4 + nStars(d, 110.0, 0.15, 0.13, px, 0.6) + nStars(d, 230.0, min(0.8, 0.16 + 0.45 * glow), 0.15, px, 0.0) * 0.7 + nStars(d, 420.0, min(0.85, 0.06 + 0.6 * glow), 0.17, px, 0.0) * 0.5;
+        vec3 dark = mix(vec3(0.012, 0.02, 0.05), vec3(0.002, 0.004, 0.014), smoothstep(0.0, 0.5, d.y));
+        return dark + (mw + st * (1.0 - 0.6 * dust)) * smoothstep(-0.02, 0.16, d.y);
+      }
       // how much cloud there is one way: heaped clouds with level bottoms, bigger and closer together toward the horizon
       float cloud(vec3 d) {
         vec2 p = d.xz / (d.y + 0.2) * 1.35 + vec2(uNow * 0.006, 0.0);
@@ -341,10 +376,66 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
         float up = clamp(d.y, 0.0, 1.0), toSun = max(dot(d, uSun), 0.0);
         vec3 col = mix(uHorizon, uZenith, pow(up, 0.55));
         // (the sun, and its glare: none of it when something stands before it)
-        col = mix(col, vec3(1.0, 0.93, 0.8), pow(toSun, 6.0) * 0.5 * (1.0 - uEclipse.y));
-        col += vec3(1.0, 0.9, 0.7) * (pow(toSun, 900.0) * 30.0 + pow(toSun, 60.0) * 0.5) * (1.0 - uEclipse.y);
+        col = mix(col, vec3(1.0, 0.93, 0.8), pow(toSun, 6.0) * 0.5 * (1.0 - uEclipse.y) * (1.0 - 0.9 * uGiant.y));
+        col += vec3(1.0, 0.9, 0.7) * (pow(toSun, 900.0) * 30.0 + pow(toSun, 60.0) * 0.5) * (1.0 - uEclipse.y) * (1.0 - 0.8 * uGiant.z);
+        // (the Sun That Walks's day: the sun swells, gold and then red, its face mottled and slowly turning over, darker
+        //  toward its edge, flares along it and a glow about it. uGiant: its half-width as the eye sees it, how far it
+        //  has gone to red, how far the heat has risen)
+        if (uGiant.z > 0.0) {
+          // (across its face, in its own radii: 1 at its limb)
+          vec3 gx = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), gy = cross(gx, uSun);
+          vec2 gp = vec2(dot(d, gx), dot(d, gy)) / sin(uGiant.x); float gl = dot(d, uSun) > 0.0 ? length(gp) : 9.0, gAA = fwidth(gl) * 1.3, gPx = fwidth(gl);
+          vec2 gd = gp / max(length(gp), 1e-4);
+          float gShow = smoothstep(0.0, 0.06, uGiant.z) * (1.0 - uEclipse.y), gRed = uGiant.y, gT = uNow * 0.07, gH = max(gl - 1.0, 0.0), gK = clamp(uGiant.x / 0.065, 1.0, 6.0), gF = max(1.86, gK * 0.6);
+          // its light in the sky about it
+          col += mix(vec3(1.0, 0.8, 0.42), vec3(1.0, 0.2, 0.06), gRed) * (exp(-gH * 2.4) * 0.34 + exp(-gH * 9.0) * 0.36) * gShow * smoothstep(0.0, 0.2, uGiant.z);
+          if (gl < 1.6) {
+            // the fires that stand off it all round: small, and here and there a long tongue; grainy, thinned toward their tips
+            float g1 = n3(vec3(gd * 7.0 * gF, gl * 6.0 * gF - gT * 5.0)), g2 = n3(vec3(gd * 19.0 * gF + 4.0, gl * 16.0 * gF - gT * 10.0)), g3 = n3(vec3(gd * 52.0 * gF + 9.0, gl * 43.0 * gF - gT * 17.0));
+            float gReach = (0.09 + 0.3 * g1 * g1 + 0.14 * g2) * 0.95 / gF;
+            float gUp = clamp(gH / gReach, 0.0, 1.0), gFlame = smoothstep(0.08, 0.6, (1.0 - gUp) * (0.5 + 0.8 * g2) + (g3 - 0.5) * 0.7 * (1.0 - smoothstep(0.45, 0.9, 43.0 * gF * gPx)));
+            vec3 gFire = mix(mix(vec3(1.0, 0.6, 0.1), vec3(1.0, 0.3, 0.04), gRed), mix(vec3(0.98, 0.4, 0.04), vec3(0.9, 0.12, 0.02), gRed), smoothstep(0.0, 0.45, gUp));
+            gFire = mix(gFire, mix(vec3(0.9, 0.22, 0.02), vec3(0.6, 0.04, 0.01), gRed), smoothstep(0.45, 1.0, gUp));
+            col = mix(col, gFire * 1.25, gFlame * 0.92 * gShow);
+            if (gl < 1.0) {
+              // its skin: read on the ball it is, turning slowly; the place it is read at is pulled about, and drifts
+              vec3 gn = vec3(gp, sqrt(max(1.0 - gl * gl, 0.0)));
+              float gca = cos(uNow * 0.012), gsa = sin(uNow * 0.012); vec3 gq0 = vec3(gn.x * gca + gn.z * gsa, gn.y, gn.z * gca - gn.x * gsa);
+              // (the great slow currents in it, themselves dragged about: its skin goes with them, so its grain runs in streams and whorls)
+              vec3 gc0 = gq0 * 2.3 + vec3(0.0, gT * 0.35, 0.0), gcu = vec3(n3(gc0 + 11.0), n3(gc0 + 23.0), n3(gc0 + 37.0)) - 0.5;
+              vec3 gc1 = gq0 * 4.6 + gcu * 2.4 - vec3(gT * 0.5, 0.0, 0.0), gcv = vec3(n3(gc1 + 3.0), n3(gc1 + 17.0), n3(gc1 + 29.0)) - 0.5;
+              vec3 gq = (gq0 + gcv * 0.17 + gcu * 0.08) * 3.4 * gK;
+              vec3 gw = vec3(n3(gq * 1.3 + gT), n3(gq * 1.3 + 5.0 - gT), n3(gq * 1.3 + 9.0 + gT * 0.7)) - 0.5;
+              gq += gw * 0.9;
+              // mottling at five sizes, each finer one drifting faster; and over it a fine grain of brighter flecks
+              float gf = 0.0, ga = 1.0, gsum = 0.0, gfr = 3.4 * gK; vec3 gpp = gq;
+              for (int i = 0; i < 6; i++) { float gk = ga * (1.0 - smoothstep(0.45, 0.9, gfr * gPx)); gf += gk * n3(gpp + vec3(0.0, -gT * (0.8 + 0.7 * float(i)), gT)); gsum += gk; gpp = gpp * 2.13 + 3.1; ga *= 0.66; gfr *= 2.13; }
+              gf /= max(gsum, 1e-3);
+              float gs1 = n3(gq0 * 42.0 * gK + gw * 3.0 + vec3(0.0, gT * 2.0, 0.0)), gs2 = n3(gq0 * 95.0 * gK - vec3(gT * 3.0, 0.0, 0.0));
+              float gF1 = 0.55 * (1.0 - smoothstep(0.45, 0.9, 42.0 * gK * gPx)), gF2 = 0.45 * (1.0 - smoothstep(0.45, 0.9, 95.0 * gK * gPx));
+              float gFleck = smoothstep(0.42, 0.72, gs1) * gF1 + smoothstep(0.45, 0.75, gs2) * gF2;
+              float gHeat = (gf - 0.5) * 3.0 + 0.4 + 0.42 * (gFleck - 0.35 * (gF1 + gF2)) + 0.22 * (1.0 - gRed);
+              // great cooler and hotter regions; a few places where it is brightest; and dark threads winding through it
+              float gBig = n3(gq0 * 1.7 + gcv * 0.9 + vec3(gT * 0.2, 0.0, 5.0)) * 0.6 + n3(gq0 * 3.9 + gcv * 1.5 + 8.0) * 0.4;
+              float gAct = smoothstep(0.6, 0.8, n3(gq0 * 2.9 + gcu * 1.6 + vec3(31.0, gT * 0.25, 0.0)));
+              float gThr = smoothstep(0.86, 0.97, 1.0 - abs(2.0 * n3(gq0 * 3.3 + gcv * 2.6 + 40.0) - 1.0)) * smoothstep(0.35, 0.6, n3(gq0 * 2.1 + 60.0));
+              gHeat += (gBig - 0.5) * 1.5 + gAct * 0.6 - gThr * 0.75;
+              // by its heat, in flat tones: gold's are the game's own sun's; the red giant's are deeper, and never white
+              vec3 gc = mix(mix(vec3(0.84, 0.17, 0.01), vec3(0.3, 0.015, 0.008), gRed), mix(vec3(1.0, 0.38, 0.03), vec3(0.62, 0.05, 0.012), gRed), smoothstep(0.15, 0.4, gHeat));
+              gc = mix(gc, mix(vec3(1.0, 0.56, 0.06), vec3(0.9, 0.14, 0.02), gRed), smoothstep(0.38, 0.56, gHeat));
+              gc = mix(gc, mix(vec3(1.0, 0.78, 0.18), vec3(1.0, 0.34, 0.04), gRed), smoothstep(0.58, 0.78, gHeat));
+              gc = mix(gc, mix(vec3(1.0, 0.95, 0.6), vec3(1.0, 0.62, 0.14), gRed), smoothstep(0.82, 1.02, gHeat));
+              // its edge: it brightens toward it, and right at it there is a thin band of light
+              float gRim = 1.0 - gn.z;
+              gc = mix(gc, mix(vec3(1.0, 0.7, 0.12), vec3(0.95, 0.2, 0.03), gRed), smoothstep(0.35, 0.8, gRim) * 0.45);
+              gc = mix(gc, mix(vec3(1.0, 0.9, 0.34), vec3(1.0, 0.36, 0.05), gRed), smoothstep(0.72, 0.9, gRim) * 0.7);
+              gc = mix(gc, mix(vec3(1.0, 0.98, 0.6), vec3(1.0, 0.6, 0.16), gRed), smoothstep(0.9, 0.98, gRim));
+              col = mix(col, gc * mix(1.35, 1.2, gRed), (1.0 - smoothstep(1.0 - gAA, 1.0, gl)) * gShow);
+            }
+          }
+        }
         // clouds, painted in three tones: lit where they face the sun, rose in their bodies, blue underneath
-        float c = cloud(d);
+        float c = cloud(d) * (1.0 - smoothstep(0.08, 0.55, uGiant.z));
         if (c > 0.0) {
           vec3 toS = normalize(uSun - d * dot(uSun, d));
           float c2 = cloud(normalize(d + toS * 0.045)), c3 = cloud(normalize(d - vec3(0.0, 0.05, 0.0)));
@@ -369,6 +460,25 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
           col += vec3(1.0, 0.95, 0.86) * crown * uEclipse.y;
           col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(1.25, 0.95, 0.6), uEclipse.z * 0.5 * (1.0 - 0.6 * pow(ts, 1.5)));
           col += vec3(1.0, 0.8, 0.42) * uEclipse.z * (pow(ts, 5.0) * 0.62 * (0.15 + 0.85 * rays) + pow(ts, 16.0) * 0.5);
+        }
+        float nPx = max(length(dFdx(d)), length(dFdy(d)));
+        if (uStarSky.w > 0.0 || uStarB.w > 0.0) {
+          // (The Sun That Walks's last: his sun lives a star's life, and the sky is its sky. Its colour takes the day,
+          // brightest about it. Then it is a black hole and the day is gone: night.)
+          vec3 nAx = uStarSky.xyz; float nAng = acos(clamp(dot(d, nAx), -1.0, 1.0)), nLum = dot(col, vec3(0.3, 0.5, 0.2));
+          vec3 nCast = uStarB.rgb * (0.22 + 0.78 * nLum) * (0.38 + 2.5 * exp(-nAng * 1.7));
+          col = mix(col, nCast, uStarSky.w * 0.88);
+          float nK = uStarB.w;
+          if (nK > 0.0) {
+            // (The night is clear. The band of the galaxy lies across the sky through the hole, its heart behind
+            // it; and the hole draws the whole sky round itself, the faster the nearer, so the band is wound in.)
+            float nR = uStarC.y, nOut = max(nAng - nR, 0.0), nA = uStarC.x * (0.05 + 0.55 * exp(-nAng * 2.1)), nC = cos(nA), nS = sin(nA);
+            vec3 nD = d * nC + cross(nAx, d) * nS + nAx * dot(nAx, d) * (1.0 - nC);
+            vec3 nH = normalize(cross(vec3(0.0, 1.0, 0.0), nAx)), nPole = cross(nAx, 0.8 * nH + 0.6 * cross(nAx, nH));
+            vec3 nNight = nNightSky(nD, nPole, nAx, nPx);
+            nNight += vec3(1.0, 0.62, 0.28) * exp(-nOut * 5.0) * 0.14;
+            col = mix(col, nNight, nK);
+          }
         }
         if (uDoomSky.w > 0.0) {
           // (Doom: the sky goes to one flat crimson, as a stain that spreads from the place in it where the hole will
@@ -425,6 +535,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   // (burnt ground is not one black: char, and paler drifts of ash on it)
   lCol = mix(lCol, mix(uAsh * 0.7, vec3(0.2, 0.19, 0.18), smoothstep(0.4, 0.72, aNoise(xz * 1.9 + 11.0)) * 0.7 * lSt.r), max(lSt.r, min(1.0, lSt.b * 1.7)) * 0.92);
   lCol = mix(lCol, uEarth * (0.82 + 0.36 * smoothstep(0.3, 0.7, aNoise(xz * 1.3))), lKind.r);
+  // (burnt out: pale ash over everything, darker in drifts; what a spell has charred is still black on it)
+  lCol = mix(lCol, vec3(0.6, 0.585, 0.56) * (0.72 + 0.4 * aNoise(xz * 0.7 + 5.0)) * (1.0 - 0.7 * smoothstep(0.6, 0.82, aNoise(xz * 0.31 + 21.0))), uScorch.x * (1.0 - 0.9 * lSt.r));
   lCol = mix(lCol, mix(uSand, uEarth * 0.55, smoothstep(0.3, 0.8, aNoise(xz * 0.8))), lKind.g);
   // Dug ground. What is under the meadow lies in layers, and a hole shows them as rings down its sides: a dark line of
   // topsoil under the turf, brown earth, ochre clay, and stony ground at the bottom of a deep one. Earth thrown out
@@ -587,7 +699,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     }));
     water.frustumCulled = false;
     group.add(water);
-    for (const [sx, sz] of STEPS) solids.add(put(knead(ball(1, 3).scale(0.55 + 0.1 * R(), 0.2, 0.5 + 0.1 * R()), 0.05, 2.5, seed++), sx, WATER - 0.02, sz, R() * 3), any(['#b4aea4', '#c0b8aa', '#a8a298']), { scale: 1.6, moss: 0.25 });
+    if (!ARENA) for (const [sx, sz] of STEPS) solids.add(put(knead(ball(1, 3).scale(0.55 + 0.1 * R(), 0.2, 0.5 + 0.1 * R()), 0.05, 2.5, seed++), sx, WATER - 0.02, sz, R() * 3), any(['#b4aea4', '#c0b8aa', '#a8a298']), { scale: 1.6, moss: 0.25 });
   }
 
   // ============================================================================================================= trees
@@ -694,6 +806,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     for (let i = 0; i < 2; i++) clump(V(x + (R() - 0.5) * r * 1.5, y + r * 0.34, z + (R() - 0.5) * r * 1.5), r * 0.62, pal, mid, { leaf: 0.15, dens: 170, squash: 0.7 });
     end();
   }
+  // (a fight's place has few: lone ones, far apart)
+  if (ARENA) { tree(-30, -22, { h: 10.5, spread: 5.0, lean: -0.5 }); tree(31, -27, { h: 9.5, spread: 4.6 }); tree(-33, 19, { h: 10, spread: 4.6, pal: WARM }); tree(34, 22, { h: 9, spread: 4.2, pal: WARM }); tree(11, 35, { h: 10, spread: 4.8 }); tree(-15, 37, { h: 9, spread: 4.2, pal: WARM, lean: 0.5 }); tree(18, 6, { h: 7.5, spread: 3.6 }); } else {
   tree(-9, 15, { h: 11.5, spread: 5.2, lean: -0.6 });
   tree(12.5, 21, { h: 9, spread: 4.2, pal: WARM });
   tree(-23, -2, { h: 10, spread: 4.6, pal: WARM, lean: 0.5 });
@@ -707,7 +821,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   tree(-36, -30, { h: 10, spread: 4.6 });
   tree(14, -44, { h: 8.5, spread: 3.8, pal: WARM });
   for (const [x, z, h] of [[-40, -14, 17], [-44, -3, 15], [39, -26, 17], [43, -12, 14.5], [-33, -43, 16], [18, -55, 17.5], [-12, -58, 15.5], [-46, 12, 16], [46, 6, 15]]) pine(x, z, h);
-  for (const [x, z, r] of [[-12.5, 12, 1.1], [15, 18.5, 0.9], [-20, 1, 1.0], [25.5, -10, 1.1], [-17, -22, 0.9], [9, 9.5, 0.8], [-7, -6, 0.9], [12, -20, 1.0], [-27, 13, 1.1], [33, 20, 1.0], [-3, -40, 0.9], [22, -33, 1.0], [26, 14, 0.8]]) bush(x, z, r, R() < 0.4 ? WARM : GREEN);
+  }
+  for (const [x, z, r] of ARENA ? [[12.5, -9, 1.1], [16.5, -4, 0.9], [-9, 3.5, 1.0], [-14.5, -1, 0.8], [5.5, 19, 1.0], [-23, -7, 0.9], [21.5, 13.5, 1.0], [-25, 16, 1.1], [26, -11, 0.9], [-7.5, 23, 0.8], [2, -12, 0.7]] : [[-12.5, 12, 1.1], [15, 18.5, 0.9], [-20, 1, 1.0], [25.5, -10, 1.1], [-17, -22, 0.9], [9, 9.5, 0.8], [-7, -6, 0.9], [12, -20, 1.0], [-27, 13, 1.1], [33, 20, 1.0], [-3, -40, 0.9], [22, -33, 1.0], [26, 14, 0.8]]) bush(x, z, r, R() < 0.4 ? WARM : GREEN);
 
   // ===================================================================================================== rocks and stones
   say('Setting the stones');
@@ -719,10 +834,10 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
     solids.add(put(g, x, ground(x, z) + s * (0.3 - sink), z, R() * 6), any(ROCK), { scale: 0.9 / s + 0.5, moss: 0.4 });
     if (s > 0.7) colliders.push({ x, z, r: s * 0.85 });
   }
-  for (const [x, z, s] of [[-5.5, 6.5, 0.9], [-7, 5.4, 0.5], [4.5, 2.2, 0.7], [6, 6.2, 1.1], [13, 1, 0.8], [27, 7, 1.3], [24.5, 11.5, 0.7], [-18, 6.5, 1.0], [-21, 3.2, 0.6], [-3.5, 20, 0.6], [8, -8, 1.4], [9.6, -9.6, 0.6], [-10, -14, 0.9], [18, -24, 1.2], [-25, -16, 1.5], [-26.6, -14.2, 0.7], [33, -2, 1.0], [-30, 8, 0.8]]) boulder(x, z, s);
+  for (const [x, z, s] of ARENA ? [[-10.5, -15.5, 1.4], [-16.5, -18.5, 0.9], [-11.5, -20, 0.7], [8, -8, 0.8], [13, -5, 0.7], [17.5, 0.5, 0.9], [7.5, 3.5, 0.8], [-7.5, -1.5, 1.0], [-15, 4, 0.8], [-19, -6, 0.9], [-23.5, -11.5, 0.7], [2, 15, 0.9], [6.5, 19.5, 0.7], [17.5, 13.5, 1.0], [22.5, 8.5, 0.8], [26.5, 5.5, 1.2], [21.5, 0.5, 0.7], [-24.5, 12, 1.1], [-19.5, 16.5, 0.8], [15.5, -21, 1.0], [10.5, -25, 0.7], [-1, 13.5, 0.9], [-5.5, 9, 0.7], [-8, 23.5, 0.9], [26, -15, 0.8], [0, -6, 0.5], [-3, -16, 0.6], [30, 16, 1.3], [-31, 2, 1.2], [-4, 32, 1.1], [34, -6, 1.0], [-27, -26, 1.2]] : [[-5.5, 6.5, 0.9], [-7, 5.4, 0.5], [4.5, 2.2, 0.7], [6, 6.2, 1.1], [13, 1, 0.8], [27, 7, 1.3], [24.5, 11.5, 0.7], [-18, 6.5, 1.0], [-21, 3.2, 0.6], [-3.5, 20, 0.6], [8, -8, 1.4], [9.6, -9.6, 0.6], [-10, -14, 0.9], [18, -24, 1.2], [-25, -16, 1.5], [-26.6, -14.2, 0.7], [33, -2, 1.0], [-30, 8, 0.8]]) boulder(x, z, s);
   // the ring of standing stones on the rise
   const stones = [];
-  {
+  if (!ARENA) {
     const [cx, cz] = CIRCLE, n = 7;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + 0.35, x = cx + Math.cos(a) * 6.2, z = cz + Math.sin(a) * 6.2, y = ground(x, z), h = 2.7 + 1.1 * R(), w = 0.95 + 0.35 * R(), d = 0.5 + 0.2 * R(), face = Math.atan2(cx - x, cz - z);
@@ -801,8 +916,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   {
     // woods on the hills beyond: trees and pines, hundreds of them, small with distance
     let made = 0;
-    for (let i = 0; i < 2400 && made < 300; i++) {
-      const a = R() * TAU, r = 100 + 240 * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
+    for (let i = 0; i < 2400 && made < (ARENA ? 80 : 300); i++) {
+      const a = R() * TAU, r = (ARENA ? 135 : 100) + (ARENA ? 205 : 240) * R() * R(), x = HOME[0] + Math.cos(a) * r, z = HOME[1] + Math.sin(a) * r;
       if (wet(x, z) > -5 || noise(x * 0.02 + 5, z * 0.02) * 0.7 + noise(x * 0.07, z * 0.07) * 0.3 < -0.05) continue;
       if (R() < 0.3) pine(x, z, 13 + 6 * R(), true); else tree(x, z, { h: 8 + 5 * R(), spread: 3.6 + 1.6 * R(), pal: FAR, far: true });
       made++;
@@ -841,7 +956,7 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       fragmentShader: AIR + /* glsl */ `
         varying vec3 vCol; varying vec4 vDat; varying vec3 vWorld;
         void main() {
-          float a = vDat.x, top = vDat.z, down = (top - vWorld.y) / max(top, 1.0), wood = mod(vDat.w, 10.0), peak = step(5.0, vDat.w);
+          float a = vDat.x, top = vDat.z, down = (top - vWorld.y) / max(top, 1.0), peak = step(5.0, vDat.w), wood = clamp(vDat.w - 10.0 * peak, 0.0, 1.0);
           // painted in planes: spurs that catch the sun on one side and are blue on the other
           float spur = aNoise(vec2(a * 46.0 + down * 5.0, down * 3.0 + vDat.z * 0.01)), plane = smoothstep(0.42, 0.56, spur);
           vec3 col = vCol * mix(0.62, 1.2, plane);
@@ -875,7 +990,8 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
   lamp.shadow.radius = 1.4;
   scene.add(lamp, lamp.target);
 
-  const [sx, sz] = WAY[0];
+  // (a fight's place is come into from the south, the sun behind them)
+  const [sx, sz] = ARENA ? [0, -24] : WAY[0];
   Object.assign(world_, {
     ground, colliders, home: HOME, edge: EDGE, water: WATER, trees, paint,
     /** The ground as it is walked on: frozen water bears a walker. */
@@ -1328,13 +1444,13 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       const point = V(o.x + d.x * hit, o.y + d.y * hit, o.z + d.z * hit);
       return { point, dist: hit, tree, ground: found, water: found && ground(point.x, point.z) < WATER, none: !found && !tree };
     },
-    start: { x: sx, z: sz, yaw: Math.atan2(WAY[1][0] - sx, WAY[1][1] - sz) },
+    start: { x: sx, z: sz, yaw: ARENA ? 0 : Math.atan2(WAY[1][0] - sx, WAY[1][1] - sz) },
     way: new THREE.CatmullRomCurve3(WAY.map(([x, z]) => V(x, 0, z))).getPoints(160).map((p) => [p.x, p.z]),
     fov: 62, far: 6000, sun: SUN,
     /** Holes dug with `later`: so many of them (all, if none is said) are now told to whoever keeps the physics' ground, laid so coarsely (m). */
     dugLater: [],
     /** (`slowly`: not all in the one frame, but a little of it in each of the frames that follow: ruin.js `onDigSoon`) */
-    tellDug(n = Infinity, coarse = 2, slowly = false) { while (n-- > 0 && world_.dugLater.length) ((slowly && world_.onDigSoon) || world_.onDig)?.(world_.dugLater.shift(), coarse); },
+    tellDug(n = Infinity, coarse = 2, slowly = false) { const tell = (slowly && world_.onDigSoon) || world_.onDig; if (!tell) { world_.dugLater.length = 0; return; } while (n-- > 0 && world_.dugLater.length) tell(world_.dugLater.shift(), coarse); },
     /**
      * Gather: how far the clouds have drawn back from the sun; how much of the sun is covered (0 to 1: the sky goes
      * dark, and so does the light on everything under it); how far it has all gone to gold; and how big the thing
@@ -1349,7 +1465,65 @@ export async function createWorld({ air, scene, say, turn, grade = null }) {
       U.uHaze.value.copy(L.haze).lerp(L.dHaze, cover); U.uHazeSun.value.copy(L.hazeSun).lerp(L.dHazeSun, cover);
     },
     covered: 0,
+    /**
+     * The Sun That Walks's day: how far the heat has risen (0 to 1). At none it is the meadow as it is; half way it
+     * is parched (the sun three times its size and gold, the sky bleached, the grass gone to straw, leaves yellowed);
+     * at the whole of it the sun is a red giant over a third of the sky, the ground is pale ash with little left
+     * standing on it, what grows is charred, and shadows are teal. The day that Gather darkens and Doom bloodies is
+     * this one, as it is then.
+     */
+    heat(k) {
+      k = Math.min(1, Math.max(0, k));
+      if (k === world_.hot) return;
+      world_.hot = k;
+      const L = world_.dayOf(), su = sky.material.uniforms, G = [U.uG1, U.uG2, U.uG3, U.uG4];
+      const H = (world_.heats ??= (() => {
+        const c = (hex, m = 1) => new THREE.Color(hex).multiplyScalar(m);
+        return {
+          cool: { sun: L.sun.clone(), sky: L.sky.clone(), haze: L.haze.clone(), hazeSun: L.hazeSun.clone(), zen: su.uZenith.value.clone(), hor: su.uHorizon.value.clone(), g: G.map((u) => u.value.clone()), earth: U.uEarth.value.clone() },
+          dry: { sun: c('#ffe2a6', 1.32), sky: c('#c9b47c', 0.6), haze: c('#f1e3b4'), hazeSun: c('#fff2c8'), zen: c('#d6c28a'), hor: c('#fff4d8'), g: [c('#c2a84e'), c('#d6bf62'), c('#e6d68c'), c('#a48f42')], earth: c('#dcb478') },
+          burnt: { sun: c('#ffb092', 1.2), sky: c('#1d7480', 0.85), haze: c('#3b1712'), hazeSun: c('#b8401f'), zen: c('#170808'), hor: c('#6a1d12'), g: [c('#191513'), c('#1f1a17'), c('#2a2420'), c('#120f0e')], earth: c('#cfc6ba') },
+        };
+      })());
+      const a = k < 0.5 ? H.cool : H.dry, b = k < 0.5 ? H.dry : H.burnt, t = k < 0.5 ? k * 2 : k * 2 - 1, late = Math.max(0, k * 2 - 1);
+      const ease = (x, x0, x1) => { const v = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); return v * v * (3 - 2 * v); };
+      L.sun.copy(a.sun).lerp(b.sun, t); L.sky.copy(a.sky).lerp(b.sky, t); L.haze.copy(a.haze).lerp(b.haze, t); L.hazeSun.copy(a.hazeSun).lerp(b.hazeSun, t);
+      su.uZenith.value.copy(a.zen).lerp(b.zen, t); su.uHorizon.value.copy(a.hor).lerp(b.hor, t);
+      G.forEach((u, i) => u.value.copy(a.g[i]).lerp(b.g[i], t)); U.uEarth.value.copy(a.earth).lerp(b.earth, t);
+      U.uScorch.value.set(ease(late, 0.1, 0.9), ease(late, 0, 0.7), Math.min(1, k * 2), ease(late, 0.05, 0.85));
+      world_.giantWide = 0.03 + 0.31 * Math.pow(k, 1.25);
+      su.uGiant.value.set(0.03 + 0.31 * Math.pow(k, 1.25), ease(k, 0.45, 0.95), k, 0);
+      // (the light as it is now, under whatever a spell has done to it)
+      const d = world_.doomed, D = world_.blood, to = d > 0 && D ? D : { sun: L.dSun, sky: L.dSky, haze: L.dHaze, hazeSun: L.dHazeSun }, w = d > 0 && D ? d : world_.covered;
+      U.uSunCol.value.copy(L.sun).lerp(to.sun, w); U.uSkyCol.value.copy(L.sky).lerp(to.sky, w);
+      U.uHaze.value.copy(L.haze).lerp(to.haze, w); U.uHazeSun.value.copy(L.hazeSun).lerp(to.hazeSun, w);
+    },
+    hot: 0,
     dayOf() { return (world_.day ??= { sun: U.uSunCol.value.clone(), sky: U.uSkyCol.value.clone(), haze: U.uHaze.value.clone(), hazeSun: U.uHazeSun.value.clone(), dSun: new THREE.Color(0.14, 0.105, 0.07), dSky: new THREE.Color(0.085, 0.105, 0.2), dHaze: new THREE.Color(0.1, 0.12, 0.2), dHazeSun: new THREE.Color(0.5, 0.33, 0.19) }); },
+    /**
+     * The Sun That Walks's last (titan-fight.js): the day under a star at another age. `k`: how far the sky and the
+     * light on everything have gone to its colour (`col`, r g b); `dir`: which way from the eye it is; `night`: how
+     * far the day is gone altogether (it is a black hole: stars, drawn round it, `spin` how far round; `wide` its
+     * half-width as the eye sees it, radians). With nothing, the day as it was.
+     */
+    star(k = 0, dir = null, col = null, night = 0, spin = 0, wide = 0.05) {
+      const u = sky.material.uniforms;
+      if (dir) u.uStarSky.value.set(dir.x, dir.y, dir.z, k); else u.uStarSky.value.w = k;
+      if (col) u.uStarB.value.set(col[0], col[1], col[2], night); else u.uStarB.value.w = night;
+      u.uStarC.value.set(spin, wide, 0, 0);
+      const L = world_.dayOf();
+      if (k <= 0 && night <= 0) {
+        if (world_.starred) { world_.starred = false; U.uSunCol.value.copy(L.sun); U.uSkyCol.value.copy(L.sky); U.uHaze.value.copy(L.haze); U.uHazeSun.value.copy(L.hazeSun); }
+        return;
+      }
+      world_.starred = true;
+      const S = (world_.starry ??= { c: new THREE.Color(), t: new THREE.Color(), dark: new THREE.Color(0.03, 0.03, 0.06), darkSky: new THREE.Color(0.016, 0.018, 0.045) });
+      const B = u.uStarB.value; S.c.setRGB(Math.min(1.3, B.x), Math.min(1.3, B.y), Math.min(1.3, B.z));
+      U.uSunCol.value.copy(L.sun).lerp(S.t.copy(S.c).multiplyScalar(1.15), k * 0.85).lerp(S.dark, night * 0.93);
+      U.uSkyCol.value.copy(L.sky).lerp(S.t.copy(S.c).multiplyScalar(0.3), k * 0.8).lerp(S.darkSky, night * 0.95);
+      U.uHaze.value.copy(L.haze).lerp(S.t.copy(S.c).multiplyScalar(0.5), k * 0.7).lerp(S.darkSky, night * 0.95);
+      U.uHazeSun.value.copy(L.hazeSun).lerp(S.t.copy(S.c).multiplyScalar(0.8), k * 0.7).lerp(S.dark, night * 0.9);
+    },
     /**
      * Doom: how far the day has gone to blood (0 to 1: the sky, and the light on everything under it); which way
      * from the eye the place in the sky is that it is wound in about (`dir`), how big that is as the eye sees it
