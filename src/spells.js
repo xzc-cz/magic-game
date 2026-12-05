@@ -60,7 +60,7 @@ export const SPELLS = [
   { key: 'earth', name: 'Earth', art: '10', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: 'Circles written on the ground, and out of each a pillar of rock that goes after them.', cast: 'Hold and look over the ground, let go to raise them' },
   { key: 'vermilion', name: 'Vermilion', art: 'vermilion', colour: '#ff3b2f', pour: false, sides: 9, sandbox: true, says: 'A small red light for each press, eleven before a short wait. It goes after them.', cast: 'Press, and press again' },
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
-].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && ((s.key !== 'constellation' && s.key !== 'earth') || VERSUS || BOSS) && (s.key !== 'vermilion' || BOSS));
+].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && ((s.key !== 'constellation' && s.key !== 'earth') || VERSUS || BOSS) && (s.key !== 'vermilion' || BOSS) && (s.key !== 'nadir' || !VERSUS));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
@@ -88,7 +88,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   if (!only) for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
   // (whoever is fought, as something a spell can be aimed at: titan-body.js. Given by the page, when there is one.)
   let foeBody = null;
-  const select = (i) => { if (doom?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
@@ -194,7 +194,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     },
     get cast() { return cast; }, set hear(fn) { heard = fn; },
     /** (`now`, for the Gaze: its mark is taken as already out, so that this press opens the eyes at once.) */
-    press(now = false) { down = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release() { down = false; },
+    press(now = false) { down = true; if (now && SPELLS[selected].key === 'gaze' && !stare) { spotting = true; armed = true; } }, release(paused = false) { down = false; if (paused) gripped = false; },
     /** Whether the Gaze's mark is out; and it is put away. */
     get spotting() { return spotting; }, cancelSpot() { if (spotting) { spotting = false; gaze.mark(null); cooldown = 0.2; } },
     /** Spells go this way and not the way the eye looks (a hand held up to a camera: hands.js); nothing gives the eye its say back. */
@@ -436,7 +436,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         const pressed = down && !gripped, loosed = !down && gripped; gripped = down;
         if (!down) spent = false;
         if (!dove) { if (down && !spent && cooldown <= 0 && !nadir.busy) { dove = true; nadir.begin(walker); } }
-        else if (nadir.phase === 'form') { if (!down) { dove = false; nadir.release(); cooldown = 3; } }
+        else if (nadir.phase === 'form') { if (!down) { dove = false; nadir.release(); cooldown = nadir.phase === 'idle' ? 0 : 3; } }
         else if (nadir.phase === 'aloft') { if (pressed || loosed || nadir.hold(dt)) { spent = down; dove = false; nadir.release(); cooldown = 3; } }
         else if (nadir.phase !== 'rise') dove = false;
         nadir.grip(down);

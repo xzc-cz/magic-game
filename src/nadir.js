@@ -305,7 +305,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
   const tA = V(), tB = V(), tC = V(), toEye = V(), tailY = V(), tailX = V(), tailM = new THREE.Matrix4(), walk = new Float32Array((SEG + 1) * 3);
 
   // ---- (`warm`) each thing of its own shown small at a place for a frame or two, then put away as it was ----
-  let odd = false, warming = 0; const warmAt = V(), warmed = [];
+  let odd = false, warming = 0, carried = false; const warmAt = V(), warmed = [];
   function warmStep() {
     if (!warmed.length) {
       for (const m of parts) { warmed.push([m, m.visible, m.position.clone(), m.scale.clone()]); m.visible = true; m.position.copy(warmAt); m.scale.setScalar(0.02); }
@@ -419,7 +419,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
   /** They leave the ground. */
   function launch(height, early) {
     phase = 'rise'; t = 0; top = height; auto = early; grand = height >= HIGH; climb = LIFT * (0.5 + 0.5 * (height / HIGH));
-    base = who.feet.y; who.aloft = base; who.ghost = true; high = 0; shake = 2.2; kick = 1; burst = 0; sonic = 0; ahead = 0; pierced = false; zap = 0;
+    base = who.feet.y; who.aloft = base; who.ghost = true; carried = true; high = 0; shake = 2.2; kick = 1; burst = 0; sonic = 0; ahead = 0; pierced = false; zap = 0;
     under.copy(who.feet);
     U.uPush.value[3].set(under.x, under.z, 18 + W, 1.0);
     say('nadirRise', { x: under.x, y: base, z: under.z, big: grand ? 1 : 0.6 });
@@ -526,7 +526,7 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     }
     hollow = null; planned = null;
     // (and they are standing in it)
-    who.aloft = null; who.ghost = false; who.feet.set(G.x, world.ground(G.x, G.z), G.z); who.vel.set(0, 0, 0); who.grounded = true; who.landed = 6;
+    carried = false; who.aloft = null; who.ghost = false; who.feet.set(G.x, world.ground(G.x, G.z), G.z); who.vel.set(0, 0, 0); who.grounded = true; who.landed = 6;
     U.uPush.value[3].w = 0;
     // (the eye, if it was never taken out: the fall was too short for its stillness)
     if (!cut && grand && W > 3) frame(G);
@@ -747,8 +747,6 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     get aim() { return aim; }, get under() { return under; }, get ground() { return G; },
     /** Whether its circle is on the ground where they will land (else, while it is gathered, it is under their feet). */
     get aiming() { return phase === 'rise' || phase === 'aloft' || phase === 'dive'; },
-    /** How wide a circle it will burn where they land (m). */
-    get reach() { return 2.5 + might() * 2.9; },
     /** How wide the mark is on the ground where they will land (m): small, a thing to aim by. */
     get mark() { return 2.4 + might() * 0.6; },
     get might() { return might(); },
@@ -799,6 +797,9 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
       if (warming > 0) { warming = 1; warmStep(); }
       who = walker; phase = 'form'; t = 0; big = 0; W = M0; aim.set(0, -999, 0); seed = Math.random() * 40; auto = false; high = 0; speed = 0; lean = 0;
       under.copy(walker.feet); cloud.hide(); later.length = 0; soon.length = 0; lift = null; storm.length = 0; beat = 0.55; pulse = 0; cracks = 0; coil = 0; coiled = false; padW = 0; zap = 0; passed = 0; view.k = 0; burst = -1; backAt = 99; sky = 0; flick = 0; crawl = 0; banks.length = 0; grand = false; cut = false; settled = false; returned = false; shot.name = null; shot.age = 0; rig.on = false;
+      // (begun again while the last landing is still settling: what it left on screen goes)
+      shake = 0; white = 0; fov = 0; kick = 0; dark = 0; pace = 1; shockP = 0; stall = -1; bump = 0; light.power = 0; light.c[0] = 1.3; light.c[1] = 2.0; light.c[2] = 2.9; sear.on = false; sear.power = 0; nova.on = false; dust.on = false; U.uShock.value.w = 0;
+      shell.visible = dome.visible = beam.visible = core.visible = trail.visible = spot.visible = false; for (const r of rings) r.mesh.visible = false; for (const b of bolts) b.mesh.visible = false;
       for (const g of gates) { g.written = 0; g.flash = 0; g.passed = false; g.burst = 0; g.mesh.visible = false; }
       // (clouds gather in a ring high over the place, turning about it: by the time they go up there is a floor of them to go through)
       deckY = walker.feet.y + DECK;
@@ -818,10 +819,10 @@ export function createNadir({ air, world, fx, ruin, scene, fire = null, heard = 
     /** All of it gone at once (the meadow is being put back, or time wound back). */
     clear() {
       if (phase !== 'idle' || sounding) { sounding = false; say('nadirClear', {}); }
-      if (who) who.ghost = false;
-      if (who && who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; }
+      // (only if it is what holds them up: another spell may be)
+      if (who && carried) { carried = false; who.ghost = false; if (who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; } }
       phase = 'idle'; t = 0; W = 0; big = 0; shake = 0; white = 0; fov = 0; kick = 0; dark = 0; pace = 1; shockP = 0; speed = 0; stall = -1; lean = 0; bump = 0; view.k = 0; burst = -1;
-      light.power = 0; sear.on = false; sear.power = 0; nova.on = false; dust.on = false; later.length = 0; soon.length = 0; lift = null; pools.length = 0; storm.length = 0; hollow = null; planned = null;
+      light.power = 0; light.c[0] = 1.3; light.c[1] = 2.0; light.c[2] = 2.9; sear.on = false; sear.power = 0; nova.on = false; dust.on = false; later.length = 0; soon.length = 0; lift = null; pools.length = 0; storm.length = 0; hollow = null; planned = null;
       collar.visible = halo.visible = tail.visible = shell.visible = dome.visible = aura.visible = beam.visible = core.visible = trail.visible = spot.visible = false; cloud.hide(); banks.length = 0; U.uShock.value.w = 0; U.uPush.value[3].w = 0;
       for (const g of gates) g.mesh.visible = false;
       for (const r of rings) r.mesh.visible = false;
