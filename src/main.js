@@ -1179,6 +1179,7 @@ function warmMagic() {
   earth?.warm?.(ahead.clone().setY(world.ground(ahead.x, ahead.z)));
   time.warm();
   gather?.warm(ahead.clone());
+  cleave?.warm();
   world.warm?.(true);
 }
 timings.warm = [];

@@ -220,7 +220,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   })();
   const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
   dot.renderOrder = 21; dot.visible = false; dot.scale.setScalar(LAY * 0.2); scene.add(dot);
-  let realT = 0;
+  let realT = 0, warming = 0;
   // the stroke as it was really drawn: the ways the brush has pointed, in order (the cut is the straight of it, end to end)
   const path = [], cur = V();
   let aimT = 0, focusK = 0, punch = 0, landed = null;
@@ -374,6 +374,9 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     /** How many lines are laid and not yet cut, and how many it can hold. */
     get laid() { return laid.length + queue.length; }, most: MOST,
     post, stats,
+    /** Warmed (at loading: main.js `warmMagic`): its stroke and its point are drawn a few frames, all but unseen, so
+     *  that the card has built them before the first cut is drawn. */
+    warm() { if (phase === 'idle') warming = 3; },
     /** The button: held, it draws; let go, it cuts (if enough was drawn). */
     hold(down, eyeAt, dir) {
       if (phase === 'strike' || phase === 'held') { lastDown = down; return; }
@@ -489,6 +492,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         else if (t > T.still + 0.4) { phase = 'idle'; stroke.visible = false; layFrom = null; fast = false; chained = false; }
       }
       // the line on the screen: its two ends, laid before the eye (while it is drawn, struck, and its rings go out)
+      if (warming > 0 && phase === 'idle') {
+        warming--;
+        const on = warming > 0; stroke.visible = on; dot.visible = on;
+        if (on) {
+          camera.getWorldDirection(d0); d1.copy(d0).applyAxisAngle(camera.up, 0.02); sheet(); path.length = 0; layFrom = null;
+          inkMat.uniforms.uFlare.value = 0; inkMat.uniforms.uSurge.value = -1; inkMat.uniforms.uFade.value = 0.02; layRibbon(INK * 0.1);
+          dot.position.copy(camera.position).addScaledVector(d0, LAY); dot.material.opacity = 0.01;
+        } else theta = 0;
+      }
       if (phase === 'idle' && ringAge < 0) return;
       const ex = camera.position;
       const pa = tmp.copy(ex).addScaledVector(along(0, tmp2), LAY).project(camera);
