@@ -24,6 +24,13 @@ const WANTED = 48000;
 const NOTES = [110.0, 130.81, 146.83, 164.81, 196.0, 220.0];
 const RECORDINGS = 'audio/';
 
+
+// The Cleave's cut is heard from this far into what it sounded like (s, from the moment it is let go): chosen by
+// ear, by him, 1.82. By then the blade, the steel and the ring are over and the blow has landed: what is left is the
+// long low sound of what was cut (`cuthit`, begun CUT_HIT in), and so that is what is played, from that far into
+// itself, as the cut is let go. `&cutfrom=` in the address tries another; 0 is the whole of it, as it was.
+const CUT_HIT = 0.35, CUT_FROM = (() => { const v = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cutfrom') : null; return v === null || !Number.isFinite(Number(v)) ? 1.82 : Math.max(0, Number(v)); })();
+
 export function createSound({ offline = 0 } = {}) {
   const AC = window.AudioContext ?? window.webkitAudioContext;
   let ctx;
@@ -54,6 +61,8 @@ export function createSound({ offline = 0 } = {}) {
   soft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh(((i - 1024) / 1024) * 1.5) / Math.tanh(1.5));
   soft.oversample = '2x';
   chain(mix, hush, ears, pre, press, soft, out, ctx.destination);
+  // (a way in for the Gaze's blasts (music.js): not hushed with the world, since they are what it is hushed for; pressed with everything else, so that the two together cannot clip)
+  const blastIn = G(0.5); blastIn.connect(press);
   // (the ringing of ears is not dulled with the rest: it is inside the head)
   const ringing = G(1); ringing.connect(pre);
   // (what tells you a spell has landed is inside the head too, and louder things do not press it down; the world
@@ -424,6 +433,8 @@ export function createSound({ offline = 0 } = {}) {
   // Shut: all of that faster and lower and louder, a breath drawn in to nothing. Then nothing. Then the ring.
   // (Its own sounds go round what dulls the world: it is the one thing heard clearly.)
   let pit = null;
+  /** His sun as a black hole (titan-fight.js, his last): it is Singularity's own sound, opened harder, drawing harder the whole time it is there, and shut as Singularity shuts as he lets it go. (v: the pit that is his; age, T: how long it has been and will be there, s) */
+  let starPit = null;
   /** The last `seconds` of a recording played backwards at `rate`: it swells and stops dead `seconds` after `at`. */
   const intake = (name, at, seconds, o) => { const b = buffers[name]; return b ? play(name, { ...o, rev: true, at, from: Math.max(0, b.duration - seconds * (o.rate ?? 1)) }) : null; };
   /** Something very heavy landing, made of noise (and never of a note that slides, which sounds like a machine). */
@@ -432,9 +443,9 @@ export function createSound({ offline = 0 } = {}) {
     env(low.frequency, at, [[0, 260], [lasts * 0.6, 55]], true); env(e.gain, at, [[0, 0.0001], [0.006, level], [lasts, 0.0001]], true);
     chain(noise('brown', at, at + lasts + 0.05), low, e, shaper(3), to);
   }
-  function pitOpen(place) {
+  function pitOpen(place, more = 1) {
     if (pit) pitShut(pit);
-    const at = t(), { pan, near } = hear(place), level = 0.45 + 0.55 * near;
+    const at = t(), { pan, near } = hear(place), level = (0.45 + 0.55 * near) * more;
     // everything of it is pushed through something that tears it, and its low end lifted; and all of it growls: its level
     // is shaken some forty times a second, never quite evenly
     const bus = G(0), rough = G(1), post = G(0.15), shelf = F('lowshelf', 110), clear = G(level);
@@ -536,10 +547,12 @@ export function createSound({ offline = 0 } = {}) {
     intake('boom', at, SHUT, { rate: 0.6, gain: 0.9, to: pit.bus });
     intake('tail', at, SHUT, { rate: 0.8, gain: 0.8, to: pit.bus });
   }
+  /** The world's own sound let back in after a pit that did not burst as Singularity does. */
+  function worldBack(at) { env(ears.frequency, at, [[0, 1400], [0.4, 1400], [3, 20000]], true); env(beds.gain, at, [[0, 0], [2, 0.15], [6, 1]]); env(pre.gain, at, [[0, 0.5], [0.004, 1], [2, 1], [5, 0.5]]); }
   function pitShut(v) { const at = t(); v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, 0.004); for (const s of v.stuff) s.stop(at + 0.08); pit = null; }
   /** It is gone: nothing, for as long as there is nothing to see; then all it took, given back at once. */
-  function pitBurst(place) {
-    const at = t(), had = pit?.had ?? 0, { d, pan, near } = hear(place), level = 0.45 + 0.55 * near, recorded = Boolean(buffers.boom);
+  function pitBurst(place, more = 1) {
+    const at = t(), had = pit?.had ?? 0, { d, pan, near } = hear(place), level = (0.45 + 0.55 * near) * more, recorded = Boolean(buffers.boom);
     if (pit) pitShut(pit);
     const tb = at + 0.16 + Math.min(d / 343, 0.2);
     env(hush.gain, at, [[0, 1], [0.006, 0], [tb - at - 0.004, 0], [tb - at, 1]]);
@@ -852,6 +865,385 @@ export function createSound({ offline = 0 } = {}) {
     if (a > 0.05 && R() < dt * 14 * a) { const s = ctx.createBufferSource(); s.buffer = grain; s.playbackRate.value = 0.35 + 0.8 * R(); chain(s, F('bandpass', 800 + 2200 * R(), 1.5), G((0.15 + 0.45 * R()) * a), P(R() * 1.6 - 0.8), mix); s.start(t()); }
   }
   /** Something that happens at an instant. */
+  // ---- the Gaze
+  // Its mark taken out: a page turned, and a glint; the world steps back.
+  // Cast: nothing at all, for as long as the picture is red and black. Then a bell, struck once.
+  // The eyes open: a low voice with no words, two notes a hair apart, and a shimmer of glass over it. It is not a
+  // thing attacking: it is a thing waking. Under it, as the weight comes on, a note too low to be more than felt, the
+  // air gone close and dull, and timber and stone complaining.
+  // Its pulse: one great slow drum, lower and louder each time; everything else draws back an instant before it.
+  // The ground giving: rock cracking, and earth torn.
+  // A tap: the bell, half a beat of nothing, one blow with a long tail.
+  // They shut: the voice bends down and is cut off; and the birds and the wind come back by themselves.
+  let stare = null;
+  /** A bell struck once: a few notes that are not in tune with one another, each dying at its own rate. */
+  function bell(at, f, level, to = mix, air = 0.7) {
+    const bus = G(level);
+    send(bus, { air, to });
+    for (const [ratio, lv, lasts] of [[1, 1, 3.2], [2.0, 0.5, 2.4], [2.76, 0.6, 2.0], [4.07, 0.25, 1.5], [5.4, 0.3, 1.1], [8.93, 0.14, 0.7]]) {
+      const o = O('sine', f * ratio), e = G(0);
+      env(e.gain, at, [[0, 0.0001], [0.004, lv * 0.22], [lasts, 0.0001]], true);
+      chain(o, e, bus); o.start(at); o.stop(at + lasts + 0.05);
+    }
+    // (the stroke itself: a knock, short and bright)
+    const k = G(0), kf = F('bandpass', f * 6, 1.2);
+    env(k.gain, at, [[0, 0.0001], [0.002, 0.5], [0.06, 0.0001]], true);
+    chain(noise('white', at, at + 0.08), kf, k, bus);
+  }
+  /** The great drum: a skin struck, a low note that falls, and the room after it. `n`: which beat it is (they grow). */
+  function drum(at, n, level, pan) {
+    const big = Math.min(1, 0.5 + 0.12 * n), bus = G(level * big), f0 = 62 - 4 * Math.min(n, 6);
+    send(chain(bus, P(pan * 0.3)), { air: 0.45, hills: 0.3 });
+    const o = O('sine', f0), e = G(0);
+    env(o.frequency, at, [[0, f0 * 1.7], [0.05, f0], [1.2, f0 * 0.62]], true);
+    env(e.gain, at, [[0, 0.0001], [0.008, 1.1], [0.35, 0.5], [1.5, 0.0001]], true);
+    chain(o, shaper(1.6), e, bus); o.start(at); o.stop(at + 1.6);
+    thud(at, 0.9, 0.7 + 0.08 * n, bus);
+    play('thump', { at, gain: 0.8, rate: 0.62 - 0.03 * Math.min(n, 6), to: bus });
+    play('deep', { at, gain: 0.5, rate: 0.5, to: bus, shape: [[0, 1], [0.9, 0.3], [2.0, 0.001]] });
+  }
+  // What is heard while the eyes are open, over the drum and the breaking (which every one of these keeps). Four to
+  // choose among by ear (`?gs=` on the page's address: pressure, heart, choir, stone, stars; `bell` is what it first
+  // was; `plain`, which is what is played unless another is asked for, is that with its bell and the high shimmer
+  // over it taken away and nothing else changed: the voice, the low note, the drum on each beat, all as they were):
+  //   pressure  no note at all: the air gone close and dull, a rumble felt more than heard that throbs slowly, and
+  //             a stone struck once as they open
+  //   heart     a slow double beat, quicker and deeper as the weight comes on; nothing held between the beats
+  //   choir     men's voices very low, one note and the fifth over it, swelling on each beat; a deep gong as they open
+  //   stone     one great breath drawn in as they open, then stone ground on stone, louder as the weight comes on
+  //   stars     the weight of the stars coming down. Made of the game's recordings of great blows (a cinematic hit, a
+  //             dark impact, a deep explosion, one far off in the hills), not of notes made here. As they open: all of
+  //             them at once, and a note that falls two octaves and more. Held: the ground shaking, a long explosion's
+  //             tail turned low, and a sound that is always falling and never arrives (four notes an octave apart,
+  //             each going down, each fading in at the top and out at the bottom). Each beat: the blows again, lower
+  //             every time, with the falling note; everything else is drawn right back for it.
+  const gazeTheme = (() => { try { return new URLSearchParams(location.search).get('gs') || 'plain'; } catch { return 'plain'; } })();
+  function gazeWakeAs(theme, place) {
+    const at = t(), { pan, near } = hear(place), level = 0.42 + 0.58 * near;
+    const bus = G(0), out = G(level * 0.8), stuff = [];
+    chain(bus, out, P(pan * 0.35), mix); chain(out, G(0.5), roomIn);
+    env(bus.gain, at, [[0, 0], [0.5, 1]]);
+    const keep = (o) => { stuff.push(o); return o; };
+    // under all of them: a note too low to be more than felt, a hair off from itself in each ear; and what is built, complaining
+    const subG = G(0); [[41, -0.7], [41.5, 0.7]].forEach(([f, side]) => { const o = keep(O('sine', f)); chain(o, P(side), subG); o.start(at); }); subG.connect(bus);
+    const stressG = G(0); for (const l of [play('stress', { at, loop: true, rate: 0.5, to: stressG }), play('grind', { at, loop: true, rate: 0.45, to: stressG }), play('quake', { at, loop: true, rate: 0.6, low: 240, to: stressG })]) if (l) keep(l);
+    stressG.connect(bus);
+    const under = (sv, bore, now) => { subG.gain.setTargetAtTime(0.16 + 0.26 * sv, now, 0.1); stressG.gain.setTargetAtTime(Math.min(1, bore / 80) * (0.18 + 0.3 * sv), now, 0.25); };
+    const clack = () => { play('knock', { at, gain: 0.9 * level, rate: 0.42, air: 0.5 }); play('rockhit', { at, gain: 0.6 * level, rate: 0.55, air: 0.4 }); thud(at, 0.7 * level, 0.5, mix); };
+    const v = { bus, pan, level, n: 0, stuff, feed: under, swell: null };
+    if (theme === 'stars') {
+      const fall = (when, from, to, lasts, lv) => { const o = O('triangle', from), e = G(0); env(o.frequency, when, [[0, from], [lasts, to]], true); env(e.gain, when, [[0, 0.0001], [0.02, lv], [lasts * 0.7, lv * 0.5], [lasts, 0.0001]], true); chain(o, shaper(2), e); send(e, { air: 0.5, hills: 0.3 }); o.start(when); o.stop(when + lasts + 0.05); };
+      const blows = (when, n, lv) => {
+        const low = Math.min(n, 6);
+        play('cuthit', { at: when, gain: 0.95 * lv, rate: 0.8 - 0.04 * low, pan: pan * 0.3, air: 0.5, hills: 0.3 });
+        play('dark', { at: when, gain: 0.8 * lv, rate: 0.75 - 0.03 * low, pan: pan * 0.3, air: 0.4 });
+        play('deep', { at: when + 0.03, gain: 0.6 * lv, rate: 0.7, air: 0.3, hills: 0.3 });
+        play('thunder', { at: when, gain: 0.5 * lv, rate: 0.7, pan: pan * 0.4, air: 0.5 });
+        play('far', { at: when + 0.35, gain: 0.5 * lv, rate: 0.8, hills: 0.6 });
+        fall(when, 190 - 12 * low, 34, 1.3 + 0.12 * low, 0.5 * lv);
+      };
+      blows(at, 0, level); play('slam', { at, gain: 0.8 * level, rate: 0.5, air: 0.4 });
+      // held: the ground shaking, and a long explosion's tail, low
+      const bedG = G(0); for (const l of [play('quake', { at, loop: true, rate: 0.85, to: bedG }), play('tail', { at, loop: true, rate: 0.5, to: bedG })]) if (l) keep(l);
+      bedG.connect(bus);
+      // and what is always falling: four notes an octave apart, each going down
+      const N = 4, TOP = 440, TURN = 7, fallG = G(0), notes = [];
+      for (let i = 0; i < N; i++) for (const off of [0, 5]) { const o = keep(O('triangle', TOP)), g = G(0); o.detune.value = off; chain(o, g, fallG); o.start(at); notes.push({ o, g, i }); }
+      chain(fallG, shaper(1.5), F('lowpass', 1200, 0.7), bus); chain(fallG, G(0.8), roomIn);
+      v.feed = (sv, bore, now) => {
+        under(sv, bore, now);
+        bedG.gain.setTargetAtTime(0.35 + 0.5 * sv, now, 0.2);
+        fallG.gain.setTargetAtTime(now > at + 0.6 ? 0.2 + 0.3 * sv : 0, now, 0.3);
+        for (const nt of notes) { const pos = (((now - at) / TURN + nt.i) % N) / N; nt.o.frequency.setTargetAtTime(TOP * 2 ** (-N * pos), now, 0.02); nt.g.gain.setTargetAtTime(Math.sin(Math.PI * pos) ** 2 * 0.5, now, 0.02); }
+      };
+      v.swell = (when) => { blows(when, v.n = (v.n ?? 0) + 1, level); bus.gain.cancelScheduledValues(when); bus.gain.setTargetAtTime(0.25, when, 0.01); bus.gain.setTargetAtTime(1, when + 0.3, 0.35); };
+    } else if (theme === 'pressure') {
+      clack();
+      // the air gone close: noise kept very low, and a rumble under it that comes and goes slowly
+      const airF = F('lowpass', 220, 0.7), airG = G(0), air = keep(noise('pink', at)); chain(air, airF, airG, bus);
+      const rumF = F('lowpass', 70, 1.1), rumG = G(0), rum = keep(noise('brown', at)), throb = keep(O('sine', 0.45)), throbG = G(0); chain(rum, rumF, shaper(2), rumG, bus); chain(throb, throbG, rumG.gain); throb.start(at);
+      v.feed = (sv, bore, now) => { under(sv, bore, now); airG.gain.setTargetAtTime(0.14 + 0.3 * sv, now, 0.1); airF.frequency.setTargetAtTime(220 - 110 * sv, now, 0.1); rumG.gain.setTargetAtTime(0.5 + 0.9 * sv, now, 0.15); throbG.gain.setTargetAtTime(0.2 + 0.35 * sv, now, 0.2); throb.frequency.setTargetAtTime(0.45 + 0.5 * sv, now, 0.3); };
+    } else if (theme === 'heart') {
+      play('thump', { at, gain: 0.8 * level, rate: 0.5, air: 0.3 });
+      // a double beat, each a low note that falls: scheduled a beat ahead, quicker and deeper as the weight comes on
+      let next = at + 0.5;
+      const beat = (when, lv, f0) => { for (const [d, k] of [[0, 1], [0.16, 0.7]]) { const o = O('sine', f0), e = G(0); env(o.frequency, when + d, [[0, f0 * 1.6], [0.06, f0], [0.3, f0 * 0.7]], true); env(e.gain, when + d, [[0, 0.0001], [0.012, lv * k], [0.3, 0.0001]], true); chain(o, shaper(1.4), e, bus); o.start(when + d); o.stop(when + d + 0.4); } };
+      v.feed = (sv, bore, now) => { under(sv, bore, now); if (now > next - 0.1) { beat(next, 0.9 + 0.9 * sv, 58 - 14 * sv); next += 1.15 - 0.6 * sv; } };
+    } else if (theme === 'choir') {
+      // a gong, only its low notes
+      { const g = G(0.9 * level); send(g, { air: 0.8 }); for (const [ratio, lv, lasts] of [[1, 1, 5], [2.0, 0.45, 3.5], [2.76, 0.3, 2.4]]) { const o = O('sine', 55 * ratio), e = G(0); env(e.gain, at, [[0, 0.0001], [0.01, lv * 0.5], [lasts, 0.0001]], true); chain(o, e, g); o.start(at); o.stop(at + lasts + 0.05); } thud(at, 0.6 * level, 0.8, mix); }
+      // men's voices, low: rough notes heard through the two gaps a mouth saying "oh" makes, nothing above them
+      const src = G(1), voiceG = G(0), top = F('lowpass', 900, 0.7);
+      [[65.4, 1], [65.9, 1], [64.9, 0.8], [98, 0.55], [98.5, 0.45], [130.8, 0.2]].forEach(([f, lv], i) => { const o = keep(O('sawtooth', f)), vib = keep(O('sine', 4.3 + 0.37 * i)), vg = G(f * 0.004); chain(vib, vg, o.frequency); vib.start(at); chain(o, G(lv), src); o.start(at); });
+      for (const [f, q, lv] of [[330, 6, 1], [620, 7, 0.55]]) chain(src, F('bandpass', f, q), G(lv), top);
+      chain(top, voiceG, bus); chain(voiceG, G(1.4), roomIn);
+      env(voiceG.gain, at, [[0, 0], [1.2, 0.5]]);
+      v.feed = (sv, bore, now) => { under(sv, bore, now); if (now > at + 1.3) voiceG.gain.setTargetAtTime(0.5 + 0.7 * sv, now, 0.25); };
+      v.swell = (when) => { voiceG.gain.cancelScheduledValues(when); voiceG.gain.setTargetAtTime(2.0, when, 0.05); voiceG.gain.setTargetAtTime(0.9, when + 0.25, 0.4); };
+    } else {
+      // a breath drawn in: air through a narrowing gap, rising, and cut off
+      { const f = F('bandpass', 300, 1.4), g = G(0), n1 = noise('pink', at, at + 1.0); env(f.frequency, at, [[0, 260], [0.85, 1500]], true); env(g.gain, at, [[0, 0.0001], [0.6, 1.3 * level], [0.85, 0.9 * level], [0.9, 0.0001]], true); chain(n1, f, g); send(g, { air: 0.5 }); }
+      play('knock', { at: at + 0.9, gain: 0.8 * level, rate: 0.42, air: 0.5 }); play('rockhit', { at: at + 0.9, gain: 0.6 * level, rate: 0.55, air: 0.4 });
+      // stone ground on stone
+      const grindG = G(0); for (const l of [play('grind', { at: at + 0.9, loop: true, rate: 0.3, to: grindG }), play('icescrape', { at: at + 0.9, loop: true, rate: 0.28, low: 900, to: grindG }), play('creaks', { at: at + 0.9, loop: true, rate: 0.4, to: grindG })]) if (l) keep(l);
+      chain(grindG, F('lowpass', 1400, 0.7), bus);
+      v.feed = (sv, bore, now) => { under(sv, bore, now); grindG.gain.setTargetAtTime(now > at + 0.9 ? 0.35 + 0.8 * sv : 0, now, 0.2); };
+    }
+    stare = v;
+  }
+  function gazeWake(place) {
+    if (stare) gazeEnd(0.05);
+    if (gazeTheme !== 'bell' && gazeTheme !== 'plain') { gazeWakeAs(gazeTheme, place); return; }
+    const bells = gazeTheme === 'bell';
+    const at = t(), { pan, near } = hear(place), level = 0.42 + 0.58 * near;
+    if (bells) { bell(at, 196, 0.9 * level); play('glint', { at, gain: 0.3 * level, rate: 0.7, air: 0.6 }); }
+    // (without the bell, the eyes open on a single low blow)
+    else { thud(at, 0.8 * level, 0.9, mix); play('thump', { at, gain: 0.7 * level, rate: 0.55, air: 0.3 }); }
+    const bus = G(0), out = G(level * 0.7);
+    chain(bus, out, P(pan * 0.35), mix); chain(out, G(0.8), roomIn);
+    env(bus.gain, at, [[0, 0], [0.9, 1]]);
+    // the voice: two rough notes a hair apart, heard only through the three gaps a mouth makes; they open as the weight comes on
+    const voiceG = G(0.5), src = G(1), saws = [98, 98.6, 147.2].map((f, i) => { const o = O('sawtooth', f); chain(o, G(i === 2 ? 0.35 : 1), src); o.start(at); return o; });
+    const gaps = [[360, 9, 1], [820, 11, 0.55], [2500, 14, 0.2]].map(([f, q, lv]) => { const band = F('bandpass', f, q); chain(src, band, G(lv), voiceG); return { band, f }; });
+    const breath = O('sine', 0.13), breathG = G(0.12); chain(breath, breathG, voiceG.gain); breath.start(at);
+    voiceG.connect(bus);
+    // the shimmer over it: high thin notes that waver, mostly in the room
+    const shimG = G(0), shim = [1568, 2093, 2794].map((f, i) => { const o = O('sine', f), g = G(0.3), l = O('sine', 0.21 + 0.13 * i); chain(l, G(0.3), g.gain); l.start(at); chain(o, g, shimG); o.start(at); return [o, l]; }).flat();
+    if (bells) { chain(shimG, G(0.5), bus); chain(shimG, G(2.5), roomIn); }
+    // under it: a note too low to be more than felt, a hair off from itself in each ear
+    const subG = G(0), subs = [[41, -0.7], [41.5, 0.7]].map(([f, side]) => { const o = O('sine', f); chain(o, P(side), subG); o.start(at); return o; });
+    subG.connect(bus);
+    // the air gone close: noise, kept low
+    const airF = F('lowpass', 260, 0.7), airG = G(0), air = noise('pink', at);
+    chain(air, airF, airG, bus);
+    // timber and stone under load (recordings, well below their pitch)
+    const stressG = G(0), loops = [play('stress', { at, loop: true, rate: 0.5, to: stressG }), play('grind', { at, loop: true, rate: 0.45, to: stressG }), play('quake', { at, loop: true, rate: 0.6, low: 240, to: stressG })].filter(Boolean);
+    stressG.connect(bus);
+    stare = { bus, voiceG, saws, gaps, shimG, subG, airF, airG, stressG, pan, level, n: 0, stuff: [...saws, breath, ...shim, ...subs, air, ...loops] };
+  }
+  /** Each frame while they are open: how strong it is (0 to 1), and how many pieces of buildings it bears on. */
+  function gazeFeed(s, bore) {
+    const v = stare, at = t(), c = 0.1;
+    if (v.feed) { v.feed(s, bore, at); return; }
+    v.voiceG.gain.setTargetAtTime(0.5 + 0.6 * s, at, c);
+    for (const g of v.gaps) g.band.frequency.setTargetAtTime(g.f * (1 + 0.35 * s), at, 0.2);
+    for (const o of v.saws) o.detune.setTargetAtTime(-90 * s, at, 0.3);
+    v.shimG.gain.setTargetAtTime(0.07 + 0.07 * s, at, c);
+    v.subG.gain.setTargetAtTime(0.16 + 0.26 * s, at, c);
+    v.airG.gain.setTargetAtTime(0.1 + 0.2 * s, at, c); v.airF.frequency.setTargetAtTime(260 - 120 * s, at, c);
+    // (the strain: low between the beats, and up with each)
+    { const k = v.hitAt ? Math.exp(-Math.max(0, at - v.hitAt) / 0.4) : 0; v.stressG.gain.setTargetAtTime(Math.min(1, bore / 80) * (0.18 + 0.3 * s) * (0.3 + 2.2 * k), at, 0.04); }
+  }
+  /** They shut: the voice bends down and is cut off. */
+  function gazeEnd(fade = 0.45) {
+    const v = stare, at = t();
+    if (!v) return;
+    for (const o of v.saws ?? []) { o.detune.cancelScheduledValues(at); o.detune.setTargetAtTime(-1400, at, fade / 2.5); }
+    v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3);
+    for (const x of v.stuff) x.stop(at + fade * 2 + 0.1);
+    stare = null;
+  }
+  function gazeCue(o) {
+    const at = t();
+    if (o.what === 'mark') { play('page', { at, gain: 0.5, to: head }); play('glint', { at: at + 0.05, gain: 0.16, rate: 1.3, air: 0.5 }); return; }
+    // (cast: the world steps right back, and there is nothing, for as long as the picture is red and black)
+    if (o.what === 'open') { duck(at, 0.04, 0.3); return; }
+    if (o.what === 'end') { gazeEnd(0.3); return; }
+    const { pan, near } = hear(o.p), level = 0.42 + 0.58 * near;
+    if (o.what === 'wake') { gazeWake(o.p); return; }
+    if (o.what === 'pulse') {
+      // (everything else draws back an instant before it)
+      const n = o.n ?? 1, when = at + 0.02;
+      duck(at, 0.3, 0.22);
+      // (where the Gaze's own blast is struck for the beat (music.js), the drum is not)
+      if (!o.blast) drum(when, n, level, pan);
+      stare?.swell?.(when);
+      // What is under it is heard to be crushed on the beat itself, as much as there is of it: what is built (stone
+      // and brick broken, and its timber), and trees (wood snapping, leaves). And the strain of it all, which is there
+      // the whole time, surges with the beat and sinks back after it (`gazeFeed`).
+      const built = Math.min(1, (o.bore ?? 0) / 400), spent = n > 5 ? 0.55 : 1;
+      if (o.bore > 12) {
+        play('bricks', { at: when, gain: (0.45 + 0.5 * built) * spent * level, rate: 0.85 - 0.03 * Math.min(n, 5), pan: pan * 0.4, air: 0.3 });
+        play('rubble', { at: when + 0.03, gain: (0.4 + 0.4 * built) * spent * level, rate: 0.8, pan: pan * 0.4, air: 0.3 });
+        play('creaks', { at: when, gain: (0.3 + 0.3 * built) * spent * level, rate: 0.7, pan: pan * 0.4, air: 0.3, shape: [[0, 1], [0.5, 0.5], [1.1, 0.001]] });
+      }
+      if (o.trees > 0) {
+        play('snap', { at: when, gain: 0.7 * spent * level, rate: 0.7, pan: pan * 0.4, air: 0.3 });
+        play('crack', { at: when + 0.04, gain: 0.5 * spent * level, rate: 0.6, pan: pan * 0.4, air: 0.3 });
+        play('leaves', { at: when + 0.05, gain: 0.5 * spent * level, pan: pan * 0.4, air: 0.3, shape: [[0, 1], [0.6, 0.5], [1.4, 0.001]] });
+      }
+      if (stare) stare.hitAt = when;
+      return;
+    }
+    if (o.what === 'crack') { play('crack', { at, gain: 0.35 * level, rate: 0.7 + 0.5 * R(), pan: pan * 0.5 + (R() - 0.5) * 0.6, air: 0.3 }) ?? play('rockhit', { at, gain: 0.3 * level, rate: 0.8, pan: pan * 0.5, air: 0.3 }); return; }
+    if (o.what === 'ground') {
+      const deep = Math.min(1, (o.depth ?? 1) / 1.6);
+      play('rockbreak', { at, gain: (0.4 + 0.4 * deep) * level, rate: 0.8, pan: pan * 0.4, air: 0.3 });
+      play('rockup', { at: at + 0.08, gain: (0.3 + 0.3 * deep) * level, rate: 0.7, pan: pan * 0.4, air: 0.3 });
+      play('dust', { at: at + 0.5, gain: 0.4 * level, pan: pan * 0.3, air: 0.2 });
+      return;
+    }
+    if (o.what === 'shut') {
+      gazeEnd(o.stomp ? 0.2 : 0.45);
+      const g = G(level); send(chain(g, P(pan * 0.4)), { air: 0.4, hills: 0.4 });
+      if (o.stomp) {
+        // one blow, half a beat after the bell, with a long tail
+        const when = at + 0.12;
+        duck(at, 0.25, 0.2);
+        drum(when, 5, level, pan);
+        play('slam', { at: when, gain: 0.9, rate: 0.5, to: g });
+        play('boom', { at: when, gain: 0.5, rate: 0.6, low: 500, to: g, shape: [[0, 1], [1.4, 0.3], [3.2, 0.001]] });
+        if (o.bore > 12) play('bricks', { at: when + 0.1, gain: 0.6, rate: 0.85, to: g });
+      } else {
+        thud(at, 1.0, 1.2, g);
+        play('slam', { at, gain: 0.6, rate: 0.45, to: g });
+        if (o.bore > 12) play('rubble', { at: at + 0.08, gain: 0.5, rate: 0.7, to: g });
+      }
+    }
+  }
+  // ---- Smite
+  // Gathered: a crackle, nearer and quicker the longer it is held, over a low hum. Thrown: one sharp stroke. Then
+  // nothing at all, for the length of a held breath. Then the sky's answer: thunder at the place, a blow with a long
+  // tail, and it rolling back from the hills; and the forks after it, each a crack.
+  // ---- Earth's dragons: recordings of wood and of beasts. Many go at once (eight dragons, three bursts each, and
+  // hundreds of timbers), so every kind is thinned: the more of it just now, the quieter the next; and the small
+  // ones (creaks, cracks, timbers landing) are let through only so often, each at its own pitch.
+  const dg = { then: {}, crowd: {}, last: 0 };
+  /** How many of this kind have just gone, fading over `lasts` s; this one is then counted too. */
+  const crowd = (kind, at, lasts) => { const c = dg.crowd[kind] ?? (dg.crowd[kind] = { n: 0, at }); c.n *= Math.exp(-Math.max(0, at - c.at) / lasts); c.at = at; return c.n++; };
+  /** Whether this kind may sound again yet: no nearer together than `every` s. */
+  const due = (kind, at, every) => { if (at - (dg.then[kind] ?? -9) < every) return false; dg.then[kind] = at; return true; };
+  /** Vermilion: pmar's sounds for it (a crack as it is loosed, a boom and broken rock where it bursts), made to bear eight a second. */
+  function vermilionCue(o) {
+    const at = t();
+    if (o.what === 'shot') {
+      // (one for each press: low and round, each a little higher than the one before, and the eighth the fullest)
+      const n = o.n ?? 1, last = n >= 8;
+      play('wardzap', { at, gain: last ? 0.36 : 0.2 + 0.012 * n, rate: 0.82 + 0.035 * n + 0.04 * (R() - 0.5), low: last ? 7000 : 4200, to: head, shape: [[0, 1], [0.12, 0.5], [0.4, 0.001]] })?.stop(at + 0.45);
+      return;
+    }
+    // (vermilion.js also tells of the eighth coming and of the eight ready again: nothing is heard for those)
+    if (o.what !== 'burst') return;
+    // (its burst: fewer and lower the more of them have just gone, but for the last, which is whole)
+    const { pan, near } = hear(o), c = crowd('vermilion', at, 0.5), k = (0.35 + 0.65 * near) / Math.sqrt(1 + 0.6 * c);
+    play('boom', { at, gain: (o.last ? 0.8 : 0.5) * k, rate: (o.last ? 1 : 1.25) + 0.15 * (R() - 0.5), pan: pan * 0.5, air: 0.3 });
+    if (o.last || due('redrock', at, 0.16)) play('rockbreak', { at, gain: (o.last ? 0.5 : 0.3) * k, rate: 0.9 + 0.3 * R(), pan: pan * 0.5, air: 0.3 });
+  }
+  function dragonCue(o) {
+    const at = t(), { pan, near } = hear(o), lv = 0.4 + 0.6 * near;
+    if (o.what === 'loose') {
+      // one roar for all of them, deep, as the ground begins to go
+      const many = Math.min(1, (o.n ?? 1) / 8);
+      // (near its own pitch and with its bottom taken off, or it is one more rumble among the rest and no voice; and a
+      // screech over it, which is what is heard of a roar from far off)
+      play('dgroar', { at: at + 0.04, gain: 0.85 + 0.15 * many, rate: 0.95, high: 110, pan: pan * 0.3, air: 0.4, hills: 0.5, shape: [[0, 0.5], [0.1, 1], [0.5, 0.9], [0.85, 0.4], [1.6, 0.25], [3, 0.05]] });
+      play('dgscreech', { at: at + 0.1, gain: 0.5 + 0.15 * many, rate: 0.62, low: 5000, pan: pan * 0.3, air: 0.5, hills: 0.5 });
+      return;
+    }
+    if (o.what === 'rise') {
+      // it breaks out: the weight of it, and heavy wood cracking over a rumble
+      const k = 1 / Math.sqrt(1 + crowd('rise', at, 0.5));
+      play('thump', { at, gain: 0.7 * lv * k, rate: 0.45 });
+      play('dgcrack', { at, gain: 0.65 * lv * k, rate: 0.8 + 0.3 * R(), pan: pan * 0.6, air: 0.2, shape: [[0, 1], [0.2, 0.7], [0.5, 0.22], [1.2, 0.08], [2.4, 0.02]] });
+      if (due('split', at, 0.22)) play('dgtear', { at: at + 0.03, gain: 0.22 * lv, rate: 0.45 + 0.15 * R(), pan, low: 3200, air: 0.3 });
+      return;
+    }
+    if (o.what === 'coil') {
+      // it gathers: air drawn in, ending on the burst; and now and then its wood creaking up to the snap
+      const eta = Math.min(0.6, Math.max(0.1, o.eta ?? 0.3));
+      if (due('draw', at, 0.1)) { const r = 0.9 + 0.25 * R(); play('dgrush', { at: at + Math.max(0, eta - 0.53 / r), from: Math.max(0, 0.53 - eta * r), rev: true, gain: 0.34 * lv, rate: r, pan }); }
+      if (due('creak', at, 0.3)) { const r = 0.68 + 0.2 * R(); play('dgcreak', { at: at + Math.max(0, eta - 0.45 / r), from: Math.max(0, 0.45 - eta * r), gain: 0.4 * lv, rate: r, pan, low: 2800, air: 0.2 }); }
+      return;
+    }
+    if (o.what === 'burst') {
+      const kn = o.kn ?? 1, c = crowd('burst', at, 0.22), last = kn >= 3, big = o.big ?? 1;
+      const g = G((lv * big) / Math.sqrt(1 + c)); send(chain(g, P(pan * 0.7)), { air: 0.35, hills: 0.45 });
+      // the blow, at once and deeper each time (and a knock an octave up, for where the depth of it is not heard); its
+      // ring of air clapping. When many burst together, only so many get these: the rest are air alone.
+      if (due('blow', at, 0.1)) {
+        const r = 0.98 - 0.07 * kn + 0.1 * R();
+        play('dgpunch', { at, gain: 1.0, rate: r, to: g }); play('dgpunch', { at, gain: 0.4, rate: r * 1.9, to: g });
+        play('dgclap', { at, from: 0.1, gain: 0.8, rate: 0.85 + 0.3 * R(), to: g, shape: [[0, 1], [0.22, 0.6], [0.5, 0.2], [1.3, 0.03]] });
+      }
+      // the air thrown aside, and it tearing away: longest and lowest on its last, into the dive
+      play('dgrush', { at: at + 0.015, gain: 0.7, rate: 0.8 + 0.25 * R(), to: g });
+      play('dgwhoosh', { at, gain: last ? 0.9 : 0.5, rate: last ? 0.78 + 0.1 * R() : 1.05 + 0.3 * R(), to: g, shape: last ? null : [[0, 1], [0.25, 0.7], [0.5, 0.15], [1.2, 0.02]] });
+      // its roar with it, short: not every dragon's every time, when many go together
+      if (due('bark', at, 0.22)) {
+        play('dgbark', { at: at + 0.02, gain: 0.8 * lv * big, rate: 0.85 + 0.2 * R(), high: 120, pan: pan * 0.7, air: 0.4, hills: 0.4, shape: [[0, 1], [0.45, 0.85], [0.75, 0.25], [1.2, 0.02]] });
+        play('dgshout', { at: at + 0.02, gain: 0.5 * lv * big, rate: 0.7 + 0.15 * R(), pan: pan * 0.7, air: 0.4 });
+        // (and on its last, into the dive, it screams)
+        if (last) play('dgscreech', { at: at + 0.03, gain: 0.55 * lv, rate: 0.72 + 0.1 * R(), low: 5000, pan: pan * 0.7, air: 0.5, hills: 0.4 });
+        if (c < 0.5) play('dgsub', { at: at + 0.03, gain: 0.15 * lv, rate: 0.6 + 0.1 * R(), shape: [[0, 1], [0.3, 0.6], [0.55, 0.08], [1, 0.01]] });
+      }
+      return;
+    }
+    if (o.what === 'strike') {
+      const k = 1 / Math.sqrt(1 + crowd('strike', at, 0.3));
+      play('boom', { at, gain: k, rate: 0.75 }); play('slam', { at, gain: 0.9 * k, rate: 0.5 });
+      // (wood driven in, where a pillar is stone breaking)
+      play('dgsmash', { at, gain: 0.95 * k, rate: 0.68 + 0.15 * R(), pan: pan * 0.5, air: 0.4, hills: 0.3 });
+      play('dgdebris', { at: at + 0.04, gain: 0.6 * k, rate: 0.75 + 0.2 * R(), pan: pan * 0.5, air: 0.3 });
+      return;
+    }
+    if (o.what === 'crumble') {
+      const k = lv / Math.sqrt(1 + crowd('crumble', at, 0.4));
+      play('dgcrush', { at, gain: 0.45 * k, rate: 0.55 + 0.15 * R(), pan, low: 3600, air: 0.3 });
+      play('dgtear', { at: at + 0.07 + 0.08 * R(), gain: 0.3 * k, rate: 0.45 + 0.15 * R(), pan, low: 3200, air: 0.3 });
+      return;
+    }
+    if (o.what === 'land') {
+      // a timber comes down: one of four heavy landings, never the same twice running, and lighter wood among them
+      // (hundreds come down when eight dragons break: together they are a rumble under what is still going on, never over it)
+      if (!due('land', at, 0.11)) return;
+      const k = lv / (1 + 0.45 * crowd('land', at, 0.6));
+      let n; do n = 1 + Math.floor(R() * 4); while (n === dg.last);
+      dg.last = n;
+      play(`dgland${n}`, { at, gain: 0.34 * k, rate: 0.9 + 0.5 * R(), pan, air: 0.25 });
+      if (R() < 0.35) play('dgclatter', { at: at + 0.02, gain: 0.28 * k, rate: 0.6 + 0.3 * R(), pan, low: 4000 });
+    }
+  }
+
+  let wrathHum = null;
+  function smiteCue(o) {
+    const at = t();
+    if (o.what === 'gather') {
+      if (wrathHum) return;
+      const g = G(0); send(g, { air: 0.3 });
+      env(g.gain, at, [[0, 0], [0.4, 0.5]]);
+      const hum = play('wardhum', { at, loop: true, rate: 0.55, to: g }), buzz = play('shock', { at, loop: true, rate: 0.6, gain: 0.5, to: g });
+      wrathHum = { g, stuff: [hum, buzz].filter(Boolean) };
+      return;
+    }
+    if (o.what === 'crackle') { const h = o.heat ?? 0; play('zap', { at, gain: 0.25 + 0.4 * h, rate: 0.7 + 0.5 * R(), pan: R() - 0.5, air: 0.3 }); if (wrathHum) wrathHum.g.gain.setTargetAtTime(0.5 + 0.9 * h, at, 0.2); return; }
+    const hum = () => { if (!wrathHum) return; const w = wrathHum; wrathHum = null; w.g.gain.cancelScheduledValues(at); w.g.gain.setTargetAtTime(0, at, 0.03); for (const x of w.stuff) x.stop(at + 0.3); };
+    if (o.what === 'end') { hum(); return; }
+    const { pan, near } = hear(o.p), level = 0.5 + 0.5 * near, m = o.might ?? 0.5;
+    if (o.what === 'throw') {
+      hum();
+      play('zap', { at, gain: 1.0, rate: 0.85, to: head }); play('thunder', { at, gain: 0.7 * level, rate: 1.25, pan: pan * 0.4, air: 0.4 }); play('swoosh', { at, gain: 0.5, rate: 1.4, to: head });
+      return;
+    }
+    if (o.what === 'plant') {
+      // (it goes into the ground: a crack, and a blow under it)
+      const g = G(level * (0.6 + 0.4 * m)); send(chain(g, P(pan * 0.3)), { air: 0.4 });
+      play('thunder', { at, gain: 0.8, rate: 1.3, to: g }); play('slam', { at, gain: 0.7, rate: 0.7, to: g }); play('zap', { at, gain: 0.7, rate: 0.6, to: g });
+      thud(at, 0.7, 0.8, g);
+      return;
+    }
+    if (o.what === 'strike') {
+      const g = G(level * (0.7 + 0.5 * m)); send(chain(g, P(pan * 0.3)), { air: 0.5, hills: 0.5 });
+      play('thunder', { at, gain: 1.0, rate: 0.6 - 0.12 * m, to: g }); play('thunder', { at: at + 0.05, gain: 0.8, rate: 0.9, to: g });
+      play('boom', { at, gain: 0.8 + 0.3 * m, rate: 0.7 - 0.15 * m, to: g }); play('deep', { at: at + 0.02, gain: 0.7 + 0.3 * m, rate: 0.75, to: g });
+      play('slam', { at, gain: 0.8, rate: 0.5, to: g }); play('shock', { at, gain: 0.7, rate: 0.5, to: g });
+      play('tail', { at: at + 0.1, gain: 0.5 + 0.4 * m, rate: 0.8, to: g, shape: [[0, 1], [2.5, 0.4], [6, 0.001]] });
+      play('far', { at: at + 0.5, gain: 0.5 + 0.4 * m, rate: 0.75, hills: 0.7 });
+      thud(at, 1.1, 1.3, g);
+      if (m > 0.4) play('rubble', { at: at + 0.15, gain: 0.5 * m, rate: 0.8, to: g });
+      return;
+    }
+    if (o.what === 'fork') { play('zap', { at, gain: 0.5 * level, rate: 0.55 + 0.5 * R(), pan: pan * 0.4 + (R() - 0.5) * 0.8, air: 0.4 }); if (R() < 0.5) play('thunder', { at, gain: 0.3 * level, rate: 1.1 + 0.5 * R(), pan: (R() - 0.5), air: 0.4 }); }
+  }
   let bite = null;
   const wards = { you: null, foe: null };
   let cleaveDraw = null, domainHum = null, domainCut = 0, domainWater = null, domainPlash = 0;
@@ -985,13 +1377,16 @@ export function createSound({ offline = 0 } = {}) {
 
   // ---- Zenith (zenith.js): a fire burning over the staff, louder and lower the bigger it is; the leap; the throw;
   // the landing. Recordings the other spells have, until it has its own. ----
+  // (dulled with the world while time is stopped (timeFeed): what burns goes by `sunOut`, what is felt in the head by `sunHead`)
+  const sunOut = G(1), sunEars = F('lowpass', 20000, 0.5), sunHead = G(1), sunHeadEars = F('lowpass', 20000, 0.5);
+  chain(sunOut, sunEars, pre); chain(sunHead, sunHeadEars, head);
   let sun = null;
   function sunShut(fade = 0.3) { if (!sun) return; const at = t(), v = sun; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) s?.stop(at + fade * 2 + 0.1); sun = null; }
   function sunFeed(z) {
     const at = t(), ph = z.phase, on = ph === 'form' || ph === 'rise' || ph === 'aloft' || ph === 'flight';
     if (on && !sun) {
       const bus = G(1), stuff = [];
-      chain(bus, pre); chain(bus, G(0.25), roomIn);
+      chain(bus, sunOut); chain(bus, G(0.25), roomIn);
       const loop = (name, rate) => { const g = G(0), s = play(name, { at, loop: true, rate, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
       sun = { bus, stuff, fire: loop('firetex', 0.8), wind: loop('firewind', 0.7), stove: loop('stove', 0.9), low: loop('quake', 0.7) };
     }
@@ -1003,6 +1398,77 @@ export function createSound({ offline = 0 } = {}) {
     sun.stove.g.gain.setTargetAtTime(0.5 * (1 - k), at, c);
     sun.low.g.gain.setTargetAtTime(0.45 * k, at, c);
     if (sun.fire.s) sun.fire.s.playbackRate.setTargetAtTime(0.9 - 0.3 * k, at, 0.3);
+  }
+  // ---- the Sun That Walks's own sun, while it is off his neck or in his hands (thrown, clapped, crushed) ----
+  // A moan of fire: the singularity's howl (a wind slowed, heard only through three narrow gaps that waver), made of a
+  // fire's wind in place of the wind's. Under it coals, the fire itself, and the ground. Recordings only. It comes
+  // from where his sun is: louder the nearer and the bigger it is, and lower, with iron groaning, once it is black.
+  let tsun = null;
+  function titanSunShut(fade = 0.6) { if (!tsun) return; const at = t(), v = tsun; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) { try { s?.stop(at + fade * 2 + 0.1); } catch { /* it had ended */ } } tsun = null; }
+  function titanSunFeed(z) {
+    const at = t();
+    if (z?.on && !tsun) {
+      const bus = G(0), pan = P(0), stuff = [];
+      chain(bus, pan, sunOut); chain(bus, G(0.3), roomIn);
+      const loop = (name, rate, low = 0) => { const g = G(0), s = play(name, { at, loop: true, rate, low, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
+      const moanIn = G(7), moanG = G(0), src = play('firewind', { at, loop: true, rate: 0.45, to: moanIn });
+      if (src) stuff.push(src);
+      const bands = [110, 155.6, 233.1].map((f, i) => { const band = F('bandpass', f, 14), l = O('sine', 0.11 + 0.07 * i); chain(l, G(f * 0.06), band.frequency); l.start(at); stuff.push(l); chain(moanIn, band, moanG); return { band, f }; });
+      moanG.connect(bus);
+      tsun = { bus, pan, stuff, bands, moanG, coals: loop('stove', 0.8), fire: loop('firetex', 0.7), low: loop('quake', 0.55, 220), groan: loop('stress', 0.42) };
+    }
+    if (!tsun) return;
+    if (!z?.on) { titanSunShut(0.6); return; }
+    const h = hear(z), k = Math.min(1, Math.max(0, z.k)), dark = z.dark ? 1 : 0, c = 0.15;
+    tsun.bus.gain.setTargetAtTime(0.2 + 0.8 * h.near * h.near, at, 0.2);
+    tsun.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, h.pan * 0.8)), at, 0.1);
+    tsun.moanG.gain.setTargetAtTime(0.5 + 0.7 * k, at, c);
+    for (const b of tsun.bands) b.band.frequency.setTargetAtTime(b.f * (0.85 + 0.55 * k) * (1 - 0.35 * dark), at, 0.4);
+    tsun.coals.g.gain.setTargetAtTime(0.5, at, c);
+    tsun.fire.g.gain.setTargetAtTime(0.3 + 0.5 * k, at, c);
+    tsun.low.g.gain.setTargetAtTime(0.4 * k + 0.3 * dark, at, c);
+    tsun.groan.g.gain.setTargetAtTime(0.6 * dark, at, 0.3);
+  }
+  // ---- the body of the Sun That Walks: never silent. Coals, a low fire and the ground under him, from where he
+  // stands, louder the nearer he is and the further he is worn down; and rock grinding while he moves hard.
+  // Recordings only (what the fires and the falling rock of the meadow are already made of).
+  let tbody = null;
+  function titanBodyShut(fade = 0.8) { if (!tbody) return; const at = t(), v = tbody; v.bus.gain.cancelScheduledValues(at); v.bus.gain.setTargetAtTime(0, at, fade / 3); for (const s of v.stuff) { try { s?.stop(at + fade * 2 + 0.1); } catch { /* it had ended */ } } tbody = null; }
+  function titanBodyFeed(z) {
+    const at = t();
+    if (z?.on && !tbody) {
+      const bus = G(0), pan = P(0), stuff = [];
+      chain(bus, pan, sunOut); chain(bus, G(0.25), roomIn);
+      const loop = (name, rate, low = 0) => { const g = G(0), s = play(name, { at, loop: true, rate, low, to: g }); g.connect(bus); if (s) stuff.push(s); return { g, s }; };
+      tbody = { bus, pan, stuff, coals: loop('stove', 0.7), fire: loop('firetex', 0.55, 520), low: loop('quake', 0.5, 170), grind: loop('grind', 0.42, 1800), roar: loop('firewind', 0.6), blast: loop('stove', 0.45) };
+    }
+    if (!tbody) return;
+    if (!z?.on) { titanBodyShut(0.8); return; }
+    const h = hear(z), k = Math.min(1, Math.max(0, z.heat ?? 0)), m = Math.min(1, Math.max(0, z.move ?? 0)), c = 0.2;
+    // (in his last third he roars as a furnace does: a fire's wind, and coals blown on, over all the rest)
+    const r = Math.min(1, Math.max(0, z.roar ?? 0));
+    tbody.bus.gain.setTargetAtTime((0.06 + 0.94 * h.near * h.near) * (0.5 + 0.5 * k) * 0.6 * (1 + 0.7 * r), at, 0.25);
+    tbody.roar.g.gain.setTargetAtTime(0.85 * r, at, 0.3); tbody.blast.g.gain.setTargetAtTime(0.5 * r, at, 0.3);
+    tbody.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, h.pan * 0.7)), at, 0.12);
+    tbody.coals.g.gain.setTargetAtTime(0.55, at, c);
+    tbody.fire.g.gain.setTargetAtTime(0.15 + 0.5 * k, at, c);
+    tbody.low.g.gain.setTargetAtTime(0.25 + 0.3 * k, at, c);
+    tbody.grind.g.gain.setTargetAtTime(0.6 * m, at, 0.12);
+  }
+  /** A foot of his comes down (`k`: how hard, a walk's or a run's): rock on ground, the weight under it, and what it throws up. */
+  let tstepAt = -9;
+  function titanStep(o) {
+    const at = t(); if (at - tstepAt < 0.14) return; tstepAt = at;
+    // (the great rock blow a stone wall falls with, pitched down; a huge thing struck once; the low thud and the deep
+    //  blast under them, which are felt; and gravel after. It carries: a far step is still a step.)
+    const { pan, near } = hear(o), k = o.k ?? 1, lv = (0.3 + 0.7 * near) * k;
+    play('rockbreak', { at, gain: 0.85 * lv, rate: 0.62 + 0.08 * R(), pan: pan * 0.5, air: 0.25, shape: [[0, 1], [0.7, 0.5], [1.5, 0.001]] })?.stop(at + 1.6);
+    play('slam', { at, gain: 0.6 * lv, rate: 0.5 + 0.05 * R(), air: 0.3, shape: [[0, 1], [0.6, 0.4], [1.3, 0.001]] })?.stop(at + 1.4);
+    play('thump', { at, gain: 1.0 * lv, rate: 0.62 + 0.08 * R(), pan: pan * 0.4 });
+    play('deep', { at, gain: 0.6 * lv, rate: 0.85, shape: [[0, 1], [0.6, 0.45], [1.3, 0.001]] })?.stop(at + 1.4);
+    play('bricks', { at: at + 0.03, gain: 0.35 * lv, rate: 0.7 + 0.15 * R(), pan: pan * 0.7, low: 3000, shape: [[0, 1], [0.5, 0.4], [1.2, 0.001]] })?.stop(at + 1.3);
+    play('dust', { at: at + 0.08, gain: 0.35 * lv, pan: pan * 0.6 });
+    if (k > 0.85) play('boom', { at, gain: 0.4 * lv, rate: 0.7, pan: pan * 0.3, hills: 0.3, shape: [[0, 1], [0.8, 0.4], [1.8, 0.001]] })?.stop(at + 2);
   }
   // Everything of it that sounds for long (its landing rolls on for a quarter of a minute) is kept count of, so that it
   // can be stopped: at once when the meadow is put back or time is wound back over it, and gently when another is begun.
@@ -1024,8 +1490,8 @@ export function createSound({ offline = 0 } = {}) {
       sp('swoosh', { at, gain: 0.3, rate: 1.4 });
     } else if (what === 'sunRise') {
       // they leave the ground: a rush upward, and the thump of the leap
-      sp('swoosh', { at, gain: 1.0, rate: 0.8, to: head });
-      sp('thump', { at, gain: 0.9, rate: 0.6, to: head });
+      sp('swoosh', { at, gain: 1.0, rate: 0.8, to: sunHead });
+      sp('thump', { at, gain: 0.9, rate: 0.6, to: sunHead });
       sp('rush', { at, gain: 0.7, rate: 0.9, shape: [[0, 0.2], [0.3, 1], [0.9, 0.3], [1.4, 0.001]] })?.stop(at + 1.5);
       sp('dust', { at: at + 0.05, gain: 0.5 });
     } else if (what === 'sunSwell') {
@@ -1035,9 +1501,57 @@ export function createSound({ offline = 0 } = {}) {
     } else if (what === 'sunThrow') {
       // thrown: the roar of it leaving, rising all the way down
       const T = o.T ?? 1;
-      sp('swoosh', { at, gain: 1.3, rate: 0.6, to: head });
+      sp('swoosh', { at, gain: 1.3, rate: 0.6, to: sunHead });
       sp('rush', { at, gain: 1.0, rate: 0.6, shape: [[0, 0.3], [T * 0.7, 0.8], [T, 1], [T + 0.15, 0.001]] })?.stop(at + T + 0.3);
       sp('firewind', { at, gain: 0.9, rate: 0.9, shape: [[0, 0.3], [T, 1], [T + 0.1, 0.001]] })?.stop(at + T + 0.3);
+    } else if (what === 'sunCut') {
+      // his thrown sun cut apart in the air: the roar of its flight stops dead, a crack, and its fire let go
+      sunHush(0.12);
+      const { pan, near } = hear(o), v = 0.5 + 0.5 * near;
+      sp('crack', { at, gain: 1.0 * v, rate: 1.1, pan: pan * 0.5 });
+      sp('zap', { at, gain: 0.7 * v, rate: 0.8, pan: pan * 0.5 });
+      sp('fireball', { at: at + 0.03, gain: 0.9 * v, rate: 1.1, pan: pan * 0.4, shape: [[0, 1], [0.5, 0.5], [1.4, 0.001]] })?.stop(at + 1.5);
+      sp('firewind', { at: at + 0.1, gain: 0.5 * v, rate: 1.2, shape: [[0, 0.8], [0.6, 0.4], [1.5, 0.001]] })?.stop(at + 1.6);
+    } else if (what === 'sunRoll') {
+      // his fallen sun rolls after you: the ground under it, and fire in the wind of its going, for as long as it rolls
+      const T = o.T ?? 3;
+      sp('quake', { at: at + 0.4, gain: 0.8, rate: 0.9, low: 320, shape: [[0, 0.001], [0.5, 0.6], [T - 0.5, 1], [T - 0.3, 0.001]] })?.stop(at + T);
+      sp('firewind', { at: at + 0.4, gain: 0.7, rate: 0.8, shape: [[0, 0.001], [0.6, 0.6], [T - 0.5, 1], [T - 0.3, 0.001]] })?.stop(at + T);
+    } else if (what === 'sunRift') {
+      // His fist goes into the ground and the sun comes up through it: the blow; a crack that runs out across the
+      // meadow; then the light standing up out of it along its whole length (as Gather's beam strikes: the same
+      // recordings), fire going up, and the ground it threw coming down.
+      const { pan, near } = hear(o), level = 0.4 + 0.6 * near;
+      sp('slam', { at, gain: 0.9 * level, rate: 0.5, air: 0.3 });
+      sp('rockbreak', { at, gain: 0.8 * level, rate: 0.7, pan: pan * 0.4, air: 0.3 });
+      sp('deep', { at, gain: 0.8 * level, rate: 0.7, shape: [[0, 1], [1.0, 0.5], [2.2, 0.001]] })?.stop(at + 2.4);
+      sp('crack', { at: at + 0.03, gain: 0.8 * level, rate: 0.8, pan: pan * 0.3, air: 0.3 });
+      sp('crack', { at: at + 0.12, gain: 0.6 * level, rate: 1.1, pan: -pan * 0.3, air: 0.35 });
+      sp('zap', { at: at + 0.24, gain: 0.7 * level, rate: 0.5, pan: pan * 0.5, air: 0.3 });
+      sp('thunder', { at: at + 0.24, gain: 0.8 * level, rate: 1.2, pan: pan * 0.4, air: 0.3, shape: [[0, 1], [1.4, 0.5], [3, 0.001]] })?.stop(at + 3.2);
+      sp('fireball', { at: at + 0.3, gain: 0.9 * level, rate: 0.7, air: 0.3, shape: [[0, 1], [1.4, 0.5], [2.8, 0.001]] })?.stop(at + 3);
+      sp('rockup', { at: at + 0.35, gain: 0.6 * level, rate: 0.7, pan: pan * 0.4, air: 0.3 });
+      sp('rubble', { at: at + 0.9, gain: 0.55 * level, rate: 0.9, pan: pan * 0.6, air: 0.25, shape: [[0, 1], [1.8, 0.4], [3.5, 0.001]] })?.stop(at + 3.7);
+      sp('dust', { at: at + 1.1, gain: 0.5 * level, pan: pan * 0.4, air: 0.2 });
+    } else if (what === 'sunRiftBurst') {
+      // ...and then its whole line bursts, from his fist outward: blast on blast, each a little higher, and the ground coming down after
+      const { pan, near } = hear(o), level = 0.45 + 0.55 * near;
+      for (let i = 0; i < 5; i++) sp('boom', { at: at + i * 0.16, gain: (0.85 - 0.08 * i) * level, rate: 0.75 + 0.07 * i, pan: (i % 2 ? -1 : 1) * 0.35, air: 0.3 + 0.05 * i, hills: 0.3, shape: [[0, 1], [1.0, 0.5], [2.2, 0.001]] })?.stop(at + i * 0.16 + 2.4);
+      sp('fireball', { at, gain: 0.9 * level, rate: 0.8, air: 0.3, shape: [[0, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(at + 2.8);
+      sp('fireball', { at: at + 0.4, gain: 0.7 * level, rate: 0.65, pan: -pan * 0.4, air: 0.35, shape: [[0, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(at + 3.2);
+      sp('rockbreak', { at: at + 0.1, gain: 0.7 * level, rate: 0.6, pan: pan * 0.5 });
+      sp('deep', { at, gain: 0.8 * level, rate: 0.6, shape: [[0, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(at + 2.8);
+      sp('rubble', { at: at + 0.8, gain: 0.6 * level, rate: 0.85, pan: pan * 0.6, air: 0.25, shape: [[0, 1], [2, 0.4], [4, 0.001]] })?.stop(at + 4.2);
+    } else if (what === 'sunFist') {
+      // The fist of the Sun That Walks lands: a small one of the blow below (the same recordings, higher and far
+      // shorter, with none of its long tails: he does it every few seconds).
+      const { pan, near } = hear(o), level = 0.35 + 0.65 * near;
+      sp('slam', { at, gain: 0.9 * level, rate: 0.55, air: 0.3 });
+      sp('boom', { at, gain: 0.8 * level, rate: 0.8, pan: pan * 0.4, air: 0.35, hills: 0.4, shape: [[0, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(at + 2.8);
+      sp('rockbreak', { at, gain: 0.7 * level, rate: 0.6, pan: pan * 0.5 });
+      sp('fireball', { at: at + 0.04, gain: 0.8 * level, rate: 0.75, air: 0.3, shape: [[0, 1], [1.0, 0.5], [2.2, 0.001]] })?.stop(at + 2.4);
+      sp('deep', { at, gain: 0.7 * level, rate: 0.8, shape: [[0, 1], [0.8, 0.5], [1.8, 0.001]] })?.stop(at + 2);
+      sp('rubble', { at: at + 0.2, gain: 0.45 * level, rate: 1.0, pan: pan * 0.7, air: 0.25, shape: [[0, 1], [1.5, 0.4], [3, 0.001]] })?.stop(at + 3.2);
     } else if (what === 'sunImpact') {
       // It lands: the blow Gather's ball lands with (the same recordings, as loud), and the fire of a sun over it.
       // Nothing is hushed for it: it is the loudest thing there is. A small one, thrown from the ground, is less.
@@ -1067,25 +1581,80 @@ export function createSound({ offline = 0 } = {}) {
       sp('iceburn', { at: at + 0.05, gain: 1.0 * v, rate: 1.2, loop: true, pan: -pan * 0.3, shape: [[0, 0.5], [0.2, 1], [3, 0.4], [5.5, 0.001]] })?.stop(at + 5.7);
       sp('rush', { at, gain: 1.1 * v, rate: 1.7, high: 900, pan: pan * 0.5, air: 0.3, shape: [[0, 0.2], [0.3, 1], [2.5, 0.6], [6, 0.001]] })?.stop(at + 6.2);
       sp('whistle', { at: at + 0.1, gain: 0.6 * v, rate: 1.5, shape: [[0, 0.2], [0.5, 1], [3, 0.4], [5, 0.001]] })?.stop(at + 5.2);
+    } else if (what === 'novaStage') {
+      // His last: his sun lives a star's whole life in his hands. Each stage is heard as it begins (o.T: how long it is, s).
+      const T = Math.max(0.2, o.T ?? 1), { pan, near } = hear(o), v = 0.55 + 0.45 * near;
+      if (o.what === 'blue') {
+        // it swells over him, a blue giant: fire taking, higher and harder than his own
+        sp('fireball', { at, gain: 1.0 * v, rate: 0.8, air: 0.3, shape: [[0, 0.2], [T * 0.8, 1], [T + 0.3, 0.001]] })?.stop(at + T + 0.4);
+        sp('rush', { at, gain: 0.8 * v, rate: 1.3, shape: [[0, 0.05], [T, 1], [T + 0.2, 0.001]] })?.stop(at + T + 0.3);
+        sp('braam', { at: at + T * 0.55, gain: 0.8 * v, rate: 1.2, shape: [[0, 1], [1.2, 0.5], [2.4, 0.001]] })?.stop(at + T * 0.55 + 2.5);
+      } else if (o.what === 'red') {
+        // a red giant, falling in on itself: everything drops
+        sp('downer', { at, gain: 1.0 * v });
+        sp('deep', { at, gain: 0.9 * v, rate: 0.5, shape: [[0, 1], [T, 0.6], [T + 0.4, 0.001]] })?.stop(at + T + 0.5);
+        sp('fireball', { at, gain: 0.8 * v, rate: 0.4, air: 0.3, shape: [[0, 1], [T, 0.5], [T + 0.3, 0.001]] })?.stop(at + T + 0.4);
+      } else if (o.what === 'white') {
+        // a white dwarf: small, hard and cold; it rings
+        sunHush(0.1);
+        sp('glint', { at, gain: 1.0 * v, rate: 0.6, air: 0.3 }); sp('shing', { at, gain: 0.8 * v, rate: 0.7, pan: pan * 0.4 });
+        sp('ice', { at: at + 0.02, gain: 0.7 * v, rate: 1.2 });
+        sp('whistle', { at, gain: 0.5 * v, rate: 1.8, shape: [[0, 0.001], [0.1, 1], [T, 0.6], [T + 0.1, 0.001]] })?.stop(at + T + 0.2);
+      } else if (o.what === 'neutron') {
+        // a neutron star: it beats, faster and faster
+        const n = Math.max(6, Math.round(T * 22));
+        for (let i = 0; i < n; i++) sp('zap', { at: at + T * Math.pow(i / n, 0.75), gain: (0.35 + 0.45 * (i / n)) * v, rate: 1.5 + 1.2 * (i / n), pan: (i % 2 ? -1 : 1) * 0.3 });
+        sp('shock', { at, gain: 0.7 * v, rate: 1.4, loop: true, shape: [[0, 0.3], [T, 1], [T + 0.05, 0.001]] })?.stop(at + T + 0.1);
+      } else if (o.what === 'black') {
+        // a black hole: all of it stops, and it is heard as Singularity is (`starPit`), until he lets it go
+        sunHush(0.12);
+        pitOpen(o, 1.15); starPit = { v: pit, age: 0, T, closed: false };
+      }
+    } else if (what === 'novaBurst') {
+      // he lets it go: it bursts as Singularity does (a beat of nothing, then all of it at once), and harder
+      sunHush(0.05);
+      starPit = null; pitBurst(o, 1.3);
+    } else if (what === 'sunDraw') {
+      // his sun comes down into his hands: fire drawn in, rising until they meet
+      const T = Math.max(0.3, o.T ?? 1.5);
+      sp('firewind', { at, gain: 0.8, rate: 1.1, shape: [[0, 0.001], [T * 0.6, 0.5], [T, 1], [T + 0.04, 0.001]] })?.stop(at + T + 0.1);
+      sp('rush', { at, gain: 0.7, rate: 0.8, shape: [[0, 0.001], [T * 0.7, 0.5], [T, 1], [T + 0.04, 0.001]] })?.stop(at + T + 0.1);
+    } else if (what === 'sunClap') {
+      // His hands meet: what was rising stops dead; a clap the size of him, the crack of two suns made one, thunder off
+      // the hills. If you stand before him, the fire of it goes by you as its front gets there. (The crack on you and
+      // the wind after are its shock's: 'sunCrack', 'sunWhoosh', 'sunGale'.)
+      sunHush(0.08);
+      const { pan, near, d } = hear(o), level = 0.5 + 0.5 * near, wait = Math.min(1.6, d / (o.speed ?? 88));
+      sp('dgclap', { at, gain: 1.2 * level, rate: 0.5, pan: pan * 0.4, air: 0.3 });
+      sp('crack', { at, gain: 1.0 * level, rate: 0.7, pan: pan * 0.3, air: 0.3 });
+      sp('thunder', { at: at + 0.03, gain: 0.9 * level, rate: 0.9, air: 0.4, hills: 0.6, shape: [[0, 1], [1.5, 0.5], [3.5, 0.001]] })?.stop(at + 3.7);
+      sp('boom', { at, gain: 0.9 * level, rate: 0.7, pan: pan * 0.4, air: 0.35, hills: 0.5 });
+      sp('deep', { at, gain: 0.8 * level, rate: 0.7, shape: [[0, 1], [1.0, 0.5], [2.2, 0.001]] })?.stop(at + 2.4);
+      sp('fireball', { at: at + 0.03, gain: 0.9 * level, rate: 0.9, air: 0.3, shape: [[0, 1], [0.9, 0.5], [2, 0.001]] })?.stop(at + 2.2);
+      sp('rubble', { at: at + 0.5, gain: 0.5 * level, rate: 0.9, pan: pan * 0.6, air: 0.25, shape: [[0, 1], [1.8, 0.4], [3.5, 0.001]] })?.stop(at + 3.7);
+      if (o.inside) {
+        sp('fireball', { at: at + wait, gain: 1.0, rate: 1.2, shape: [[0, 1], [0.6, 0.5], [1.5, 0.001]] })?.stop(at + wait + 1.6);
+        sp('firewind', { at: at + Math.max(0, wait - 0.15), gain: 0.9, rate: 1.0, shape: [[0, 0.001], [0.15, 1], [0.8, 0.4], [2, 0.001]] })?.stop(at + wait + 2.1);
+      }
     } else if (what === 'sunShock') {
       // the frames let go, and its shock sets out: a crack over the place
       sp('crack', { at, gain: 0.9 * o.near, rate: 0.7, air: 0.3 });
       sp('thunder', { at, gain: 0.7 * o.near, rate: 1.3, air: 0.35, shape: [[0, 1], [0.6, 0.5], [1.4, 0.001]] })?.stop(at + 1.5);
     } else if (what === 'sunCrack') {
       // its first front is on them: one hard blow, in the head
-      sp('snap', { at, gain: 1.0, rate: 0.8, to: head });
-      sp('thump', { at, gain: 1.0 + 0.4 * o.near, rate: 0.5, to: head });
-      sp('shock', { at, gain: 0.5 + 0.4 * o.near, rate: 0.75, to: head });
+      sp('snap', { at, gain: 1.0, rate: 0.8, to: sunHead });
+      sp('thump', { at, gain: 1.0 + 0.4 * o.near, rate: 0.5, to: sunHead });
+      sp('shock', { at, gain: 0.5 + 0.4 * o.near, rate: 0.75, to: sunHead });
     } else if (what === 'sunWhoosh') {
       // the wind is heard coming, and swells to the instant it is there
       const tp = at + o.lead, v = 0.7 + 0.5 * o.near;
-      sp('swoosh', { at: Math.max(at, tp - 0.5), gain: 1.4 * v, rate: 0.5, to: head, shape: [[0, 0.05], [0.42, 0.7], [0.5, 1], [1.3, 0.5], [2.8, 0.001]] })?.stop(tp + 2.6);
-      sp('rush', { at: Math.max(at, tp - 0.4), gain: 1.2 * v, rate: 0.9, to: head, shape: [[0, 0.05], [0.4, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(tp + 2.4);
+      sp('swoosh', { at: Math.max(at, tp - 0.5), gain: 1.4 * v, rate: 0.5, to: sunHead, shape: [[0, 0.05], [0.42, 0.7], [0.5, 1], [1.3, 0.5], [2.8, 0.001]] })?.stop(tp + 2.6);
+      sp('rush', { at: Math.max(at, tp - 0.4), gain: 1.2 * v, rate: 0.9, to: sunHead, shape: [[0, 0.05], [0.4, 1], [1.2, 0.5], [2.6, 0.001]] })?.stop(tp + 2.4);
     } else if (what === 'sunGale') {
       // and then it blows over them, howling, and dies away
       const L = o.lasts ?? 2.8, v = 0.75 + 0.5 * o.near;
-      sp('gusts', { at, gain: 1.5 * v, rate: 1.3, to: head, shape: [[0, 0.5], [0.25, 1], [L * 0.5, 0.7], [L, 0.25], [L + 1.4, 0.001]] })?.stop(at + L + 1.5);
-      sp('whistle', { at, gain: 1.0 * v, rate: 1.25, to: head, shape: [[0, 0.3], [0.4, 1], [L * 0.6, 0.6], [L + 1, 0.001]] })?.stop(at + L + 1.1);
+      sp('gusts', { at, gain: 1.5 * v, rate: 1.3, to: sunHead, shape: [[0, 0.5], [0.25, 1], [L * 0.5, 0.7], [L, 0.25], [L + 1.4, 0.001]] })?.stop(at + L + 1.5);
+      sp('whistle', { at, gain: 1.0 * v, rate: 1.25, to: sunHead, shape: [[0, 0.3], [0.4, 1], [L * 0.6, 0.6], [L + 1, 0.001]] })?.stop(at + L + 1.1);
       sp('wind', { at, gain: 1.1 * v, rate: 1.15, shape: [[0, 0.6], [0.3, 1], [L, 0.4], [L + 2.5, 0.001]] })?.stop(at + L + 2.6);
       sp('dust', { at: at + 0.1, gain: 0.8 * v, rate: 0.9 });
       sp('leaves', { at: at + 0.15, gain: 0.5 * v, rate: 0.9, shape: [[0, 1], [1.5, 0.5], [3, 0.001]] })?.stop(at + 3.2);
@@ -1356,9 +1925,15 @@ export function createSound({ offline = 0 } = {}) {
   function cue(what, o) {
     if (what.startsWith('doom')) { doomCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
-    if (what.startsWith('sun')) { sunCue(what, o); return; }
+    // (his last's are his sun's too: 'novaStage', 'novaBurst'. They were never sent on, and so never heard, until 4 December)
+    if (what.startsWith('sun') || what.startsWith('nova')) { sunCue(what, o); return; }
+    if (what === 'titanStep') { titanStep(o); return; }
     if (what.startsWith('nadir')) { nadirCue(what, o); return; }
     const at = t();
+    if (what === 'gaze') { gazeCue(o); return; }
+    if (what === 'smite') { smiteCue(o); return; }
+    if (what === 'dragon') { dragonCue(o); return; }
+    if (what === 'vermilion') { vermilionCue(o); return; }
     // The Cleave: a soft glowing swoosh while the line is drawn; let go, a short ringing swoosh like a blade drawn,
     // and the world falls silent for the frozen instant; then the cut lands, a deep heavy hit, and stone grinds as
     // the halves begin to slide, with masonry breaking under it.
@@ -1399,26 +1974,58 @@ export function createSound({ offline = 0 } = {}) {
       if (o.what === 'end') { play('glint', { at, gain: 0.2, rate: 0.5, rev: true, low: 2000, shape: [[0, 1], [0.8, 0.001]] })?.stop(at + 1); return; }
       return;
     }
+    // pmar's Constellation and ward (constellation.js, ward.js): his cues, made of what is already here.
+    // Constellation: a small bright note as each circle is written; each shot a hard bright crack. The ward: a soft chime as
+    // each pair of cells is laid; a clear ring as it is set; a hard crack where it is struck, glass where a cell breaks.
+    if (what === 'constellation') {
+      if (o.what === 'write') { play('glint', { at, gain: 0.07, rate: 2 + 0.3 * Math.random(), shape: [[0, 1], [0.2, 0.001]] })?.stop(at + 0.25); return; }
+      if (o.what === 'begin') { play('glint', { at, gain: 0.25, rate: 1.4, rev: true, shape: [[0, 0.2], [0.25, 1], [0.5, 0.001]] })?.stop(at + 0.55); return; }
+      if (o.what === 'fire') { play('wardzap', { at, gain: 0.3, rate: 1.6 + 0.3 * Math.random(), to: head }); play('snap', { at, gain: 0.18, rate: 1.8, to: head }); return; }
+      if (o.what === 'gather') { play('glint', { at, gain: 0.4, rate: 0.9, rev: true, shape: [[0, 0.2], [0.5, 1], [0.6, 0.001]] })?.stop(at + 0.65); return; }
+      if (o.what === 'great') { duck(at, 0.15, 0.8); play('boom', { at, gain: 1, rate: 1.1 }); play('wardzap', { at, gain: 0.8, rate: 0.55, to: head }); play('slash', { at, gain: 0.8, rate: 0.6, to: head }); play('rockbreak', { at: at + 0.1, gain: 0.6, rate: 0.8 }); return; }
+      return;
+    }
+    if (what === 'golem') {
+      if (o.what === 'step') { const lv = 0.35 + 0.65 * hear({ x: o.x, z: o.z }).near; play('thump', { at, gain: 0.7 * lv, rate: 0.45 }); play('boom', { at, gain: 0.35 * lv, rate: 0.5, low: 500 }); return; }
+      if (o.what === 'slam') { duck(at, 0.25, 0.8); play('boom', { at, gain: 1.0, rate: 0.75 }); play('slam', { at, gain: 1.0, rate: 0.5 }); play('rockbreak', { at, gain: 0.6, rate: 0.8 }); return; }
+      return;
+    }
+    if (what === 'barrier') {
+      if (o.what === 'lay') { play('glint', { at, gain: 0.08, rate: 1.6 + 0.4 * Math.random(), shape: [[0, 1], [0.25, 0.001]] })?.stop(at + 0.3); return; }
+      if (o.what === 'begin') { play('glint', { at, gain: 0.3, rate: 1.2, rev: true, shape: [[0, 0.2], [0.3, 1], [0.6, 0.001]] })?.stop(at + 0.7); return; }
+      if (o.what === 'set') { play('wardzap', { at, gain: 0.5, rate: 1.3, to: head }); play('glint', { at, gain: 0.35, rate: 1.5 }); return; }
+      if (o.what === 'hit') { play('wardhit', { at, gain: 0.55, rate: 1.2, to: head }); return; }
+      if (o.what === 'break') { play('wardhit', { at, gain: 0.6, rate: 1.5, to: head }); play('snap', { at, gain: 0.45, rate: 1.6, to: head }); return; }
+      return;
+    }
+    if (what === 'blocked') { duck(at, 0.4, 0.35); play('wardhit', { at, gain: 0.7, rate: 1.05, to: head, shape: [[0, 1], [0.5, 0.35], [1.1, 0.001]] }); play('thump', { at, gain: 0.35, rate: 0.8, to: head }); return; }
     if (what === 'cleave') {
       if (o.what === 'draw') { cleaveDraw?.stop(at + 0.05); cleaveDraw = play('glint', { at, gain: 0.3, rate: 1.05, air: 0.25, shape: [[0, 0.2], [0.25, 1], [1.4, 0.8], [2.8, 0.001]] }); return; }
       if (o.what === 'cancel') { cleaveDraw?.stop(at + 0.12); cleaveDraw = null; play('glint', { at, gain: 0.12, rate: 0.8, rev: true, low: 2500, shape: [[0, 1], [0.3, 0.001]] })?.stop(at + 0.35); return; }
       if (o.what === 'release') {
         cleaveDraw?.stop(at + 0.03); cleaveDraw = null;
+        // (heard from part way in: the long low sound alone, at once; quieter for each of several before the last)
+        if (CUT_FROM > 0) { if (!o.quick) duck(at, 0.08, 0.42); play('cuthit', { at, gain: o.quick ? 0.45 : 0.8, from: Math.max(0, CUT_FROM - CUT_HIT), fadeIn: 0.015, to: head }); return; }
+        // (one of several, before the last: the blade through the air and steel struck as it cuts, as the last has
+        // them, each a step higher than the one before; the blade's long ring and the hush are the last's alone)
+        if (o.quick) { const up = 0.07 * (o.nth ?? 0), cutAt = at + (o.cutIn ?? 0.11); play('slash', { at, gain: 0.8, rate: 0.96 + up, air: 0.3, to: head }); play('shing', { at, gain: 0.7, rate: 0.95 + up, to: head })?.stop(cutAt + 0.25); play('clang', { at: cutAt - 0.04, gain: 0.5, rate: 0.95 + up, to: head }); return; }
         duck(at, 0.08, 0.42);
         play('slash', { at, gain: 0.85, rate: 1.0, air: 0.3, to: head });
         // The piercing part of it. Steel drawn hard across steel, begun as it is let go so that it is at its sharpest
         // just as the cut is made (a sixth of a second on: cleave.js, T.duo); there, steel struck once; and the blade
         // ringing on after, one high clear note, through the dark of the instant.
-        const cutAt = at + 0.167;
+        // (the last of several is cut sooner after it is let go: `cutIn`)
+        const cutAt = at + (o.cutIn ?? 0.167);
         play('shing', { at, gain: 0.85, rate: 1.05, to: head });
         play('clang', { at: cutAt - 0.04, gain: 0.5, rate: 1.1, to: head });
-        play('bladering', { at: cutAt - 0.14, gain: 0.36, air: 0.35, to: head, shape: [[0, 0.4], [0.14, 1], [0.95, 0.001]] })?.stop(cutAt + 0.9);
+        play('bladering', { at: Math.max(at, cutAt - 0.14), gain: 0.36, air: 0.35, to: head, shape: [[0, 0.4], [0.14, 1], [0.95, 0.001]] })?.stop(cutAt + 0.9);
         return;
       }
       if (o.what === 'hit') {
         const much = Math.min(1, (o.welds ?? 0) / 40 + (o.trees ?? 0) * 0.3 + (o.ground ?? 0) / 200);
-        play('cuthit', { at, gain: 0.75 + 0.25 * much, to: head });
-        play('slam', { at, gain: 0.25 + 0.3 * much, rate: 0.7, air: 0.3 });
+        // (heard from part way in, its long low sound is already going and its blow is past: what is left to say is what it went through)
+        if (o.quick) { if (!CUT_FROM) play('cuthit', { at, gain: 0.7 + 0.25 * much, to: head }); return; }
+        if (!CUT_FROM) { play('cuthit', { at, gain: 0.75 + 0.25 * much, to: head }); play('slam', { at, gain: 0.25 + 0.3 * much, rate: 0.7, air: 0.3 }); }
         if (o.welds > 0) {
           play('grind', { at: at + 0.25, gain: 0.35 + 0.4 * much, rate: 0.9, from: 3, air: 0.2, shape: [[0, 0.2], [0.4, 1], [1.6, 0.7], [2.6, 0.001]] })?.stop(at + 2.9);
           play('rockbreak', { at: at + 0.08, gain: 0.3 + 0.3 * much, rate: 0.95 });
@@ -1659,19 +2266,22 @@ export function createSound({ offline = 0 } = {}) {
     env(d.gain, at, [[0, 0.0001], [lasts * 0.95, level * 2.6], [lasts, 0.0001]], true);
     chain(noise('brown', at, at + lasts + 0.05), deep, d, shaper(2), timeBus);
   };
+  // (to a value over so long, evenly to the ear, from wherever it now is)
+  const glide = (param, to, at, over) => { const v = Math.max(1e-4, param.value); if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at); else param.cancelScheduledValues(at); param.setValueAtTime(v, at); param.exponentialRampToValueAtTime(to, at + over); };
+  const DULL = { low: 380, quiet: 0.3, into: 0.45, out: 0.5 };
   function timeFeed(time, dt) {
     const at = t();
     for (const what of time.heard()) {
       if (what === 'stop') {
         breath(at, 3200, 140, 0.28, 0.5, false); thud(at + 0.05, 1.5, 1.7, timeBus); thud(at + 0.05, 1.1, 0.5, timeBus);
-        ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(380, at, 0.05);
-        hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(0.3, at, 0.05);
+        for (const f of [ears, sunEars, sunHeadEars]) glide(f.frequency, DULL.low, at, DULL.into);
+        for (const g of [hush, sunOut, sunHead]) glide(g.gain, DULL.quiet, at, DULL.into);
         tockIn = 1;
       } else if (what === 'back') swellIn = 0;
       else if (what === 'go') {
         breath(at, 160, 3600, 0.32, 0.45, true); thud(at + 0.31, 1, 0.8, timeBus);
-        ears.frequency.cancelScheduledValues(at); ears.frequency.setTargetAtTime(20000, at + 0.22, 0.12);
-        hush.gain.cancelScheduledValues(at); hush.gain.setTargetAtTime(1, at + 0.22, 0.1);
+        for (const f of [ears, sunEars, sunHeadEars]) glide(f.frequency, 20000, at, DULL.out);
+        for (const g of [hush, sunOut, sunHead]) glide(g.gain, 1, at, DULL.out);
       }
     }
     if (time.phase === 'idle') return;
@@ -1713,7 +2323,7 @@ export function createSound({ offline = 0 } = {}) {
     burnt /= 17; frozen /= 17; lush /= 17; wet /= RING.length;
     for (let i = 1; i < world.trees.length; i++) { const tr = world.trees[i]; if (tr.down || tr.burnt > 0.8 || !tr.clumps?.length) continue; near = Math.max(near, 1 - (Math.hypot(tr.x - f.x, tr.z - f.z) - (tr.r ?? 2) - 1) / 12); }
     near = Math.max(0, Math.min(1, near));
-    const mill = Math.max(0, 1 - Math.hypot(SITES.mill[0] - f.x, SITES.mill[1] - f.z) / 22), k = 1.2;
+    const mill = SITES.mill ? Math.max(0, 1 - Math.hypot(SITES.mill[0] - f.x, SITES.mill[1] - f.z) / 22) : 0, k = 1.2;
     to(place.birds.g.gain, 2.4 * life * (1 - 0.85 * frozen) * (1 - 0.8 * burnt) * (1 + 0.5 * lush), k);
     to(place.trees.g.gain, 0.8 * near * (0.2 + 0.8 * life), k);
     to(place.grass.g.gain, 0.8 * world.grassAt(f.x, f.z) * (1 - burnt) * (1 - frozen), k);
@@ -1731,10 +2341,15 @@ export function createSound({ offline = 0 } = {}) {
   return {
     ctx, ready,
     /** The sound card wakes at the first key or click: until then a page may make no sound. */
+    /** For checks: how dulled the world and the sun now are, [the world's lowpass Hz, its gain, the sun's lowpass Hz, its gain]. */
+    get dulled() { return [ears.frequency.value, hush.gain.value, sunEars.frequency.value, sunOut.gain.value]; },
+    /** For the checks: his black hole's pit, if it is there (how long it has been, how long it will be, whether it is shutting), and whether any pit is. */
+    get starPit() { return starPit ? { age: +starPit.age.toFixed(2), T: +starPit.T.toFixed(2), closed: starPit.closed, own: pit === starPit.v } : null; }, get pitOpen() { return Boolean(pit); },
     wake() { if (!offline && ctx.state === 'suspended') ctx.resume(); },
     sleep() { if (!offline && ctx.state === 'running') ctx.suspend(); },
     get volume() { return volume; }, set volume(v) { volume = v; level(); },
     get quiet() { return quiet; }, set quiet(v) { quiet = v; level(); },
+    get blastIn() { return blastIn; },
     /** How loud all of it is, of how loud it was made (0 to 1): the player's own setting. */
     get master() { return master; }, set master(v) { master = Math.min(1, Math.max(0, Number(v) || 0)); level(); },
     /** The world's own sound turned well down (a pause, with a menu over it) and up again. */
@@ -1742,15 +2357,17 @@ export function createSound({ offline = 0 } = {}) {
     cue, stepsAt,
     /** Whether a recording is there to be played. */
     has: (name) => Boolean(buffers[name]),
-    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir }) {
+    update(dt, { blast, hole, twister, time, ruin, camera, fire, cast, theirs, world, walker, gather, zenith, nadir, gaze, titanSun = null, titanBody = null }) {
       if (time) timeFeed(time, dt);
+      if (stare && gaze?.phase === 'open') gazeFeed(gaze.strength, gaze.bore);
       const m = camera.matrixWorld.elements;
       eye.x = camera.position.x; eye.y = camera.position.y; eye.z = camera.position.z; eye.rx = m[0]; eye.rz = m[2];
       if (world && walker) { stepFeed(world, walker); placeFeed(world, walker, dt); }
       // (the birds leave for anything violent, and for as long as it lasts)
-      if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle')) hushed(10);
+      if (blast.phase === 'gather' || blast.phase === 'fall' || hole.phase !== 'idle' || twister.phase !== 'idle' || (gather && gather.phase !== 'idle') || gaze?.busy) hushed(10);
       if (gather) moonFeed(gather);
       if (zenith) sunFeed(zenith);
+      titanSunFeed(titanSun); titanBodyFeed(titanBody);
       if (nadir) nadirFeed(nadir);
       if (cast?.pour === 'frost') hushed(3, 5);
       if (cast) {
@@ -1786,6 +2403,16 @@ export function createSound({ offline = 0 } = {}) {
         pitWas = at;
       }
       if ((at === 'open' || at === 'shut') && pit) pitFeed(hole.grip, hole.closing, ruin?.held ?? 0, dt);
+      if (starPit) {
+        const z = starPit;
+        if (pit !== z.v) starPit = null;
+        else if (z.age > z.T + 1.5) { pitShut(pit); worldBack(t()); starPit = null; }
+        else {
+          z.age += dt;
+          if (!z.closed && z.age >= z.T - SHUT) { z.closed = true; pitClose(); }
+          pitFeed(1.05 + 0.25 * Math.min(1, z.age / Math.max(z.T, 0.1)), z.closed ? Math.min(1, (z.age - (z.T - SHUT)) / SHUT) : 0, 0, dt);
+        }
+      }
       if (at === 'burst' && pitGust && hole.shockR >= pitHeard.d) { pitGust = false; gust(0.7, pitHeard.pan); }
       const phase = blast.phase;
       if (phase !== was) {

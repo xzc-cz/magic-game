@@ -49,9 +49,17 @@ const INK = {
   blast: ['#fffaf0', '#ffd492', '#ff7d3d', 'rgba(255,110,40,.65)'],
   frost: ['#ffffff', '#c6edff', '#6fc8ff', 'rgba(120,200,255,.55)'],
   spark: ['#ffffff', '#dfe6ff', '#9aa8ff', 'rgba(150,160,255,.6)'],
+  // (Zeus's Spear: its lightning's blue)
+  spear: ['#ffffff', '#cfe6ff', '#4f9bff', 'rgba(70,150,255,.65)'],
   slain: ['#ffffff', '#ffe9a6', '#ffb62e', 'rgba(255,200,90,.75)'],
   taken: ['#ffe1d8', '#ff7a66', '#d92b2b', 'rgba(255,60,50,.5)'],
   word: ['#ffffff', '#d7ecff', '#9fc9ee', 'rgba(140,190,255,.45)'],
+  // (the new fight's)
+  cleave: ['#fffdf0', '#ffe9a8', '#f2b63c', 'rgba(255,205,90,.6)'],
+  constellation: ['#ffffff', '#e6d6ff', '#b58cff', 'rgba(175,130,255,.6)'],
+  earth: ['#fff6e6', '#f1c78a', '#c98036', 'rgba(215,140,60,.6)'],
+  sun: ['#fffbe6', '#ffd978', '#ff8c1e', 'rgba(255,150,40,.7)'],
+  red: ['#ffffff', '#ffd2c8', '#ff4632', 'rgba(255,70,50,.6)'],
 };
 
 const CSS = `
@@ -106,8 +114,9 @@ const CSS = `
   #duel .round b { position: absolute; left: 0; right: 0; top: calc(var(--u) * 24); font-size: calc(var(--u) * 26); line-height: 1; font-weight: 700; letter-spacing: .04em; }
   #duel .round small { display: block; margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 10.5); letter-spacing: .26em; text-transform: uppercase; opacity: .85; }
   #duel .round em { display: block; margin-top: calc(var(--u) * 5); margin-left: -100%; margin-right: -100%; font-style: normal; font-size: calc(var(--u) * 12.5); letter-spacing: .2em; text-transform: uppercase; color: #fff3cf; white-space: nowrap; }
-  #duel .said { position: absolute; top: 27%; left: 0; right: 0; text-align: center; font-size: clamp(28px, 5.4vh, 64px); letter-spacing: .2em; text-transform: uppercase; color: #f1d9a4; opacity: 0; transition: opacity .25s; text-shadow: 0 2px 14px rgba(6,4,16,.85); }
+  #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font-size: clamp(28px, 5.4vh, 64px); letter-spacing: .2em; text-transform: uppercase; color: #f1d9a4; opacity: 0; transition: opacity .25s; text-shadow: 0 2px 14px rgba(6,4,16,.85); }
   #duel .said.on { opacity: 1; }
+  body.shot #duel { display: none; }
   #duel .aim { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
   #duel .aim .dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #fff6dc; box-shadow: 0 0 0 1.5px rgba(17,12,34,.6); }
   #duel .aim svg { position: absolute; left: -48px; top: -48px; width: 96px; height: 96px; overflow: visible; opacity: 0; filter: drop-shadow(0 0 3px rgba(17,12,34,.9)); }
@@ -126,7 +135,7 @@ const CSS = `
   /* (not ready: it is dark and without colour, and its colour comes back round it as a clock's hand goes) */
   #duel .sp .dim { filter: grayscale(.8) brightness(.4); }
   #duel .soon .sp .dim { filter: grayscale(.8) brightness(.4) drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 4) rgba(6,4,16,.65)); }
-  #duel .sp .lit { -webkit-mask-image: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); mask-image: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); }
+  #duel .sp.wipe .lit { -webkit-mask-image: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); mask-image: conic-gradient(#000 calc(var(--p, 1) * 1turn), transparent 0); }
   #duel .sp.on .lit { filter: brightness(1.2) saturate(1.1); }
   #duel .sp .halo { position: absolute; inset: ${(50 * (1 - FRAME.medal.rim)).toFixed(2)}%; border-radius: 50%; opacity: var(--h, 0); box-shadow: 0 0 calc(var(--s) * .2) calc(var(--s) * .045) var(--c), inset 0 0 calc(var(--s) * .16) calc(var(--s) * .02) var(--c); }
   #duel .sp > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; transform: scale(var(--z, 1)); }
@@ -137,6 +146,18 @@ const CSS = `
   /* what calls it, under its socket: a key, or a mouse with one button lit and a word */
   #duel .sp i { position: absolute; left: 50%; top: ${(50 + 100 * (FRAME.strip.collar + 16) / MEDAL).toFixed(1)}%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * .06); box-sizing: border-box; min-width: calc(var(--s) * .34); height: calc(var(--s) * .34); padding: 0 calc(var(--s) * .1); border-radius: calc(var(--s) * .17); background: rgba(17,12,34,.82); box-shadow: inset 0 0 0 1px rgba(241,217,164,.55); font-style: normal; font-weight: 600; font-size: calc(var(--s) * .2); line-height: 1; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; color: #f1d9a4; text-shadow: none; }
   #duel .sp i.m { background: none; box-shadow: none; padding: 0; height: calc(var(--s) * .36); }
+  /* a spell's other button: a pip on its rim. Gold comes back round it while that waits; the seconds in it when long */
+  #duel .sp u.alt { position: absolute; left: 66%; top: 60%; width: calc(var(--s) * .42); height: calc(var(--s) * .42); border-radius: 50%; display: flex; align-items: center; justify-content: center; text-decoration: none; background: conic-gradient(#f3d58c calc(var(--ap, 1) * 1turn), rgba(70,56,104,.96) 0); box-shadow: 0 calc(var(--u) * 1.5) calc(var(--u) * 4) rgba(6,4,16,.75); }
+  #duel .sp u.alt::before { content: ''; position: absolute; inset: 9%; border-radius: 50%; background: rgba(17,12,34,.95); }
+  #duel .sp u.alt svg { position: relative; flex: none; width: 36%; height: 56%; overflow: visible; transform: none; }
+  #duel .sp u.alt .pb { position: relative; font-size: calc(var(--s) * .15); font-weight: 700; color: #f1d9a4; letter-spacing: 0; }
+  #duel .sp u.alt .n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--s) * .22); font-weight: 700; line-height: 1; color: #fff6dc; font-variant-numeric: lining-nums; text-shadow: 0 0 calc(var(--u) * 3) #0b0716; }
+  #duel .sp u.alt:not(.wait) { background: #f3d58c; }
+  #duel .sp u.alt.wait svg, #duel .sp u.alt.wait .pb { opacity: .28; }
+  #duel .sp u.alt.wait.long svg, #duel .sp u.alt.wait.long .pb { opacity: 0; }
+  #duel .sp.sel u.alt:not(.wait) { box-shadow: 0 0 calc(var(--s) * .14) rgba(255,214,130,.95); }
+  #duel .sp.sel > i:not(.m) { background: #f3d58c; color: #1a1230; text-shadow: none; box-shadow: 0 0 calc(var(--s) * .16) rgba(255,214,130,.95); }
+  #duel .sp.sel > i.m svg { filter: drop-shadow(0 0 calc(var(--s) * .08) #ffd98a) drop-shadow(0 0 calc(var(--s) * .05) #ffd98a); }
   #duel .sp i svg { flex: none; display: block; width: calc(var(--s) * .24); height: calc(var(--s) * .36); overflow: visible; filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 2) rgba(6,4,16,.7)); }
   /* (a pad's mark, with its word under it: two side by side would run into the next socket's) */
   #duel .sp i.pad { flex-direction: column; height: auto; gap: calc(var(--s) * .035); font-size: calc(var(--s) * .215); }
@@ -153,7 +174,10 @@ const CSS = `
   #duel .ring::before { content: ''; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--c), 0 0 12px var(--g); }
   body.shot #duel { display: none; }`;
 
-export function createDuelHud({ rules, camera }) {
+/** `spells`: what is shown in the sockets (as SPELLS above; the duel's own unless given). `state`: for a list of
+ *  one's own, how each stands now: fn(k) gives { left (s before it can be cast), on (in use), g (how far gathered,
+ *  0 to 1), sel (it is the one in hand) }. */
+export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = null }) {
   const hud = document.createElement('div');
   hud.id = 'duel';
   // A spell is its painted medallion (public/ui, one set with the meadow's). In the frame it is in two layers, under
@@ -162,8 +186,10 @@ export function createDuelHud({ rules, camera }) {
   const artOf = (s) => `<span class="art"><img class="dim" src="ui/${s.art}.webp" alt="" draggable="false"><img class="lit" src="ui/${s.art}.webp" alt="" draggable="false"></span>`;
   // (what calls it: by the keys and the mouse, or by the pad in hand, drawn as that pad has it)
   let device = 'keys';
-  const capOf = (s, note) => (device !== 'keys' && s.pad ? `<i class="m pad">${glyph(device, s.pad)}${note ? `<em>${note}</em>` : ''}</i>`
+  const capOf = (s, note) => (device !== 'keys' && !s.pad && state ? '' : device !== 'keys' && s.pad ? `<i class="m pad">${glyph(device, s.pad)}${note ? `<em>${note}</em>` : ''}</i>`
     : s.key === 'L' || s.key === 'R' ? `<i class="m">${mouse(s.key === 'R')}${note ? `<em>${note}</em>` : ''}</i>` : `<i>${s.key}</i>`);
+  // (a spell's other button, if it has one: `alt: { key, pad }`)
+  const altOf = (s) => (s.alt ? `<u class="alt">${device !== 'keys' && s.alt.pad ? glyph(device, s.alt.pad) : mouse(s.alt.key !== 'L')}<span class="n"></span></u>` : '');
   const saidOf = (s, cap) => `<span class="halo"></span><svg viewBox="-20 -20 40 40"><circle class="flash" r="${(RIM * 0.99).toFixed(2)}"/><circle class="arc" r="${(RIM * 0.93).toFixed(2)}" pathLength="1" transform="rotate(-90)"/></svg><b></b>${cap}`;
   const nearOf = (s) => `<div class="sp" data-k="${s.k}" style="--c:${s.c}">${artOf(s)}${saidOf(s, '')}</div>`;
   // A life: the painted frame, and under it, seen through its two windows, the wizard's face and the life itself;
@@ -179,7 +205,7 @@ export function createDuelHud({ rules, camera }) {
     <img class="frame" src="ui/life-bar.webp" alt="" draggable="false">
     ${mine ? '<canvas class="sockets"></canvas>' : ''}
     <svg viewBox="0 0 ${FRAME.w} ${FRAME.h}"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8e0a0"/><stop offset=".45" stop-color="#c8963f"/><stop offset="1" stop-color="#7a5320"/></linearGradient></defs>
-      <g class="gems" transform="translate(${GEMS(SPELLS.length)} ${FRAME.border.foot + 50})">${[0, 1, 2].map((k) => jewel(148 - k * 60, 0, 25)).join('')}</g>
+      <g class="gems" transform="translate(${GEMS(LIST.length)} ${FRAME.border.foot + 50})">${[0, 1, 2].map((k) => jewel(148 - k * 60, 0, 25)).join('')}</g>
     </svg>
     ${mine ? '<div class="set over"></div>' : ''}
     </div><div class="name">${name}</div><div class="hp"></div></div>`;
@@ -191,7 +217,7 @@ export function createDuelHud({ rules, camera }) {
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
   <div class="said"></div>
   <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div></div>
-  <div class="soon">${SPELLS.map(nearOf).join('')}</div>`;
+  <div class="soon">${LIST.map(nearOf).join('')}</div>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
   const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
@@ -204,7 +230,7 @@ export function createDuelHud({ rules, camera }) {
   // that are not ready, and only the ones that are long enough gone to be worth knowing (a second of waiting after a
   // lightning is learned by the hand).
   const put = (e, name, v) => { const had = (e.vars ??= {}); if (had[name] !== v) { had[name] = v; e.style.setProperty(name, v); } };
-  const spells = SPELLS.map((s) => { const near = q(`.soon [data-k="${s.k}"]`); return { ...s, near, under: null, over: null, nums: [near.querySelector('b')], total: 0, was: 0, back: 9, lift: 0, said: '', shown: false, on: false }; });
+  const spells = LIST.map((s) => { const near = q(`.soon [data-k="${s.k}"]`); return { ...s, near, under: null, over: null, nums: [near.querySelector('b')], total: 0, was: 0, back: 9, lift: 0, said: '', shown: false, on: false }; });
   const BACK = 0.34, WORTH = 1.5;
   // The row of sockets, for the spells there are now: put together from the painted strip a socket's middle to the
   // next one's, so that it is as long as they are many, and the medallions and what calls them set at each socket.
@@ -223,13 +249,14 @@ export function createDuelHud({ rules, camera }) {
     drawRow();
     under.innerHTML = ''; over.innerHTML = '';
     let x = S.x + S.start[1];
-    for (const s of spells) { s.under = s.over = null; s.nums.length = 1; s.said = null; s.on = false; s.near.classList.remove('on'); }
+    for (const s of spells) { s.under = s.over = null; s.nums.length = 1; s.said = null; s.on = false; s.sel = false; s.near.classList.remove('on'); }
     list.forEach((s, i) => {
       if (i) x += parts[i][1] - parts[i][0];
       const at = `left:${FX(x)};top:${FY(S.y + S.cy)};--c:${s.c}`;
       under.insertAdjacentHTML('beforeend', `<div class="sp" style="${at}">${artOf(s)}</div>`);
-      over.insertAdjacentHTML('beforeend', `<div class="sp" style="${at}">${saidOf(s, capOf(s, s.note && rules.spark.on ? s.note : ''))}</div>`);
+      over.insertAdjacentHTML('beforeend', `<div class="sp" style="${at}">${saidOf(s, capOf(s, s.note && rules.spark.on ? s.note : '') + altOf(s))}</div>`);
       s.under = under.lastElementChild; s.over = over.lastElementChild; s.nums.push(s.over.querySelector('b'));
+      s.altEl = s.over.querySelector('u.alt'); s.altNum = s.altEl?.querySelector('.n') ?? null; s.altWas = 0; s.altTotal = 0; s.altSaid = null; s.altWait = null;
     });
     gems.setAttribute('transform', `translate(${GEMS(list.length)} ${FRAME.border.foot + 50})`);
   }
@@ -237,7 +264,7 @@ export function createDuelHud({ rules, camera }) {
     const shown = spells.filter((s) => !s.needs || rules[s.needs].on), key = `${shown.map((s) => s.k).join()} ${rules.spark.on} ${device}`;
     if (key !== laid) { laid = key; lay(shown); }
     for (const s of spells) {
-      const k = s.k, left = k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : you.wait[s.wait ?? k];
+      const k = s.k, st = state ? state(k) : null, left = st ? st.left : k === 'dash' ? (you.dashes > 0 ? 0 : you.wait.dash) : you.wait[s.wait ?? k];
       // (how long it has to wait is taken from the wait itself, as it begins: the rules may be changed under it)
       if (left > s.was + 1e-3) s.total = left; else if (left <= 0 && s.was > 0) s.back = 0;
       s.was = left; s.back += dt;
@@ -245,7 +272,8 @@ export function createDuelHud({ rules, camera }) {
       const p = left > 0 ? 1 - left / Math.max(s.total, 1e-3) : 1;
       // in use, and how far (the line round its rim)
       let on = false, g = 0;
-      if (k === 'spark') on = you.hold >= 0 && you.hold < rules.fire.free;
+      if (st) { on = Boolean(st.on); g = on ? clamp(st.g ?? 0, 0, 1) : 0; }
+      else if (k === 'spark') on = you.hold >= 0 && you.hold < rules.fire.free;
       else if (k === 'bolt') { on = you.hold >= 0 && (!rules.spark.on || you.hold >= rules.fire.free); g = on ? clamp(you.hold / rules.fire.full, 0, 1) : 0; }
       else if (k === 'ward') { on = you.ward >= 0; g = on ? 1 - you.ward / rules.ward.lasts : 0; }
       else if (k === 'blast') { on = you.gather >= 0; g = on ? you.gather : 0; }
@@ -256,9 +284,11 @@ export function createDuelHud({ rules, camera }) {
       const text = left > 0 && s.total >= 2 ? String(Math.ceil(left)) : '';
       if (text !== s.said) { s.said = text; for (const n of s.nums) n.textContent = text; }
       if (on !== s.on) { s.on = on; s.under.classList.toggle('on', on); }
-      const show = s.total >= WORTH && (left > 0 || b < 1);
+      const show = s.total >= WORTH && (left > 0 || b < 1) && (!st || Boolean(st.sel));
+      if (st && Boolean(st.sel) !== s.sel) { s.sel = Boolean(st.sel); s.over.classList.toggle('sel', s.sel); }
       if (show !== s.shown) { s.shown = show; s.near.classList.toggle('show', show); }
       put(s.under, '--p', p.toFixed(3));
+      { const wipe = p < 0.9995; if (wipe !== s.wipe) { s.wipe = wipe; s.under.classList.toggle('wipe', wipe); s.near.classList.toggle('wipe', wipe); } }
       for (const e of [s.over, s.near]) {
         if (e === s.near && !show) continue;
         if (e === s.near) put(e, '--p', p.toFixed(3));
@@ -266,7 +296,16 @@ export function createDuelHud({ rules, camera }) {
         put(e, '--f', (b < 1 ? 1 - b : 0).toFixed(3)); put(e, '--fs', (1 + 0.3 * out3(b)).toFixed(3));
         put(e, '--g', g.toFixed(3)); put(e, '--ga', g > 0 ? '1' : '0');
       }
-      put(s.over, '--h', Math.max(s.lift, b < 1 ? 1 - b : 0).toFixed(3));
+      put(s.over, '--h', Math.max(s.lift, b < 1 ? 1 - b : 0, st?.sel && left <= 0 ? 0.55 : 0).toFixed(3));
+      if (s.altEl) {
+        const al = Math.max(0, st?.alt?.left ?? 0);
+        if (al > s.altWas + 1e-3) s.altTotal = al;
+        s.altWas = al;
+        put(s.altEl, '--ap', (al > 0 ? 1 - al / Math.max(s.altTotal, 1e-3) : 1).toFixed(3));
+        const t = al > 0 && s.altTotal >= 2 ? String(Math.ceil(al)) : '', w = al > 0 ? (t ? 2 : 1) : 0;
+        if (t !== s.altSaid) { s.altSaid = t; s.altNum.textContent = t; }
+        if (w !== s.altWait) { s.altWait = w; s.altEl.classList.toggle('wait', w > 0); s.altEl.classList.toggle('long', w > 1); }
+      }
       if (show) put(s.near, '--o', (left > 0 ? 0.94 : 0.94 * (1 - b * b)).toFixed(3));
     }
   }
@@ -353,6 +392,7 @@ export function createDuelHud({ rules, camera }) {
   }
   const sizeOf = (amount, big) => clamp(21 + amount * 0.62, 22, 52) * (big ? 1.22 : 1) * clamp(innerHeight / 900, 0.72, 1.5);
   function number({ who, amount, kind, at, slain }) {
+    if (!INK[kind]) kind = 'fire';
     const taken = who === 'you', ink = INK[slain ? 'slain' : taken ? 'taken' : kind];
     // (added to one already there for the same wizard, if that one is young enough: it is struck again, and stays)
     let n = pool.find((m) => m.on && m.who === who && m.word === undefined && m.age < (m.kind === 'frost' && kind === 'frost' ? 9 : 0.55) && m.kind === kind && m.gone === 0);
@@ -410,7 +450,7 @@ export function createDuelHud({ rules, camera }) {
       number({ who, amount, kind, at, slain });
       if (!mine || who === 'you') return;
       if (slain) Object.assign(mark, { t: 0, lasts: 0.5, power: 1, kind: 'slain' });
-      else if (!quiet) Object.assign(mark, { t: 0, lasts: 0.2 + 0.2 * clamp(amount / 40, 0, 1), power: clamp(amount / 40, 0, 1), kind });
+      else if (!quiet) Object.assign(mark, { t: 0, lasts: 0.2 + 0.2 * clamp(amount / 40, 0, 1), power: clamp(amount / 40, 0, 1), kind: INK[kind] ? kind : 'fire' });
     },
     /** A word over a place: what happened there that took nothing (a ward stopping it). */
     word,
@@ -420,7 +460,7 @@ export function createDuelHud({ rules, camera }) {
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
+      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
       el.struck.style.opacity = game.hurt * 0.8; el.chill.style.opacity = you.chilled > 0 ? 0.7 : 0;

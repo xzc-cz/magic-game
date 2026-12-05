@@ -295,7 +295,7 @@ export class Structure {
       }
       if (!this.kept || !list) { this.kept = Float32Array.from(d); return; }
       if (this.kept.length < d.length) { const grown = new Float32Array(d.length); grown.set(this.kept); this.kept = grown; }
-      for (const i of list) { const j = this.joints[i]; if (!j) continue; const o = j.slot * JOINT_FLOATS; if (o + JOINT_FLOATS <= d.length) this.kept.set(d.subarray(o, o + JOINT_FLOATS), o); }
+      for (const i of list) { const j = this.joints[i]; if (!j || j.slot < 0) continue; const o = j.slot * JOINT_FLOATS; if (o + JOINT_FLOATS <= d.length) this.kept.set(d.subarray(o, o + JOINT_FLOATS), o); }
     });
   }
   recall(list: Iterable<number>): number {
@@ -304,7 +304,8 @@ export class Structure {
     let n = 0;
     for (const i of list) {
       const j = this.joints[i];
-      if (!j) continue;
+      // (a joint made this frame has no place in the buffer yet: it has carried nothing, and there is nothing to give back)
+      if (!j || j.slot < 0) continue;
       const o = j.slot * JOINT_FLOATS;
       if (o + JOINT_FLOATS > this.kept.length) continue;
       this.world.device.queue.writeBuffer(buffer, o * 4, this.kept, o, JOINT_FLOATS);

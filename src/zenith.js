@@ -32,13 +32,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const out3 = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 
-export function createZenith({ air, world, fx, ruin, scene, fire = null, heard = null }) {
-  const U = air.uniforms, rnd = fx.rnd;
-  const say = (what, o) => heard?.(what, o);
-
+/** The sun itself, for whoever would have one (the spell below; the Titan's head): its ball, the fire that stands
+ *  off it (a sheet to be turned to the eye, three radii wide) and its pale light (six). Not yet in any scene. */
+export function makeSun(air) {
   // ---- the sun: a ball of fire painted in a few flat tones that crawl over it, brightest at its limb ----
+  /** Another colour for all of it, and how much of it (0: its own gold): a star at another age (titan-fight.js, his last). */
+  const cast = { value: new THREE.Vector4(1, 1, 1, 0) };
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 6), new THREE.ShaderMaterial({
-    uniforms: { uOn: { value: 1 }, uFall: { value: new THREE.Vector4(0, -1, 0, 0) } },
+    uniforms: { uOn: { value: 1 }, uFall: { value: new THREE.Vector4(0, -1, 0, 0) }, uCast: cast },
     vertexShader: AIR + /* glsl */ `
       varying vec3 vO; varying vec3 vW; varying vec3 vN;
       void main() {
@@ -49,7 +50,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: AIR + /* glsl */ `
-      uniform float uOn; uniform vec4 uFall; varying vec3 vO; varying vec3 vW; varying vec3 vN;
+      uniform float uOn; uniform vec4 uFall; uniform vec4 uCast; varying vec3 vO; varying vec3 vW; varying vec3 vN;
       void main() {
         float t = uNow * 0.2; vec3 n3 = normalize(vO), q = n3 * 3.4;
         // (the place its skin is read at is pulled about, and drifts: it boils, slowly)
@@ -75,15 +76,18 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         c = mix(c, vec3(1.0, 0.7, 0.12), smoothstep(0.35, 0.8, rim) * 0.45);
         c = mix(c, vec3(1.0, 0.9, 0.34), smoothstep(0.72, 0.9, rim) * 0.7);
         c = mix(c, vec3(1.0, 0.98, 0.6), smoothstep(0.88, 0.97, rim));
+        // (cast another colour: its cooler patches a deeper tone of it, its hottest near white)
+        float cl = smoothstep(0.3, 1.0, dot(c, vec3(0.4, 0.55, 0.05)));
+        c = mix(c, mix(uCast.rgb * 0.55, mix(uCast.rgb, vec3(1.3), 0.55), cl), uCast.a);
         gl_FragColor = vec4(c * (1.05 + 0.3 * uOn), 1.0);
       }`,
   }));
   // ---- the fire that stands off it all round, and the light it throws into the air: one sheet that faces the eye ----
   const crown = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uOn: { value: 0 }, uSeed: { value: 0 } },
+    transparent: true, depthWrite: false, uniforms: { uOn: { value: 0 }, uSeed: { value: 0 }, uCast: cast, uBare: { value: 0 } },
     vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: AIR + /* glsl */ `
-      varying vec2 vC; uniform float uOn; uniform float uSeed;
+      varying vec2 vC; uniform float uOn; uniform float uSeed; uniform vec4 uCast; uniform float uBare;
       void main() {
         // (in radii of the sun: the sheet reaches three of them)
         float r = length(vC) * 3.0, h = r - 1.0; vec2 d = vC / max(length(vC), 1e-4);
@@ -94,7 +98,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         float reach = 0.09 + 0.3 * f1 * f1 + 0.14 * f2;
         float up = clamp(h / reach, 0.0, 1.0);
         // (soft, and grainy: thinned toward its tips, and eaten into by the finest of the three)
-        float body = (1.0 - up) * (0.5 + 0.8 * f2) + (f3 - 0.5) * 0.7;
+        float body = (1.0 - up) * (0.5 + 0.8 * f2) + (f3 - 0.5) * 0.7 * (1.0 - uBare * smoothstep(0.5, 1.0, up));
         float flame = smoothstep(0.08, 0.6, body);
         vec3 col = mix(vec3(1.0, 0.52, 0.07), vec3(0.98, 0.34, 0.03), smoothstep(0.0, 0.45, up));
         col = mix(col, vec3(0.86, 0.17, 0.02), smoothstep(0.45, 1.0, up));
@@ -102,9 +106,34 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         float glow = exp(-max(h, 0.0) * 2.4) * 0.2 + exp(-max(h, 0.0) * 9.0) * 0.4;
         float fade = uOn * (1.0 - smoothstep(2.3, 3.0, r)), al = clamp(flame * 0.92 + glow * 0.8, 0.0, 1.0) * fade;
         if (al < 0.004) discard;
-        gl_FragColor = vec4((col * flame * 1.25 + vec3(1.0, 0.6, 0.18) * glow * 1.3) / max(flame + glow, 1e-3), al);
+        vec3 lit = (col * flame * 1.25 + vec3(1.0, 0.6, 0.18) * glow * 1.3) / max(flame + glow, 1e-3);
+        lit = mix(lit, uCast.rgb * (0.35 + 0.9 * dot(lit, vec3(0.5, 0.5, 0.0))), uCast.a);
+        gl_FragColor = vec4(lit, al);
       }`,
   }));
+  // ---- and a soft pale light all round it ----
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 }, uCast: cast },
+    vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vC; uniform float uOn; uniform vec4 uCast;
+      void main() {
+        // (in radii of the sun: a pale light hard by it, thinning to nothing at six)
+        float r = length(vC) * 6.0, h = max(r - 0.9, 0.0);
+        float a = (exp(-h * 0.85) * 0.42 + exp(-h * 4.0) * 0.5) * (1.0 - smoothstep(4.4, 6.0, r)) * uOn;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(mix(vec3(1.0, 0.9, 0.6), uCast.rgb, uCast.a) * a, 1.0);
+      }`,
+  }));
+  for (const m of [ball, crown, halo]) air.share(m.material);
+  return { ball, crown, halo, cast };
+}
+
+export function createZenith({ air, world, fx, ruin, scene, fire = null, heard = null }) {
+  const U = air.uniforms, rnd = fx.rnd;
+  const say = (what, o) => heard?.(what, o);
+
+  const { ball, crown, halo } = makeSun(air);
   // ---- thrown, its tail: fire streaming back from it. One sheet that faces the eye and passes through the sun's
   // middle, laid along the way the sun has come as the eye sees that way: the sun itself stands in front of the half
   // of the sheet that is behind it, so the tail comes out from behind its edge and is never over its face. Seen along
@@ -139,20 +168,6 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         float a = mask * uHot;
         if (a < 0.01) discard;
         gl_FragColor = vec4(col * 1.25, min(a, 0.97));
-      }`,
-  }));
-  // ---- and a soft pale light all round it ----
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOn: { value: 0 } },
-    vertexShader: /* glsl */ `varying vec2 vC; void main() { vC = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      varying vec2 vC; uniform float uOn;
-      void main() {
-        // (in radii of the sun: a pale light hard by it, thinning to nothing at six)
-        float r = length(vC) * 6.0, h = max(r - 0.9, 0.0);
-        float a = (exp(-h * 0.85) * 0.42 + exp(-h * 4.0) * 0.5) * (1.0 - smoothstep(4.4, 6.0, r)) * uOn;
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(vec3(1.0, 0.9, 0.6) * a, 1.0);
       }`,
   }));
   for (const m of [ball, crown, tail, halo]) { air.share(m.material); m.visible = false; m.frustumCulled = false; scene.add(m); }
@@ -263,7 +278,13 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     }
   }
 
+  // In a fight (versus.js) time does not slow for its landing; and who is told where it landed, and how great it was.
+  // (`frees`: thrown, whoever cast it is let go at once, as in a fight, but the instant it lands is still drawn in frames: against the boss)
+  // (`mine`: whoever cast it is hung in the air by this, not by another spell: Zeus's Spear lifts them too)
+  let duel = false, frees = false, mine = false;
+  const hooks = { land: null, freed: null };
   function land() {
+    hooks.land?.({ at: G, might: W, reach: 2.5 + W * 2.9 });
     phase = 'after'; t = 0; shockR = 0; shockP = 0; white = 0; shake = 2.6 + 0.2 * W; kick = 1;
     real = 0; pace = 0.02; t0 = -1; cracked = false; galed = false; whooshed = false; gale = 0; bump = 0;
     const g = world.ground(G.x, G.z), wet = g < world.water && (world.boiled?.(G.x, G.z) ?? 0) < 0.5, y = wet ? world.water : g;
@@ -306,7 +327,10 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     get phase() { return phase; },
     get busy() { return phase !== 'idle' && !(phase === 'after' && t > 2.4 && view.k < 0.02); },
     /** While they are carried by it they do not walk, jump or change spell. */
-    get locked() { return phase === 'rise' || phase === 'aloft' || phase === 'flight' || (phase === 'after' && who?.aloft != null); },
+    // (in a fight they are held only until it is thrown)
+    /** Thrown, they need not hang there to watch it land: they are let go where they hang. Says whether they were. (In a fight they already are.) */
+    letDown() { if (duel || !mine || !who || who.aloft == null || (phase !== 'flight' && phase !== 'after')) return false; mine = false; who.aloft = null; who.vel.y = 0; who.grounded = false; return true; },
+    get locked() { return phase === 'rise' || phase === 'aloft' || (!duel && (phase === 'flight' || phase === 'after') && mine && who?.aloft != null); },
     /** How far gathered, 0 to 1: a little while it grows on the ground, the rest as it swells in the sky. */
     get heat() { return phase === 'form' ? 0.3 * Math.min(1, t / FORM) : phase === 'rise' ? 0.3 : phase === 'aloft' ? 0.3 + 0.7 * big : 0; },
     get centre() { return C; }, get radius() { return R; }, get aim() { return aim; }, get ground() { return G; },
@@ -315,7 +339,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
     /** How strong it is now, as a radius (m): what it will do where it lands goes by this, not by how big it is drawn. */
     get might() { return W; },
     get aiming() { return (phase === 'form' && t > 0.25) || phase === 'rise' || phase === 'aloft'; },
-    get shake() { return shake; }, get white() { return white; }, get fov() { return fov; }, get kick() { return kick; }, get pace() { return phase === 'after' ? pace : 1; },
+    get shake() { return shake; }, get white() { return white; }, get fov() { return fov; }, get kick() { return kick; }, get pace() { return phase === 'after' && !duel ? pace : 1; },
     get shockR() { return shockR; }, get shockP() { return phase === 'after' ? shockP : 0; }, get shockAt() { return G; },
     /** How red the whole view is with it (the page's `blaze`): only as it lands. */
     get blaze() { return phase === 'after' ? 0.5 * Math.exp(-t * 1.4) * (0.3 + 0.7 * big) : 0; },
@@ -351,16 +375,32 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
       // (it gathers speed all the way: so long in the air, by how far it has to go)
       flyT = Math.min(3, Math.max(0.9, (2 * d) / (V0 + V1)));
       phase = 'flight'; t = 0; trail = 0; fell = 0; kick = 1;
+      // (in a fight: thrown, they are let go where they hang, and whoever asked is told, to carry them on a glide)
+      if ((duel || frees) && mine && who && who.aloft != null) { mine = false; who.aloft = null; who.vel.y = 0; who.grounded = false; hooks.freed?.(who); }
       // (the hollow it will dig, if it comes down on dry ground: begun now, and worked out a little each frame of its fall)
       hollow = world.digs && world.digPlan && W > 0.8 ? world.digPlan(G.x, G.z, W * 2.2 + 1.5, Math.min(8.5, 0.6 + W * 0.75), { rays: 1 }) : null; shake = Math.max(shake, 0.5 + 0.1 * R);
       say('sunThrow', { x: C.x, y: C.y, z: C.z, R: W, T: flyT });
+    },
+    /** In a fight: time does not slow for it. And who is told where it landed: fn({ at, might, reach }). */
+    set fight(v) { duel = Boolean(v); }, set frees(v) { frees = Boolean(v); }, set onLand(fn) { hooks.land = fn; },
+    /** In a fight: told whom it has let go of, as it is thrown: fn(walker). */
+    set onFreed(fn) { hooks.freed = fn; },
+    /** Whose it is now (their feet and look), or no one's. */
+    get who() { return phase === 'idle' ? null : who; },
+    /** Two players: how big it has grown ([radius, how far past its first size]), and made so (the other player's, as his page says). */
+    get grown() { return [R, big]; }, set grown(v) { R = v[0]; big = v[1]; },
+    /** Struck while it was gathered (a fight): it goes out, and whoever it had carried up falls from where they are. */
+    drop() {
+      if (phase !== 'form' && phase !== 'rise' && phase !== 'aloft') return;
+      if (who && who.aloft != null) { who.aloft = null; who.vel.y = 0; who.grounded = false; }
+      say('sunOut', {}); this.clear();
     },
     /** All of it gone at once (the meadow is being put back, or time wound back). */
     clear() {
       // (and whatever of it is still sounding is stopped)
       if (phase !== 'idle' || sounding) { sounding = false; say('sunClear', {}); }
-      if (who && who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; }
-      phase = 'idle'; t = 0; R = 0; W = 0; big = 0; shake = 0; white = 0; fov = 0; kick = 0; shockP = 0; view.k = 0; light.power = 0; sear.on = false; sear.power = 0; sear.noon = 0; nova.on = false; dust.on = false; later.length = 0; pools.length = 0; vents.length = 0; ventT = -1; pace = 1; gale = 0; bump = 0; shell.visible = false; U.uShock.value.w = 0;
+      if (mine && who && who.aloft != null) { who.aloft = null; who.feet.y = world.ground(who.feet.x, who.feet.z); who.vel.y = 0; who.grounded = true; }
+      mine = false; phase = 'idle'; t = 0; R = 0; W = 0; big = 0; shake = 0; white = 0; fov = 0; kick = 0; shockP = 0; view.k = 0; light.power = 0; sear.on = false; sear.power = 0; sear.noon = 0; nova.on = false; dust.on = false; later.length = 0; pools.length = 0; vents.length = 0; ventT = -1; pace = 1; gale = 0; bump = 0; shell.visible = false; U.uShock.value.w = 0;
       ball.visible = crown.visible = halo.visible = tail.visible = false; cloud.hide();
     },
 
@@ -386,7 +426,7 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
           R = R0 + (R1 - R0) * out3(t / FORM) ** 0.8;
           wantShake = 0.05 + 0.12 * (t / FORM);
           if (t >= FORM) {
-            phase = 'rise'; t = 0; base = who.feet.y; who.aloft = base; shake = 1.1; kick = 1;
+            phase = 'rise'; t = 0; base = who.feet.y; who.aloft = base; mine = true; shake = 1.1; kick = 1;
             say('sunRise', { x: who.feet.x, y: base, z: who.feet.z });
             // (the ground they left: dust and torn grass thrown out in a ring)
             for (let i = 0; i < 46; i++) { const a = (i / 46) * 6.283 + rnd(0.1), sp = 5 + 7 * Math.random(); fx.spawn({ kind: 2, x: who.feet.x + Math.cos(a) * 0.8, y: base + 0.3, z: who.feet.z + Math.sin(a) * 0.8, vx: Math.cos(a) * sp, vy: 0.6 + 1.6 * Math.random(), vz: Math.sin(a) * sp, life: 1.2 + Math.random(), size: [0.8, 3.4 + 2 * Math.random()], colour: [0.56, 0.47, 0.34], alpha: 0.4, drag: 2.2 }); }
@@ -421,8 +461,8 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         // (sparks let go behind it; its tail of fire is drawn in show())
         trail += dt;
         for (let i = 0; i < 3; i++) { tA.copy(C).addScaledVector(fall, -R * (1 + 2 * Math.random())); fx.spawn({ kind: 1, x: tA.x + rnd(R * 0.7), y: tA.y + rnd(R * 0.7), z: tA.z + rnd(R * 0.7), vx: rnd(4), vy: rnd(4), vz: rnd(4), life: 0.5 + 0.7 * Math.random(), size: [0.07, 0.03], colour: [1, 0.7, 0.25], grav: -3, drag: 1 }); }
-        if (who.aloft != null) who.aloft = base + high;
-        wantView = who.aloft != null ? 1 : 0; wantFov = 8 * big + 4; wantShake = 0.5 + 0.5 * s;
+        if (mine && who.aloft != null) who.aloft = base + high;
+        wantView = mine && who.aloft != null ? 1 : 0; wantFov = 8 * big + 4; wantShake = 0.5 + 0.5 * s;
         wantSear = 1; wantNoon = 0.2 + 0.8 * Math.min(1, R / RMAX);
         light.x = C.x; light.y = C.y; light.z = C.z; light.r = 26 + W * 12; light.power = Math.min(1.9, 0.5 + W / 4.5);
         scorch(dt * 4, C.x, C.z, 2 + W * 2);
@@ -518,13 +558,14 @@ export function createZenith({ air, world, fx, ruin, scene, fire = null, heard =
         wantShake = framed ? 0.5 : (2.2 * Math.exp(-tau * 1.6) + 3.4 * bump * bump + 1.25 * gale * gale * (0.75 + 0.25 * Math.sin(real * 37))) * strong * far;
         wantFov = framed ? -3 : 7 * bump + 3 * gale;
         // they hang there while it goes over them; then they are let down, gently, and the eye goes back to them
-        if (who.aloft != null) {
+        if (mine && who.aloft == null) mine = false;
+        if (mine) {
           const down = 0.6 + (galed ? 0 : 9) + HOWL * 0.55 * (1 - gale > 0.45 || !galed ? 0 : 1);
           const go = galed ? gale < 0.5 : tau > 3.2;
           wantView = go ? Math.max(0, view.k - realDt * 0.9) > 0.02 ? view.k - realDt * 0.9 : 0 : 1;
-          if (go) { fell += dt; const g = world.ground(who.feet.x, who.feet.z); high = Math.max(0, high - dt * (5 + 20 * Math.min(1, fell / 1.2))); who.aloft = Math.max(g, base + high); if (who.aloft <= g + 0.02 || base + high <= g + 0.02) { who.aloft = null; who.feet.y = g; who.vel.y = 0; who.grounded = true; } }
+          if (go) { fell += dt; const g = world.ground(who.feet.x, who.feet.z); high -= dt * (5 + 20 * Math.min(1, fell / 1.2)); who.aloft = Math.max(g, base + high); if (who.aloft <= g + 0.02) { mine = false; who.aloft = null; who.feet.y = g; who.vel.y = 0; who.grounded = true; } }
         }
-        if (t > AFTER) { phase = 'idle'; cloud.hide(); shockP = 0; shell.visible = false; dust.on = false; nova.on = false; U.uShock.value.w = 0; }
+        if (t > AFTER) { if (mine && who.aloft != null) { who.aloft = null; who.vel.y = 0; who.grounded = false; } mine = false; phase = 'idle'; cloud.hide(); shockP = 0; shell.visible = false; dust.on = false; nova.on = false; U.uShock.value.w = 0; }
       }
       // (the eye, while they are aloft: behind them and a little to one side, far enough back to hold the sun; it looks between the sun and where it is meant for)
       if (wantView > 0 || view.k > 0) {

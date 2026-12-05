@@ -55,6 +55,17 @@ const EMBLEMS = {
   ],
   // a cut across the disc: one thin line, tapering to points, and the disc moved a little along it
   cleave: [{ d: 'M-10.4 7.4 L10.4 -7.4', thin: true }, { d: 'M-8.6 5.2 Q0 0.6 8.6 -5.8 Q0 -0.6 -8.6 5.2 Z', fill: true }],
+  // a bolt, straight down, and what it throws up where it lands
+  smite: [
+    { d: 'M1.6 -10.4 L-3.4 -1 L1 -1.6 L-2.2 8.6 L4.6 -3.4 L0.4 -2.8 L4.4 -10.4 Z', fill: true },
+    { d: 'M-8.6 9.4 L-5.4 6.2 M7.4 9.4 L4.6 6.6 M-9.6 4.6 L-6.6 4', thin: true },
+  ],
+  // an eye, wide open, its pupil a slit
+  gaze: [
+    { d: 'M-10.2 0.6 C-6 -6.4 6 -6.4 10.2 -1.4 C6 5.6 -6 5.8 -10.2 0.6 Z' },
+    { d: 'M0 -4.3 A4.3 4.3 0 1 1 0 4.5 A4.3 4.3 0 1 1 0 -4.3 Z', thin: true },
+    { d: 'M0 -3.6 C1.5 -1.2 1.5 1.4 0 3.8 C-1.5 1.4 -1.5 -1.2 0 -3.6 Z', fill: true },
+  ],
   // a ball in the sky, and what is going up to it
   zenith: [
     { d: 'M0-5.2A5.2 5.2 0 1 1 0 5.2A5.2 5.2 0 1 1 0-5.2Z', fill: true },

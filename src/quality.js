@@ -5,7 +5,8 @@
 // points. A strong graphics card does not notice. One built into a laptop's processor takes sixty milliseconds a
 // frame over it. So there are three measures of it: `high` is all of it, as it has always been; `medium` and `low`
 // have a smaller picture, fewer leaves (each a little bigger, so a crown is as full), shadows that are coarser and
-// made less often, and less grass (each blade a little wider).
+// made less often, and less grass (each blade a little wider). `lowest` is low, and the boss fight with no buildings:
+// what he and the spells do to them is the most a slow card is asked for there.
 //
 // Which it is: what Settings says (Quality: low, medium, high); or, with Settings left at `auto`, what the game
 // finds for itself: it begins with all of it, and in its first seconds steps down a measure each time its frames are
@@ -16,14 +17,18 @@ const SETS = {
   // samples: how many times each point of the picture is sampled, for smooth edges (the leaves' edges are made of it);
   // leaves: how many of the leaves; leafSize: how much bigger each is; leafShadow: whether they cast shadows;
   // shadow: the shadow map, points across; shadowEvery: it is made every so many frames;
-  // grass: how many of the blades and flowers; grassWide: how much wider each blade.
-  high: { ratio: 1.5, scale: 1, samples: 4, leaves: 1, leafSize: 1, leafShadow: 1, shadow: 4096, shadowEvery: 1, grass: 1, grassWide: 1 },
-  medium: { ratio: 1, scale: 1, samples: 4, leaves: 0.45, leafSize: 1.3, leafShadow: 1, shadow: 2048, shadowEvery: 2, grass: 0.5, grassWide: 1.35 },
-  low: { ratio: 1, scale: 0.75, samples: 2, leaves: 0.3, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.3, grassWide: 1.6 },
+  // grass: how many of the blades and flowers; grassWide: how much wider each blade;
+  // buildings: whether the boss fight has its buildings.
+  high: { ratio: 1.5, scale: 1, samples: 4, leaves: 1, leafSize: 1, leafShadow: 1, shadow: 4096, shadowEvery: 1, grass: 1, grassWide: 1, buildings: 1 },
+  medium: { ratio: 1, scale: 1, samples: 4, leaves: 0.45, leafSize: 1.3, leafShadow: 1, shadow: 2048, shadowEvery: 2, grass: 0.5, grassWide: 1.35, buildings: 1 },
+  low: { ratio: 1, scale: 0.75, samples: 2, leaves: 0.3, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.3, grassWide: 1.6, buildings: 1 },
+  lowest: { ratio: 1, scale: 0.75, samples: 2, leaves: 0.3, leafSize: 1.5, leafShadow: 1, shadow: 1024, shadowEvery: 3, grass: 0.3, grassWide: 1.6, buildings: 0 },
 };
 
 /** The measures, from most to least. */
-export const GRADES = ['high', 'medium', 'low'];
+export const GRADES = ['high', 'medium', 'low', 'lowest'];
+/** Those Settings offers (the least is only found, where a machine needs it, or asked for in the address). */
+export const CHOICES = ['high', 'medium', 'low'];
 /** What a measure is made of. */
 export const gradeNamed = (name) => ({ name, ...(SETS[name] ?? SETS.high) });
 

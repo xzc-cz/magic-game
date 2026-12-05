@@ -49,6 +49,8 @@
       #lobby .body { margin-top: 4.4vh; }
       #lobby .list { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35vh; }
       #lobby button { all: unset; position: relative; cursor: pointer; padding: 0.85vh 2vh 0.85vh 4.4vh; font-size: 3vh; letter-spacing: 0.1em; color: #f6ead0; opacity: 0.74; text-shadow: 0 0.2vh 1.3vh rgba(10, 7, 22, 0.85); transition: opacity 0.14s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.14s; }
+      /* (a long page, Settings: its lines a little closer, so that the last of them is still in the view) */
+      #lobby .list.many button { padding-top: 0.3vh; padding-bottom: 0.3vh; font-size: 2.45vh; }
       #lobby button::before { content: ''; position: absolute; left: 1.2vh; top: 50%; width: 1.15vh; height: 1.15vh; margin-top: -0.58vh; transform: rotate(45deg) scale(0); background: #ffe2a0; box-shadow: 0 0 1.6vh 0.35vh rgba(255, 200, 110, 0.8); transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1.5); }
       #lobby button.at { opacity: 1; color: #fff6dc; transform: translateX(0.7vh); }
       #lobby button.at::before { transform: rotate(45deg) scale(1); }
@@ -57,8 +59,8 @@
       /* (what is not in the game yet: its name in the game's gold, and beside it a small light and two words, breathing) */
       #lobby button.soon[disabled] { opacity: 1; }
       #lobby button.soon .what { color: #f4dca6; opacity: 0.82; }
-      #lobby button.soon em { display: inline-block; position: relative; margin-left: 2.6vh; padding-left: 2.1vh; vertical-align: 0.4vh; font-style: normal; font-size: 1.6vh; letter-spacing: 0.36em; text-transform: uppercase; color: #ffe2a0; text-shadow: 0 0 1.4vh rgba(255, 200, 110, 0.55), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); animation: soon 3.2s ease-in-out infinite; }
-      #lobby button.soon em::before { content: ''; position: absolute; left: 0; top: 50%; width: 0.62vh; height: 0.62vh; margin-top: -0.36vh; transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 1.1vh 0.3vh rgba(255, 200, 110, 0.8); }
+      #lobby button.soon em, #lobby button em.new { display: inline-block; position: relative; margin-left: 2.6vh; padding-left: 2.1vh; vertical-align: 0.4vh; font-style: normal; font-size: 1.6vh; letter-spacing: 0.36em; text-transform: uppercase; color: #ffe2a0; text-shadow: 0 0 1.4vh rgba(255, 200, 110, 0.55), 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); animation: soon 3.2s ease-in-out infinite; }
+      #lobby button.soon em::before, #lobby button em.new::before { content: ''; position: absolute; left: 0; top: 50%; width: 0.62vh; height: 0.62vh; margin-top: -0.36vh; transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 1.1vh 0.3vh rgba(255, 200, 110, 0.8); }
       #lobby button.slider .name { display: inline-block; min-width: 29vh; margin-right: 3vh; }
       #lobby button .bar { display: inline-block; position: relative; vertical-align: middle; width: 24vh; height: 3vh; margin: -0.6vh 0 -0.2vh 0; cursor: ew-resize; touch-action: none; }
       #lobby button .bar::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 0.28vh; margin-top: -0.14vh; border-radius: 0.2vh; background: rgba(246, 234, 208, 0.3); box-shadow: 0 0.2vh 1vh rgba(10, 7, 22, 0.8); }
@@ -75,6 +77,7 @@
       #lobby .list + p { margin-top: 2.4vh; }
       #lobby .keys { display: grid; grid-template-columns: max-content max-content; gap: 0.9vh 3.4vh; margin: 0 0 3vh 4.4vh; font-size: 2vh; letter-spacing: 0.04em; text-shadow: 0 0.2vh 1.2vh rgba(10, 7, 22, 0.9); }
       #lobby .keys i { font-style: normal; color: #f4dca6; }
+      #lobby .keys { grid-template-columns: max-content minmax(0, 64vh); width: max-content; max-width: 90vw; max-height: 52vh; overflow-y: auto; padding-right: 2.4vh; scrollbar-width: thin; scrollbar-color: rgba(244, 220, 166, 0.5) transparent; overscroll-behavior: contain; }
       #lobby .foot { position: absolute; left: 9.7vh; bottom: 4.4vh; font-size: 1.45vh; font-style: italic; letter-spacing: 0.16em; opacity: 0.45; }
       /* The marks of a controller's buttons (pads.js): flat, the game's one gold, as large as the text they stand in. */
       .pb { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; vertical-align: -0.3em; height: 1.5em; font-style: normal; font-weight: 700; font-size: 0.86em; line-height: 1; letter-spacing: 0.02em; text-transform: none; color: #f4dca6; text-shadow: none; white-space: nowrap; }
@@ -139,6 +142,8 @@
       #doom-dark { position: fixed; inset: 0; z-index: 3; background: #000; pointer-events: none; }
       #doom-dark[hidden] { display: none; }
       #book-tip { position: fixed; right: 3.4vh; top: 8.1vh; display: flex; align-items: center; gap: 0.7em; pointer-events: none; color: #f6ead0; font: 1.75vh/1 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0.1vh 0.5vh rgba(6, 4, 16, 0.75); opacity: 0.8; }
+      /* (where there is no reset to speak of, a boss fight, the book's tip stands in its place) */
+      #reset-tip[hidden] ~ #book-tip { top: 3.6vh; }
       #book-tip .pb { font-size: 1.05em; }
       #book-tip[hidden], body.titled #book-tip, body.menued #book-tip, body.shot #book-tip { display: none; }
       body.booked #book-tip, body.booked #fps { visibility: hidden; }

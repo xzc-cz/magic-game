@@ -77,6 +77,8 @@ export function createGrass(air, { count, tile, segs, fade, size, seed }) {
     vertex: PLACE + LEAN + /* glsl */ `
   float gGrow = smoothstep(0.35, 0.6, gKind.a) * (1.0 - 0.82 * gState.r) * (1.0 + 1.1 * gState.a);
   float gH = uSize.y * (0.5 + 0.8 * seed.w * seed.w + 0.25 * seed.z) * gGrow * gKeep * (0.75 + 0.6 * aNoise(gW * 0.06 + 9.0));
+  // (burnt out: four blades in five are gone, in drifts, and what is left is short)
+  gH *= 1.0 - uScorch.w * mix(0.45, 1.0, step(fract(seed.z * 7.31 + seed.w * 3.7), 0.55 + 0.4 * aNoise(gW * 0.21 + 4.0)));
   float gWd = uSize.x * (0.7 + 0.6 * seed.z) * (1.0 + gDist * uSize.z) * step(0.001, gH);
   float gT = position.y;
   // (its width is turned mostly square to the eye: a blade is never seen edge-on)
@@ -191,6 +193,7 @@ export function createFlowers(air, { count, tile, fade, seed }) {
   float fAA = fwidth(fR) + 1e-4, fA = 1.0 - smoothstep(1.0 - fAA, 1.0 + fAA, fR);
   if (fA < 0.03) discard;
   vec3 fAlb = vCol * (1.0 + 0.16 * fTone);
+  fAlb = mix(fAlb, vec3(dot(fAlb, vec3(0.35, 0.5, 0.15))) * vec3(1.5, 1.05, 0.4), uScorch.z * 0.7); fAlb = mix(fAlb, vec3(0.04, 0.03, 0.025), uScorch.y);
   fAlb = mix(fAlb, fN > 9.5 ? vec3(0.9, 0.5, 0.03) : fN > 6.5 ? vec3(0.03, 0.03, 0.2) : fN > 4.5 ? vec3(0.75, 0.38, 0.02) : vec3(0.02, 0.015, 0.03), fEye);
   vec3 fV = normalize(cameraPosition - vWorld);
   vec3 fC = lit(fAlb, outgoingLight.g, 1.0) + fAlb * uSunCol * 0.5 * pow(max(dot(-fV, uSun), 0.0), 2.0) * outgoingLight.g + fAlb * lamps(vWorld);

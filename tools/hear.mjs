@@ -51,6 +51,8 @@ try {
   // (all the frames in one go inside the page: the picture is not wanted, only what is heard)
   await page.evaluate(async ([seconds, spell, hold, wait, jump, each]) => {
     const L = window.lab, every = each ? new Function(each) : null;
+    // (the Gaze's blasts are fetched before anything is cast, so that they are there to be struck)
+    if (L.dirge) { L.dirge.ready(); await Promise.race([L.dirge.whenReady, new Promise((r) => setTimeout(r, 8000))]); }
     for (let f = 0; f < Math.round(seconds * 60); f++) {
       const now = f / 60;
       window.__jump = jump != null && Math.abs(now - jump) < 0.05;

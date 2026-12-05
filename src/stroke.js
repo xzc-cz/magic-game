@@ -9,7 +9,7 @@
 // and never thinner than can be seen, however far off. All of it is one mesh, written again each frame there is any.
 import * as THREE from 'three';
 
-const SEGS = 1536, LASTS = 0.4, WIDE = 0.3;
+const LASTS = 0.4, WIDE = 0.3;
 // (numbers that come the same again from the same seed: what a stroke keeps from one strike to the next)
 const rng = (seed) => { let a = (seed * 2654435761) >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const clamp = THREE.MathUtils.clamp;
@@ -35,7 +35,12 @@ function jag(out, a, b, levels, amp, coarse, fine, split, flat = 0.8) {
   return n;
 }
 
-export function createStrokes(scene, ground = null) {
+/**
+ * `most`: how many times its least width a strand may be on the page (a duel's lightning is never broad, however
+ * near; a spell's own may ask for more). `segs`: how many stretches of it there may be at once.
+ */
+export function createStrokes(scene, ground = null, { most = 1.7, segs = 1536 } = {}) {
+  const SEGS = segs;
   const V4 = SEGS * 4, at = new Float32Array(V4 * 3), prev = new Float32Array(V4 * 3), next = new Float32Array(V4 * 3), look = new Float32Array(V4 * 4), col = new Float32Array(V4 * 4), index = new Uint32Array(SEGS * 6);
   for (let s = 0; s < SEGS; s++) index.set([s * 4, s * 4 + 1, s * 4 + 2, s * 4 + 1, s * 4 + 3, s * 4 + 2], s * 6);
   const g = new THREE.BufferGeometry(), attr = {};
@@ -62,7 +67,7 @@ export function createStrokes(scene, ground = null) {
         vec2 side = vec2(-own.y, own.x), join = d1 + d2;
         if (dot(join, join) > 0.04) { join = normalize(join); vec2 jn = vec2(-join.y, join.x); if (dot(jn, side) < 0.0) jn = -jn; side = jn / max(dot(jn, side), 0.5); }
         // (never thinner than can be seen; and never broad, however near: looked along from the staff it is a line, not a wall of light)
-        float broad = clamp(aLook.y * projectionMatrix[1][1] / w, aLook.w, aLook.w * 1.7);
+        float broad = clamp(aLook.y * projectionMatrix[1][1] / w, aLook.w, aLook.w * ${most.toFixed(2)});
         vec2 off = side * broad * aLook.x; off.x /= asp;
         gl_Position = vec4(c.xy + off * c.w, c.z, c.w);
         vAcross = aLook.x; vCol = vec4(aCol.rgb, aLook.z);
@@ -87,25 +92,25 @@ export function createStrokes(scene, ground = null) {
   function strike(s) {
     if (s.pin) s.a.copy(s.pin);
     s.a0.copy(s.a);
-    const L = s.a.distanceTo(s.b), levels = L > 9 ? 6 : L > 3.5 ? 5 : 4, amp = clamp(L * 0.055, 0.12, 0.8);
+    const K = s.wide ?? 1, L = s.a.distanceTo(s.b), levels = L > 9 ? 6 : L > 3.5 ? 5 : 4, amp = clamp(L * 0.055, 0.12, 0.8) * (s.amp ?? 1);
     const fine = rng(s.seed * 7 + s.struck * 131 + 1), thin = s.struck === 2 ? 0.65 : 1;
-    const trunk = strand((1 << levels) + 1, { w: [WIDE * thin, WIDE * thin], u: [0, 1] });
+    const trunk = strand((1 << levels) + 1, { w: [WIDE * thin * K, WIDE * thin * K], u: [0, 1] });
     jag(trunk.pts, s.a, s.b, levels, amp, rng(s.seed), fine, 3);
     // (it does not go straight there: it leaves the staff rising and to one side, and comes round and down on what it
     // strikes. So whoever cast it, looking along it, sees the whole of it arc out across their view and in again)
     T.subVectors(s.b, s.a).normalize();
-    const br = rng(s.seed + 5), bow = clamp(L * 0.075, 0.25, 0.95);
+    const br = rng(s.seed + 5), bow = clamp(L * 0.075, 0.25, 0.95) * (s.bow ?? 1);
     P.crossVectors(T, UP).normalize().multiplyScalar(br() * 2.4 - 1.2).addScaledVector(UP, 0.8); P.addScaledVector(T, -P.dot(T)).normalize();
     for (let i = 1; i < trunk.n - 1; i++) { const k = Math.sin(Math.PI * (i / (trunk.n - 1)) ** 0.65) * bow; trunk.pts[i * 3] += P.x * k; trunk.pts[i * 3 + 1] += P.y * k; trunk.pts[i * 3 + 2] += P.z * k; }
     lift(trunk);
     s.strands = [trunk];
-    for (let k = 0, forks = s.struck === 0 ? 3 + Math.min(3, Math.floor(L / 5)) : 2 - s.struck + 1; k < forks; k++) {
-      const r = rng(s.seed + 1000 + k * 17), i = Math.floor((trunk.n - 1) * (0.22 + 0.6 * r())), far = clamp(L * (0.1 + 0.16 * r()), 0.7, 4.2), lean = 0.45 + 0.55 * r();
+    for (let k = 0, forks = Math.round((s.struck === 0 ? 3 + Math.min(3, Math.floor(L / 5)) : 2 - s.struck + 1) * (s.forks ?? 1)); k < forks; k++) {
+      const r = rng(s.seed + 1000 + k * 17), i = Math.floor((trunk.n - 1) * (0.22 + 0.6 * r())), far = clamp(L * (0.1 + 0.16 * r()), 0.7, 4.2 * (s.far ?? 1)), lean = 0.45 + 0.55 * r();
       // (it leaves the trunk at an angle, going on the way the stroke goes, and rather up than down)
       P.set(r() * 2 - 1, r() * 1.6 - 0.5, r() * 2 - 1).addScaledVector(T, -P.dot(T)).normalize();
       A.set(trunk.pts[i * 3], trunk.pts[i * 3 + 1], trunk.pts[i * 3 + 2]);
       B.copy(A).addScaledVector(T, Math.cos(lean) * far).addScaledVector(P, Math.sin(lean) * far);
-      const fork = strand(17, { w: [WIDE * 0.6 * thin, WIDE * 0.22], p: [0.62, 0], thin: 0.011, u: [i / (trunk.n - 1), i / (trunk.n - 1)] });
+      const fork = strand(17, { w: [WIDE * 0.6 * thin * K, WIDE * 0.22 * K], p: [0.62, 0], thin: 0.011, u: [i / (trunk.n - 1), i / (trunk.n - 1)] });
       jag(fork.pts, A, B, 4, far * 0.13, r, fine, 2);
       lift(fork);
       s.strands.push(fork);
@@ -115,7 +120,7 @@ export function createStrokes(scene, ground = null) {
         A.set(fork.pts[j * 3], fork.pts[j * 3 + 1], fork.pts[j * 3 + 2]);
         P.set(r() * 2 - 1, r() * 1.4 - 0.4, r() * 2 - 1).normalize();
         B.copy(A).addScaledVector(T, short * 0.6).addScaledVector(P, short * 0.8);
-        const twig = strand(9, { w: [WIDE * 0.35, WIDE * 0.18], p: [0.4, 0], thin: 0.008, u: fork.u });
+        const twig = strand(9, { w: [WIDE * 0.35 * K, WIDE * 0.18 * K], p: [0.4, 0], thin: 0.008, u: fork.u });
         jag(twig.pts, A, B, 3, short * 0.14, r, fine, 1);
         lift(twig);
         s.strands.push(twig);
@@ -145,7 +150,7 @@ export function createStrokes(scene, ground = null) {
     for (let k = 0; k < s.many; k++) {
       const a = (k + fr()) / s.many * 6.283, far = s.far * (0.55 + 0.45 * fr()) * grown;
       A.copy(s.at); B.set(s.at.x + Math.cos(a) * far, s.at.y, s.at.z + Math.sin(a) * far);
-      const run = strand(9, { w: [0.1, 0.04], p: [0.85, 0], thin: 0.007 });
+      const run = strand(9, { w: [0.1 * (s.wide ?? 1), 0.04 * (s.wide ?? 1)], p: [0.85, 0], thin: 0.007 });
       jag(run.pts, A, B, 3, far * 0.2, r, r, 0, 0);
       for (let i = 0; i < 9; i++) run.pts[i * 3 + 1] = (ground ? ground(run.pts[i * 3], run.pts[i * 3 + 2]) : s.at.y) + 0.07 + 0.1 * r();
       s.strands.push(run);
@@ -155,7 +160,8 @@ export function createStrokes(scene, ground = null) {
   function write() {
     let seg = 0;
     for (const s of all) {
-      const power = s.kind === 'bolt' ? glare(s.t) * (0.9 + 0.2 * Math.random()) : (1 - s.t / s.lasts) ** 0.7 * (0.6 + 0.8 * Math.random());
+      const rising = s.kind === 'bolt' && s.climb > 0 && s.t < s.climb, reach = rising ? 1 - s.t / s.climb : 0;
+      const power = s.kind === 'bolt' ? (rising ? 1.5 : glare(Math.max(0, s.t - (s.climb || 0)) * LASTS / s.lasts)) * (0.9 + 0.2 * Math.random()) : (1 - s.t / s.lasts) ** 0.7 * (0.6 + 0.8 * Math.random());
       // (the staff has moved since it struck: the stroke still leaves from the staff)
       const dx = s.pin ? s.pin.x - s.a0.x : 0, dy = s.pin ? s.pin.y - s.a0.y : 0, dz = s.pin ? s.pin.z - s.a0.z : 0;
       for (const st of s.strands) {
@@ -171,7 +177,8 @@ export function createStrokes(scene, ground = null) {
             prev[o] = tmp[pj * 3]; prev[o + 1] = tmp[pj * 3 + 1]; prev[o + 2] = tmp[pj * 3 + 2];
             next[o] = tmp[nj * 3]; next[o + 1] = tmp[nj * 3 + 1]; next[o + 2] = tmp[nj * 3 + 2];
             look[q] = v & 1 ? 1 : -1; look[q + 1] = st.w[0] + (st.w[1] - st.w[0]) * f;
-            look[q + 2] = power * (st.bow ? st.p[0] + Math.sin(f * Math.PI) : st.p[0] + (st.p[1] - st.p[0]) * f); look[q + 3] = st.thin;
+            const uj = st.u ? st.u[0] + (st.u[1] - st.u[0]) * f : 1, lit = !rising ? 1 : uj < reach ? 0 : uj - reach < 0.03 ? 1.25 : 0.6;
+            look[q + 2] = lit * power * (st.bow ? st.p[0] + Math.sin(f * Math.PI) : st.p[0] + (st.p[1] - st.p[0]) * f); look[q + 3] = st.thin;
             col[q] = s.colour[0]; col[q + 1] = s.colour[1]; col[q + 2] = s.colour[2]; col[q + 3] = end;
           }
         }
@@ -187,8 +194,11 @@ export function createStrokes(scene, ground = null) {
   return {
     lasts: LASTS, glare,
     /** A stroke from one place to another, of this colour. `pin`: where it leaves from, as that moves (the staff). */
-    bolt(a, b, colour, pin = null) {
-      const s = { kind: 'bolt', a: a.clone(), a0: a.clone(), b: b.clone(), pin, colour, seed: 1 + Math.floor(Math.random() * 1e6), t: 0, lasts: LASTS, struck: 0, strands: [] };
+    /** (`wide`: how many times as broad; `lasts`: for how long, s; `amp`, `bow`, `far`, `forks`: how many times as crooked, as bowed, as far-forked and as many-forked.) */
+    bolt(a, b, colour, pin = null, { wide = 1, lasts = LASTS, amp = 1, bow = 1, far = 1, forks = 1, seed = 0, climb = 0 } = {}) {
+      // (`climb`: it is not all there at once: it is lit from where it ends back to where it begins, over so long (s), a bright head going first, and only then strikes and gutters as the rest do)
+      // (`seed`: which crooked path it takes, of all there are between those two places: given again, it takes that path again)
+      const s = { kind: 'bolt', a: a.clone(), a0: a.clone(), b: b.clone(), pin, colour, seed: seed || 1 + Math.floor(Math.random() * 1e6), t: 0, lasts, struck: 0, strands: [], wide, amp, bow, far, forks, climb };
       strike(s); all.push(s);
     },
     /** Arcs of it crawling over a body: `body` is where its feet are (and goes on being), so wide and from so low to so high. */
@@ -197,16 +207,16 @@ export function createStrokes(scene, ground = null) {
       crawlOver(s); all.push(s);
     },
     /** It runs out along the ground from a place. */
-    earth(at, colour, { far = 1.5, lasts = 0.3, many = 5 } = {}) {
-      const s = { kind: 'earth', at: at.clone(), colour, far, lasts, many, seed: 1 + Math.floor(Math.random() * 1e6), t: 0, struck: 0, every: 0.06, strands: [] };
+    earth(at, colour, { far = 1.5, lasts = 0.3, many = 5, wide = 1 } = {}) {
+      const s = { kind: 'earth', at: at.clone(), colour, far, lasts, many, wide, seed: 1 + Math.floor(Math.random() * 1e6), t: 0, struck: 0, every: 0.06, strands: [] };
       earth(s); all.push(s);
     },
     update(dt) {
       if (!all.length) { if (count) count = write(); return; }
       for (let i = all.length - 1; i >= 0; i--) {
         const s = all[i]; s.t += dt;
-        if (s.t >= s.lasts) { all.splice(i, 1); continue; }
-        const now = s.kind === 'bolt' ? strikeOf(s.t) : Math.floor(s.t / s.every);
+        if (s.t >= s.lasts + (s.climb || 0)) { all.splice(i, 1); continue; }
+        const now = s.kind === 'bolt' ? strikeOf(Math.max(0, s.t - (s.climb || 0)) * LASTS / s.lasts) : Math.floor(s.t / s.every);
         if (now !== s.struck) { s.struck = now; (s.kind === 'bolt' ? strike : s.kind === 'crawl' ? crawlOver : earth)(s); }
       }
       count = write();

@@ -263,6 +263,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
   let warming = 0, on = 0, written = 0, angle = 0, real = 0, ring = -1, flash = 0, gold = 0;
   const centre = new THREE.Vector3();
   const cues = [];
+  // (a fight's: `only` is how long a stop lasts (s), 0 where it is the sandbox's own; `stood`, how long this one has)
+  let only = 0, stood = 0;
 
   function stop(feet, tip) {
     // (what has happened since the last entry is written down first, the ground with it, so that nothing is left out of what can be gone back over)
@@ -282,6 +284,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
 
   return {
     get phase() { return phase; },
+    /** A fight's: how long a stop lasts (s; 0: the sandbox's own, held as long as they like and wound back), and how much of this one is left, 1 to 0. */
+    set only(v) { only = Math.max(0, Number(v) || 0); }, get only() { return only; }, get stopLeft() { return only > 0 && phase === 'still' ? Math.max(0, 1 - stood / only) : 0; },
     /** How fast the world's own time runs: not at all while it is stopped or wound back. */
     get pace() { return phase === 'idle' ? 1 : 0; },
     /** How fast it is being wound back, in seconds of the world a second (0 when it is not). */
@@ -311,6 +315,8 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
 
     /** The button, each frame, while this spell is in hand. */
     hold(down, dt, feet, tip) {
+      // (a fight's: pressed, it stops; it is not wound back, and it is let go by itself)
+      if (only > 0) { if (down && !pressed && phase === 'idle') { stop(feet, tip); stood = 0; } pressed = Boolean(down); return; }
       if (down && !pressed) {
         pressed = true; heldFor = 0;
         if (phase === 'idle') { stop(feet, tip); fresh = true; } else fresh = false;
@@ -335,6 +341,7 @@ export function createTime({ air, world, fx, fire, ruin, blast, hole, twister, s
     /** Before the world is drawn: if time is being wound back, the world is put back by so much. */
     before(dt) {
       real += dt; went = 0;
+      if (only > 0 && phase === 'still') { stood += dt; if (stood >= only) { letGo(); cues.push('go'); } }
       if (phase === 'back') {
         backFor += dt;
         speed = 0.6 + 2.6 * Math.min(1, backFor / 3.5) ** 1.5;

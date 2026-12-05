@@ -5,6 +5,12 @@
 // of gold light is opened from where the point is to where it is carried. Let go, and the cut is the flat sheet
 // through the eye and both ends of the seam: what was drawn across on the screen is exactly what is cut.
 //
+// Outside a fight it is up to MOST lines: each one let go is laid, a seam left glowing where it was drawn, and the
+// point is free again. A tap (a press let go with nothing drawn) makes every cut that is laid, and so does letting go
+// of the last line it can hold. They are made one after another, in the order they were drawn: all but the last
+// QUICK times as fast, with no circle and no rings, each with a blow to the eye and its own stroke of steel, a step
+// higher than the one before; the last is the whole instant. One line and a tap is one cut.
+//
 // The instant is the spell, and it is written in the game's own hand: the circle every spell here writes (sigil.js)
 // is written round the view; the seam flares and is written over with runes; the day goes to indigo and gold, and
 // light spills from the line; then the dark, in which the picture itself is parted along the line, slivers of gold
@@ -23,6 +29,9 @@ import * as THREE from 'three';
 const REACH = 95, LAY = 6, INK = 0.078, THIN = 0.0032;
 // The shortest stroke that cuts (radians). Anything less is let go of.
 const SHORTEST = 0.07;
+// How many lines may be laid before they are cut, and how many times faster than the last each one before it is made;
+// and how far into its instant (s) the last begins when it follows others, so that its cut comes as soon after theirs.
+const MOST = 3, QUICK = 3.2, LEAD = 0.09;
 // The instant, in beats of whole thirtieths of a second (each held, whatever the screen draws: the holding is its
 // weight), in seconds of real time from letting go:
 //   0-1    the game's circle is written round the view; the seam of light flares and is written over with runes
@@ -109,6 +118,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   const stroke = new THREE.Mesh(ribbon, inkMat);
   stroke.frustumCulled = false; stroke.renderOrder = 20; stroke.visible = false;
   scene.add(stroke);
+  // (and one for each line laid and not yet cut: the same seam, its own ribbon)
+  const seams = [];
+  for (let k = 0; k < MOST; k++) {
+    const g = new THREE.BufferGeometry(), P = new Float32Array((N + 1) * 2 * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvA, 2)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, inkMat.clone());
+    m.frustumCulled = false; m.renderOrder = 20; m.visible = false; scene.add(m);
+    seams.push({ mesh: m, P, used: false });
+  }
 
   // ---- state ----
   const d0 = V(), d1 = V(), eye = V(), n = V(), e1 = V(), e2 = V(), tmp = V(), tmp2 = V(), side = V(), q = new THREE.Quaternion();
@@ -117,6 +135,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   // reel its instant runs; whether the world is stopped for it; whether what it cuts hangs before it falls)
   // (and whether it cuts the land: the fan at the Shrine's end does not, eight ravines and a hill's top in a second)
   let reach = REACH, red = 0, ring = true, slow = true, brisk = 1, freezes = true, holds = true, lands = true, harms = true;
+  // In a fight (versus.js): { least, pace }: nothing stops or slows for it, it is no quicker than `least` seconds
+  // from the first press to the cut, and its instant goes `pace` times as fast. And who is told where each cut was made.
+  let duel = null, thrust = 1, fast = false, chained = false, nth = 0;
+  const hooks = { cut: null, waits: null };
+  // (a cut that waits, `held`: the line let go while `hooks.waits()` says the world is not to be cut yet; it is laid from where it was drawn)
+  let layFrom = null, heldSpan = 0;
+  // (the lines laid and not yet cut, in the order they were drawn; and, once they are let go, those still to be made after the one in hand)
+  const laid = [], eyeNow = V();
+  let queue = [];
   let phase = 'idle', t = 0, theta = 0, drawn = 0, seam = 0, rings = -1, cutDone = false, lastDown = false, seed = 0, drawT = 0, since = -1, shake = 0;
   // what the finishing pass is told: the line on the screen (two ends, 0 to 1), which beat of the instant and how far
   // into it, the ring round the view as it is let go, the colours parting, and the rings going out from the line
@@ -193,7 +220,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   })();
   const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
   dot.renderOrder = 21; dot.visible = false; dot.scale.setScalar(LAY * 0.2); scene.add(dot);
-  let realT = 0;
+  let realT = 0, warming = 0;
   // the stroke as it was really drawn: the ways the brush has pointed, in order (the cut is the straight of it, end to end)
   const path = [], cur = V();
   let aimT = 0, focusK = 0, punch = 0, landed = null;
@@ -212,23 +239,48 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     return true;
   };
 
-  function layRibbon(width) {
-    // (laid before wherever the eye is now, along the directions it was drawn in: so it stays over what it crosses as the view turns)
-    const ex = camera.position, last = path.length - 1;
+  /** A line's ribbon: laid before `ex` along the ways it was drawn (`pth`), or the straight of it (its sheet `nn`, its first way `ee1`, its span `th`). */
+  function ribbonOf(P, geom, pth, nn, ee1, th, ex, width) {
+    const last = pth.length - 1;
     for (let i = 0; i <= N; i++) {
       // (along the way the brush went, where it has been written down; else along the straight of it)
-      if (last >= 2) { const f = (i / N) * last, k = Math.min(last - 1, Math.floor(f)); tmp.copy(path[k]).lerp(path[k + 1], f - k).normalize(); side.copy(path[Math.min(last, k + 2)]).sub(path[Math.max(0, k - 1)]); side.crossVectors(tmp, side); if (side.lengthSq() < 1e-10) side.copy(n); else side.normalize(); }
-      else { along(i / N, tmp); side.copy(n); }
+      if (last >= 2) { const f = (i / N) * last, k = Math.min(last - 1, Math.floor(f)); tmp.copy(pth[k]).lerp(pth[k + 1], f - k).normalize(); side.copy(pth[Math.min(last, k + 2)]).sub(pth[Math.max(0, k - 1)]); side.crossVectors(tmp, side); if (side.lengthSq() < 1e-10) side.copy(nn); else side.normalize(); }
+      else { tmp.copy(ee1).applyAxisAngle(nn, th * (i / N)); side.copy(nn); }
       const c = tmp2.copy(ex).addScaledVector(tmp, LAY), w = LAY * width;
-      posA.set([c.x - side.x * w, c.y - side.y * w, c.z - side.z * w, c.x + side.x * w, c.y + side.y * w, c.z + side.z * w], i * 6);
+      P.set([c.x - side.x * w, c.y - side.y * w, c.z - side.z * w, c.x + side.x * w, c.y + side.y * w, c.z + side.z * w], i * 6);
     }
-    ribbon.attributes.position.needsUpdate = true;
-    ribbon.computeBoundingSphere();
+    geom.attributes.position.needsUpdate = true;
+    geom.computeBoundingSphere();
   }
+  // (laid before wherever the eye is now, along the directions it was drawn in: so it stays over what it crosses as the view turns)
+  const layRibbon = (width) => ribbonOf(posA, ribbon, path, n, e1, theta, layFrom ?? camera.position, width);
+
+  // ---- more lines than one ----
+  /** The line just drawn is laid: left glowing where it is, to be cut with the rest. */
+  function lay() {
+    const seamOf = seams.find((q) => !q.used); seamOf.used = true;
+    laid.push({ d0: d0.clone(), d1: d1.clone(), path: path.map((v) => v.clone()), n: n.clone(), e1: e1.clone(), theta, seed, seamOf });
+    seamOf.mesh.material.uniforms.uSeed.value = seed;
+  }
+  /** One of them is taken in hand to be cut: `last`, with the whole instant; else quickly, with no circle and no rings. */
+  function take(q, last) {
+    d0.copy(q.d0); d1.copy(q.d1); path.length = 0; for (const v of q.path) path.push(v);
+    seed = q.seed; inkMat.uniforms.uSeed.value = seed; q.seamOf.used = false; q.seamOf.mesh.visible = false;
+    sheet(); brisk = last ? 1 : QUICK; ring = last; fast = !last;
+  }
+  const begin = (from = 0) => { phase = 'strike'; t = from; cutDone = false; heard?.('cleave', { what: 'release', span: Math.abs(theta), quick: fast, nth: nth++, cutIn: (T.duo - from) / brisk }); };
+  /** Every line laid is cut, from the first. */
+  function fire() {
+    queue = laid.splice(0);
+    eye.copy(eyeNow); chained = false; nth = 0; take(queue.shift(), !queue.length);
+    if (hooks.waits?.()) { phase = 'held'; heldSpan = Math.abs(theta); layFrom = eye.clone(); } else begin();
+  }
+  const unlay = () => { laid.length = 0; queue = []; for (const q of seams) { q.used = false; q.mesh.visible = false; } };
 
   // ---- the cut ----
   function cut() {
     cutDone = true;
+    hooks.cut?.({ eye, n, e1, e2, theta, reach, shrine: red > 0 });
     // (the sheet faces up, so that what is above it is what slides)
     const up = n.y < 0 ? -1 : 1, nu = tmp.copy(n).multiplyScalar(up);
     U.uCut.value.set(nu.x, nu.y, nu.z, nu.dot(eye));
@@ -248,7 +300,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
     // which way the halves go: down the sheet if it slopes; along the stroke if it lies flat
     const down = tmp2.set(0, -1, 0).addScaledVector(nu, nu.y);
     const slide = down.length() > 0.3 ? down.normalize() : along(1, V()).sub(along(0, V())).addScaledVector(nu, -0).normalize();
-    const r = (harms ? ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide, hang: holds }) : null) ?? { welds: 0, pieces: 0, trees: 0 };
+    const r = (harms ? ruin?.cleave?.({ eye, n: nu, e1, e2, theta, reach, slide, hang: holds, shove: thrust }) : null) ?? { welds: 0, pieces: 0, trees: 0 };
     // (the sheet and the way down it, kept: what they were worked out in is used again below)
     const sheetN = nu.clone(), sheetWay = slide.clone();
     Object.assign(stats, r);
@@ -284,8 +336,15 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
   const api = {
     get phase() { return phase; },
     get busy() { return phase !== 'idle'; },
+    /** A fight's Cleave ({ least, pace }), or the staff's own (null). And who is told of each cut: fn({ eye, n, e1, e2, theta, reach }). */
+    set fight(v) { duel = v; }, set onCut(fn) { hooks.cut = fn; },
+    /** Asked as a line is let go, and each frame after: whether the cut is to wait (time is stopped). fn() -> boolean. */
+    set waits(fn) { hooks.waits = fn; },
+    /** While it is drawn: for how long it has been, and the stroke so far (from where the eye is, the way it began and the way it has got to). */
+    get drawT() { return phase === 'draw' ? drawT : 0; }, get stroke() { return { eye, from: d0, to: d1 }; },
     /** How fast the world goes: stopped for the instant, and eased back. */
     get pace() {
+      if (duel) return 1;
       // (a Cleave of the Shrine's second kind stops nothing: one after another, they would hold the world still half the time)
       if (!freezes && phase === 'strike') return 1;
       if (phase === 'aim' || phase === 'draw') return 1 - (1 - SLOW) * Math.min(1, aimT / 0.22) ** 0.6;
@@ -311,19 +370,27 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       return true;
     },
     /** How far the staff's light is gathered (0 to 1), for the bar and the staff. */
-    get charge() { return phase === 'draw' ? Math.min(1, Math.abs(theta) / 0.8) : phase === 'aim' ? 0.06 : 0; },
+    get charge() { return phase === 'draw' ? Math.min(1, Math.abs(theta) / 0.8) : phase === 'aim' ? Math.max(0.06, laid.length / MOST) : 0; },
+    /** How many lines are laid and not yet cut, and how many it can hold. */
+    get laid() { return laid.length + queue.length; }, most: MOST,
     post, stats,
+    /** Warmed (at loading: main.js `warmMagic`): its stroke and its point are drawn a few frames, all but unseen, so
+     *  that the card has built them before the first cut is drawn. */
+    warm() { if (phase === 'idle') warming = 3; },
     /** The button: held, it draws; let go, it cuts (if enough was drawn). */
     hold(down, eyeAt, dir) {
-      if (phase === 'strike') { lastDown = down; return; }
+      if (phase === 'strike' || phase === 'held') { lastDown = down; return; }
       const pressed = down && !lastDown;
       if (pressed && phase === 'idle') {
         // the first press takes the brush out: the world stops, the view is held where it is, and the brush is free
-        phase = 'aim'; aimT = 0; theta = 0; path.length = 0;
+        phase = 'aim'; aimT = 0; theta = 0; path.length = 0; layFrom = null; unlay(); fast = false; chained = false;
         // (the staff's own: as it ever was, whatever the Shrine last asked for)
         reach = REACH; red = 0; post.red = 0; inkMat.uniforms.uRed.value = 0; ring = true; slow = true; brisk = 1; freezes = true; holds = true; lands = true; harms = true;
         euler.setFromQuaternion(camera.quaternion, 'YXZ'); brush.yaw = euler.y - Math.PI; brush.pitch = -euler.x; brush.x = 0; brush.y = 0;
         heard?.('cleave', { what: 'aim' });
+        // (in a fight nothing stops for it, and its cut is quick)
+        thrust = 1;
+        if (duel) { slow = false; brisk = duel.pace; freezes = false; holds = false; thrust = duel.shove ?? 5; }
       } else if (pressed && phase === 'aim') {
         // pressed again, it draws, from wherever the brush is
         phase = 'draw'; drawT = 0; dirOf(brush.yaw - brush.x, brush.pitch + brush.y, d0); d1.copy(d0); theta = 0; path.length = 0; path.push(d0.clone());
@@ -331,19 +398,26 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         heard?.('cleave', { what: 'draw' });
       }
       if (phase === 'draw') {
-        eye.copy(eyeAt);
+        eye.copy(eyeAt); eyeNow.copy(eyeAt);
         if (down) { dirOf(brush.yaw - brush.x, brush.pitch + brush.y, d1); sheet(); drawn = Math.abs(theta); if (path[path.length - 1].angleTo(d1) > 0.006 && path.length < 400) path.push(d1.clone()); }
-        else if (sheet() && Math.abs(theta) >= SHORTEST) { path.push(d1.clone()); phase = 'strike'; t = 0; cutDone = false; heard?.('cleave', { what: 'release', span: Math.abs(theta) }); }
+        // (in a fight, let go sooner than `least` from the first press, the cut waits until then)
+        // (outside a fight the line is laid, and the point is free for another; the last it can hold lets them all go)
+        else if (!duel && sheet() && Math.abs(theta) >= SHORTEST) { path.push(d1.clone()); lay(); if (laid.length >= MOST) fire(); else { phase = 'aim'; theta = 0; path.length = 0; stroke.visible = false; } }
+        // (and a tap, with lines laid, cuts them)
+        else if (!duel && laid.length) fire();
+        else if (sheet() && Math.abs(theta) >= SHORTEST) { if (!duel || aimT >= duel.least) { path.push(d1.clone()); if (hooks.waits?.()) { phase = 'held'; heldSpan = Math.abs(theta); layFrom = eye.clone(); } else { fast = false; phase = 'strike'; t = 0; cutDone = false; heard?.('cleave', { what: 'release', span: Math.abs(theta) }); } } }
         // (too short a stroke is nothing: the brush is still out)
         else { phase = 'aim'; theta = 0; path.length = 0; stroke.visible = false; heard?.('cleave', { what: 'cancel' }); }
       }
       lastDown = down;
     },
     /** Nothing of it is left: the point put away, the seam on what was cut gone out, its rings gone. */
-    clear() { api.cancel(); seam = 0; ringAge = -1; haze = 0; wind.on = false; wind.P = 0; wind.bent.length = 0; quake = 0; gasp = 0; kicks.length = 0; U.uCutGlow.value.x = 0; },
+    clear() { if (phase === 'held') { phase = 'idle'; stroke.visible = false; } layFrom = null; api.cancel(); unlay(); seam = 0; ringAge = -1; haze = 0; wind.on = false; wind.P = 0; wind.bent.length = 0; quake = 0; gasp = 0; kicks.length = 0; U.uCutGlow.value.x = 0; },
     /** Something else is taken in hand while it is being drawn: nothing comes of it. */
-    cancel() { if (phase === 'draw' || phase === 'aim') { phase = 'idle'; stroke.visible = false; lastDown = true; heard?.('cleave', { what: 'cancel' }); } },
+    cancel() { if (phase === 'draw' || phase === 'aim') { phase = 'idle'; stroke.visible = false; lastDown = true; unlay(); heard?.('cleave', { what: 'cancel' }); } },
     update(dt) {
+      // (a cut that waited: made now)
+      if (phase === 'held' && !hooks.waits?.()) { phase = 'strike'; t = 0; cutDone = false; heard?.('cleave', { what: 'release', span: heldSpan, quick: fast, nth: nth++, cutIn: T.duo / brisk }); }
       // the seam and the rings run on after the instant, in the world's time
       if (seam > 0) { seam = Math.max(0, seam - dt); const s = Math.min(1, seam / SEAM_OUT); U.uCutGlow.value.set(s * s * (3 - 2 * s) * 1.3, SEAM_W * (1 + 0.6 * (1 - s)), red, 0); }
       else U.uCutGlow.value.x = 0;
@@ -367,7 +441,7 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       // (the view: open wide while it is aimed; after the cut snapped close, and let back slowly)
       // (The view is snapped close under the first blink of light, before the dark: so the cut is seen in the dark
       // exactly where, and as large as, it is seen when the day comes back.)
-      if (phase === 'aim' || phase === 'draw' || (phase === 'strike' && t < T.duo)) { aimT += dt; focusK += (1 - focusK) * Math.min(1, dt * 10); }
+      if (phase === 'aim' || phase === 'draw' || (phase === 'strike' && t < T.duo && !chained)) { aimT += dt; focusK += (1 - focusK) * Math.min(1, dt * 10); }
       else if (phase === 'strike' && t < T.still) { focusK = 0; punch = 1; }
       else { focusK += (0 - focusK) * Math.min(1, dt * 14); punch *= Math.exp(-dt * 2.4); if (punch < 0.003) punch = 0; }
       // (the shell of glass reaches the eye: a second blow)
@@ -379,8 +453,12 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       post.focus = phase === 'aim' ? 0.62 * Math.min(1, aimT / 0.2) : phase === 'draw' ? 0.62 + 0.38 * Math.min(1, Math.abs(theta) / 0.45) : phase === 'strike' && t < T.duo ? 1 : phase === 'strike' ? 0 : Math.max(0, post.focus - dt * 6);
       post.fringe = ringAge >= 0 ? Math.max(0, 1 - ringAge / 0.7) * 0.7 : 0; post.ringPower = 0;
       if (phase !== 'draw' && phase !== 'aim') dot.visible = false;
+      // (the lines laid, and those waiting their turn: each where it was drawn, before the eye as it is now)
+      for (const q of laid) { q.seamOf.mesh.visible = true; q.seamOf.mesh.material.uniforms.uT.value = realT; ribbonOf(q.seamOf.P, q.seamOf.mesh.geometry, q.path, q.n, q.e1, q.theta, camera.position, INK); }
+      for (const q of queue) { q.seamOf.mesh.visible = true; q.seamOf.mesh.material.uniforms.uT.value = realT; ribbonOf(q.seamOf.P, q.seamOf.mesh.geometry, q.path, q.n, q.e1, q.theta, layFrom ?? camera.position, INK); }
       if (phase === 'idle') stroke.visible = false;
       else if (phase === 'aim') { stroke.visible = false; dirOf(brush.yaw - brush.x, brush.pitch + brush.y, cur); dot.visible = true; dot.position.copy(camera.position).addScaledVector(cur, LAY); dot.material.opacity = 0.85 + 0.15 * Math.sin(realT * 9); dot.material.rotation = realT * 0.6; }
+      else if (phase === 'held') { stroke.visible = true; inkMat.uniforms.uFlare.value = 0; inkMat.uniforms.uSurge.value = -1; inkMat.uniforms.uFade.value = 1; layRibbon(INK); }
       else if (phase === 'draw') {
         drawT += dt;
         stroke.visible = Math.abs(theta) > 0.004;
@@ -406,12 +484,23 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
         else if (ft < T.flash2) { post.mode = 2; post.k = 1.1; post.circle = 3; }
         else if (ft < T.back) { post.mode = 4; post.k = fb === 10 ? 0.35 : 0.72; }
         if (!ring) { post.circle = 0; post.written = 0; }
-        if (ft >= T.duo && !cutDone) cut();
-        if (ft >= T.dark && landed) { heard?.('cleave', landed); landed = null; }
+        if (ft >= T.duo && !cutDone) { cut(); if (fast) kick(0.9); }
+        if (ft >= T.dark && landed) { heard?.('cleave', fast ? { ...landed, quick: true } : landed); landed = null; }
         if (ring && ft >= T.rings && ringAge < 0 && cutDone && t < T.rings + F * 2) { ringAge = 0; post.reached = false; post.burst = false; kick(1); }
-        if (t > T.still + 0.4) { phase = 'idle'; stroke.visible = false; }
+        // (one of several, made: the next is taken up at once)
+        if (queue.length && cutDone && t > T.still) { take(queue.shift(), !queue.length); chained = true; begin(queue.length ? 0 : LEAD); }
+        else if (t > T.still + 0.4) { phase = 'idle'; stroke.visible = false; layFrom = null; fast = false; chained = false; }
       }
       // the line on the screen: its two ends, laid before the eye (while it is drawn, struck, and its rings go out)
+      if (warming > 0 && phase === 'idle') {
+        warming--;
+        const on = warming > 0; stroke.visible = on; dot.visible = on;
+        if (on) {
+          camera.getWorldDirection(d0); d1.copy(d0).applyAxisAngle(camera.up, 0.02); sheet(); path.length = 0; layFrom = null;
+          inkMat.uniforms.uFlare.value = 0; inkMat.uniforms.uSurge.value = -1; inkMat.uniforms.uFade.value = 0.02; layRibbon(INK * 0.1);
+          dot.position.copy(camera.position).addScaledVector(d0, LAY); dot.material.opacity = 0.01;
+        } else theta = 0;
+      }
       if (phase === 'idle' && ringAge < 0) return;
       const ex = camera.position;
       const pa = tmp.copy(ex).addScaledVector(along(0, tmp2), LAY).project(camera);
@@ -430,8 +519,8 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
      * circle round the view; `after`, the world slow after it; `pace`, its instant so many times faster; `stops`,
      * the world stopped for it; `hold`, what it cuts hung in the air a moment before it falls; `lands`, the land cut too; `harm`, what stands cut (without it, it is only seen).
      */
-    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = 0, circle = true, after = true, pace = 1, stops = true, hold = true, lands: land = true, harm = true } = {}) {
-      lands = land; harms = harm; reach = far; red = shrine ? 1 : 0; post.red = red; inkMat.uniforms.uRed.value = red; ring = circle; slow = after; brisk = pace; freezes = stops; holds = hold;
+    strike(eyeAt, from, to, { reach: far = REACH, red: shrine = 0, circle = true, after = true, pace = 1, stops = true, hold = true, lands: land = true, harm = true, shove = 1 } = {}) {
+      unlay(); fast = false; chained = false; thrust = shove; lands = land; harms = harm; reach = far; red = shrine ? 1 : 0; post.red = red; inkMat.uniforms.uRed.value = red; ring = circle; slow = after; brisk = pace; freezes = stops; holds = hold;
       if (red) { seed = Math.random() * 100; inkMat.uniforms.uSeed.value = seed; heard?.('cleave', { what: 'release', span: 0.6 }); }
       phase = 'draw'; lastDown = true; drawT = 0; eye.copy(eyeAt); d0.copy(from).normalize(); d1.copy(to).normalize(); path.length = 0; path.push(d0.clone(), d1.clone()); sheet();
       phase = 'strike'; t = 0; cutDone = false; lastDown = false;

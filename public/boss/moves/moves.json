@@ -1,0 +1,645 @@
+{
+ "groups": [
+  {
+   "name": "Stand",
+   "moves": [
+    {
+     "id": "mutant-breathing-idle",
+     "label": "Breathing",
+     "from": "mixamo",
+     "file": "mutant-breathing-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "mutant-idle",
+     "label": "Mutant idle",
+     "from": "mixamo",
+     "file": "mutant-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "great-sword-idle",
+     "label": "Sword idle",
+     "from": "mixamo",
+     "file": "great-sword-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "standing-idle",
+     "label": "Axe idle",
+     "from": "mixamo",
+     "file": "standing-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "unarmed-idle",
+     "label": "Unarmed idle",
+     "from": "mixamo",
+     "file": "unarmed-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "zombie-idle",
+     "label": "Zombie idle",
+     "from": "mixamo",
+     "file": "zombie-idle.fbx",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "offensive-idle",
+     "label": "Ready",
+     "from": "mixamo",
+     "file": "offensive-idle.fbx",
+     "loop": true,
+     "walk": false
+    }
+   ]
+  },
+  {
+   "name": "Walk",
+   "moves": [
+    {
+     "id": "mutant-walking-in-place",
+     "label": "Mutant walk",
+     "from": "mixamo",
+     "file": "mutant-walking-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "mutant-run-in-place",
+     "label": "Mutant run",
+     "from": "mixamo",
+     "file": "mutant-run-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "great-sword-walk-in-place",
+     "label": "Sword walk",
+     "from": "mixamo",
+     "file": "great-sword-walk-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "standing-walk-forward-in-place",
+     "label": "Axe walk",
+     "from": "mixamo",
+     "file": "standing-walk-forward-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "unarmed-walk-forward-in-place",
+     "label": "Unarmed walk",
+     "from": "mixamo",
+     "file": "unarmed-walk-forward-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "injured-walk-in-place",
+     "label": "Injured walk",
+     "from": "mixamo",
+     "file": "injured-walk-in-place.fbx",
+     "loop": true,
+     "walk": true
+    },
+    {
+     "id": "zombie-walk-in-place",
+     "label": "Zombie walk",
+     "from": "mixamo",
+     "file": "zombie-walk-in-place.fbx",
+     "loop": true,
+     "walk": true
+    }
+   ]
+  },
+  {
+   "name": "Strike",
+   "moves": [
+    {
+     "id": "mutant-punch",
+     "label": "Mutant punch",
+     "from": "mixamo",
+     "file": "mutant-punch.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-melee-combo-attack-ver-2",
+     "label": "Combo two",
+     "from": "mixamo",
+     "file": "standing-melee-combo-attack-ver-2.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-melee-attack-downward",
+     "label": "Downward",
+     "from": "mixamo",
+     "file": "standing-melee-attack-downward.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "mutant-swiping",
+     "label": "Mutant swipe",
+     "from": "mixamo",
+     "file": "mutant-swiping.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "mutant-jump-attack",
+     "label": "Mutant jump attack",
+     "from": "mixamo",
+     "file": "mutant-jump-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "jump-attack",
+     "label": "Jump attack",
+     "from": "mixamo",
+     "file": "jump-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-slash",
+     "label": "Sword slash",
+     "from": "mixamo",
+     "file": "great-sword-slash.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-attack",
+     "label": "Sword attack",
+     "from": "mixamo",
+     "file": "great-sword-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-jump-attack",
+     "label": "Sword jump attack",
+     "from": "mixamo",
+     "file": "great-sword-jump-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-high-spin-attack",
+     "label": "High spin",
+     "from": "mixamo",
+     "file": "great-sword-high-spin-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-kick",
+     "label": "Kick",
+     "from": "mixamo",
+     "file": "great-sword-kick.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-attack",
+     "label": "Zombie attack",
+     "from": "mixamo",
+     "file": "zombie-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-headbutt",
+     "label": "Headbutt",
+     "from": "mixamo",
+     "file": "zombie-headbutt.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-melee-run-jump-attack",
+     "label": "Run jump attack",
+     "from": "mixamo",
+     "file": "standing-melee-run-jump-attack.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "sword-groundpound",
+     "label": "Ground pound",
+     "from": "ual",
+     "clip": "Sword_GroundPound",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "mining-loop",
+     "label": "Overhead smash",
+     "from": "ual",
+     "clip": "Mining_Loop",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "treechopping-loop",
+     "label": "Side chop",
+     "from": "ual",
+     "clip": "TreeChopping_Loop",
+     "loop": true,
+     "walk": false
+    },
+    {
+     "id": "melee-uppercut",
+     "label": "Uppercut",
+     "from": "ual",
+     "clip": "Melee_Uppercut",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "sword-heavy-combo",
+     "label": "Heavy combo",
+     "from": "ual",
+     "clip": "Sword_Heavy_Combo",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "push-loop",
+     "label": "Push",
+     "from": "ual",
+     "clip": "Push_Loop",
+     "loop": true,
+     "walk": false
+    }
+   ]
+  },
+  {
+   "name": "Throw",
+   "moves": [
+    {
+     "id": "throw-object",
+     "label": "Throw",
+     "from": "mixamo",
+     "file": "throw-object.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "goalkeeper-overhand-throw",
+     "label": "Overhand throw",
+     "from": "mixamo",
+     "file": "goalkeeper-overhand-throw.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-casting",
+     "label": "Casting",
+     "from": "mixamo",
+     "file": "great-sword-casting.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-power-up",
+     "label": "Power up",
+     "from": "mixamo",
+     "file": "great-sword-power-up.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "picking-up",
+     "label": "Picking up",
+     "from": "mixamo",
+     "file": "picking-up.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "hard-landing",
+     "label": "Hard landing",
+     "from": "mixamo",
+     "file": "hard-landing.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "kneeling-down",
+     "label": "Kneeling down",
+     "from": "mixamo",
+     "file": "kneeling-down.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "spell-cast",
+     "label": "Spell cast",
+     "from": "mixamo",
+     "file": "spell-cast.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "pickup-kneeling",
+     "label": "Pick up",
+     "from": "ual",
+     "clip": "PickUp_Kneeling",
+     "loop": false,
+     "walk": false
+    }
+   ]
+  },
+  {
+   "name": "Roar",
+   "moves": [
+    {
+     "id": "mutant-roaring",
+     "label": "Mutant roar",
+     "from": "mixamo",
+     "file": "mutant-roaring.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "mutant-flexing-muscles",
+     "label": "Flexing",
+     "from": "mixamo",
+     "file": "mutant-flexing-muscles.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-taunt-battlecry",
+     "label": "Battlecry",
+     "from": "mixamo",
+     "file": "standing-taunt-battlecry.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-taunt-chest-thump",
+     "label": "Chest thump",
+     "from": "mixamo",
+     "file": "standing-taunt-chest-thump.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-scream",
+     "label": "Zombie scream",
+     "from": "mixamo",
+     "file": "zombie-scream.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "monstertransformation",
+     "label": "Transformation",
+     "from": "ual",
+     "clip": "MonsterTransformation",
+     "loop": false,
+     "walk": false
+    }
+   ]
+  },
+  {
+   "name": "Hurt",
+   "moves": [
+    {
+     "id": "standing-react-large-from-left",
+     "label": "Hit from left",
+     "from": "mixamo",
+     "file": "standing-react-large-from-left.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-react-large-from-right",
+     "label": "Hit from right",
+     "from": "mixamo",
+     "file": "standing-react-large-from-right.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "standing-react-large-gut",
+     "label": "Hit in the gut",
+     "from": "mixamo",
+     "file": "standing-react-large-gut.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "great-sword-impact",
+     "label": "Sword impact",
+     "from": "mixamo",
+     "file": "great-sword-impact.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-reaction-hit",
+     "label": "Zombie hit",
+     "from": "mixamo",
+     "file": "zombie-reaction-hit.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "hit-reaction",
+     "label": "Hit reaction",
+     "from": "mixamo",
+     "file": "hit-reaction.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-stumbling",
+     "label": "Stumbling",
+     "from": "mixamo",
+     "file": "zombie-stumbling.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "idle-shield-break",
+     "label": "Stagger",
+     "from": "ual",
+     "clip": "Idle_Shield_Break",
+     "loop": false,
+     "walk": false
+    }
+   ]
+  },
+  {
+   "name": "Rise and fall",
+   "moves": [
+    {
+     "id": "standing-up",
+     "label": "Standing up",
+     "from": "mixamo",
+     "file": "standing-up.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-stand-up",
+     "label": "Zombie stand up",
+     "from": "mixamo",
+     "file": "zombie-stand-up.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-spawn",
+     "label": "Rise from the ground",
+     "from": "ual",
+     "clip": "Zombie_Spawn",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "groundsit-exit",
+     "label": "Stand from sitting",
+     "from": "ual",
+     "clip": "GroundSit_Exit",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "kipup",
+     "label": "Kip up",
+     "from": "ual",
+     "clip": "KipUp",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "mutant-dying",
+     "label": "Mutant dying",
+     "from": "mixamo",
+     "file": "mutant-dying.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "two-handed-sword-death",
+     "label": "Sword death",
+     "from": "mixamo",
+     "file": "two-handed-sword-death.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "zombie-death",
+     "label": "Zombie death",
+     "from": "mixamo",
+     "file": "zombie-death.fbx",
+     "loop": false,
+     "walk": false
+    },
+    {
+     "id": "walking-to-dying",
+     "label": "Walking to dying",
+     "from": "mixamo",
+     "file": "walking-to-dying.fbx",
+     "loop": false,
+     "walk": false
+    }
+   ]
+  }
+ ],
+ "walks": [
+  {
+   "label": "Mutant",
+   "idle": "mutant-breathing-idle",
+   "walk": "mutant-walking-in-place"
+  },
+  {
+   "label": "Vigil",
+   "idle": "standing-idle",
+   "walk": "standing-walk-forward-in-place"
+  },
+  {
+   "label": "Unarmed",
+   "idle": "unarmed-idle",
+   "walk": "unarmed-walk-forward-in-place"
+  }
+ ],
+ "slams": [
+  {
+   "label": "Swipe",
+   "id": "titan-swipe"
+  }
+ ],
+ "plant": {
+  "id": "titan-crack"
+ },
+ "ual": [
+  "../moves-1.glb",
+  "../moves-2.glb"
+ ],
+ "own": [
+  {
+   "id": "titan-crack",
+   "label": "The crack",
+   "file": "../own/crack.json"
+  },
+  {
+   "id": "titan-swipe",
+   "label": "Swipe",
+   "file": "../own/swipe.json"
+  },
+  {
+   "id": "titan-throw",
+   "label": "Sun throw",
+   "file": "../own/throw.json"
+  },
+  {
+   "id": "titan-clap",
+   "label": "The clap",
+   "file": "../own/clap.json"
+  },
+  {
+   "id": "titan-nova",
+   "label": "Supernova",
+   "file": "../own/nova.json"
+  },
+  {
+   "id": "titan-swipe-r",
+   "label": "Swipe (right hand)",
+   "file": "../own/swipe.json",
+   "mirror": true
+  }
+ ],
+ "throw": {
+  "id": "titan-throw"
+ },
+ "clap": {
+  "id": "titan-clap"
+ },
+ "nova": {
+  "id": "titan-nova"
+ },
+ "run": {
+  "id": "mutant-run-in-place"
+ },
+ "swipeR": {
+  "id": "titan-swipe-r"
+ }
+}

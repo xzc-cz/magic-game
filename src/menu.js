@@ -8,26 +8,31 @@
 //             value   what it is set to now, written beside it
 //             off     it cannot be chosen (and is passed over)
 //             soon    it is not in the game yet: these words are written beside it, lit, and it cannot be chosen
+//             fresh   it is new: these words are written beside it, lit the same way (it is chosen like any other)
 //             on      it is the one in force (of a list to pick one from)
 //             slide   it is a slider, and this is where its mark stands along it (0 to 1). It is not chosen: left
 //                     and right (or A and D) hand it to `act` with `by` (-1 or 1), and the mouse, pressed or drawn
 //                     along it, with `to` (0 to 1). `home`: where along it it stands as made (a notch is cut there)
 //   after   what is written under them (HTML)
 //   esc     what Esc does here, if not 'back' (the name of one of its choices' `do`)
+//   own     the page draws itself: { show(), hide(), key(e) }. It is shown in place of the column, and handed the keys
 // Moved by the arrows or W and S, chosen by Enter or Space, left by Esc; or by the mouse. `hear(what)` is told of
 // every move, choice and going back, for whoever makes a sound of it.
 export function createMenu({ root, name, under = '', pages, act, hear = () => {} }) {
-  let page = null, at = 0, lines = [], esc = 'back', drawn = '', had = [], drag = -1;
+  let page = null, at = 0, lines = [], esc = 'back', drawn = '', had = [], drag = -1, own = null;
   const kept = {};
   root.innerHTML = `<div class="col"><h1>${name}</h1><div class="under">${under}</div><div class="page"></div><div class="body"></div></div><div class="foot">Arrows move &middot; Enter chooses &middot; Esc goes back</div>`;
   const el = { page: root.querySelector('.page'), body: root.querySelector('.body'), foot: root.querySelector('.foot') };
   const can = (i) => lines[i] && !lines[i].off && !lines[i].soon;
   const pc = (v) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`;
-  const inner = (l) => `${l.slide !== undefined ? `<span class="name">${l.text}</span><span class="bar">${l.home !== undefined ? `<b style="left:${pc(l.home)}"></b>` : ''}<i style="width:${pc(l.slide)}"></i></span>` : l.soon ? `<span class="what">${l.text}</span><em>${l.soon}</em>` : l.text}${l.value ? `<small>${l.value}</small>` : ''}`;
+  const inner = (l) => `${l.slide !== undefined ? `<span class="name">${l.text}</span><span class="bar">${l.home !== undefined ? `<b style="left:${pc(l.home)}"></b>` : ''}<i style="width:${pc(l.slide)}"></i></span>` : l.soon ? `<span class="what">${l.text}</span><em>${l.soon}</em>` : l.fresh ? `${l.text}<em class="new">${l.fresh}</em>` : l.text}${l.value ? `<small>${l.value}</small>` : ''}`;
   const mark = () => { for (const b of el.body.querySelectorAll('button')) b.classList.toggle('at', Number(b.dataset.i) === at); };
   function draw() {
     if (!page || !pages[page]) return;
     const p = pages[page]();
+    if (own && own !== (p.own ?? null)) own.hide();
+    own = p.own ?? null; root.classList.toggle('own', Boolean(own));
+    if (own) { lines = []; esc = 'back'; el.page.textContent = ''; own.show(); return; }
     lines = (p.lines ?? []).filter(Boolean); esc = p.esc ?? 'back';
     // (where it was left; or, the first time, on the one in force, if the page is a list to pick one from)
     at = kept[page] ?? Math.max(0, lines.findIndex((l) => l.on));
@@ -37,12 +42,14 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     // settle into its place again each time, and a slider can be drawn along while it is redrawn under the mouse)
     const sig = `${page}|${lines.map((l) => `${l.do ?? ''}:${l.rules ?? ''}:${l.slide !== undefined}`).join(',')}|${p.text ?? ''}|${p.after ?? ''}`, htmls = lines.map(inner);
     if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
-    else el.body.innerHTML = `${p.text ?? ''}<div class="list">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
+    else el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
     drawn = sig; had = htmls;
     mark();
   }
   function go(to) { if (to === at || !can(to)) return; at = to; kept[page] = at; mark(); hear('move'); }
-  function step(by) { for (let k = 1; k <= lines.length; k++) { const i = (at + by * k + lines.length * k) % lines.length; if (can(i)) return go(i); } }
+  // (a page with more written on it than the screen is tall, and one line under it: up and down move what is written)
+  const long = () => { const k = el.body.querySelector('.keys'); return k && k.scrollHeight > k.clientHeight + 2 ? k : null; };
+  function step(by) { const k = long(); if (k && lines.filter((l) => !l.off).length < 2) { k.scrollTop += by * k.clientHeight * 0.3; return; } for (let j = 1; j <= lines.length; j++) { const i = (at + by * j + lines.length * j) % lines.length; if (can(i)) return go(i); } }
   function choose(i = at) {
     const l = lines[i];
     if (!l || l.off || l.soon || l.slide !== undefined) return;
@@ -80,10 +87,11 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     foot(html) { el.foot.innerHTML = html; },
     /** Draws the page again: what it says has changed. */
     draw,
-    hide() { if (page === null) return; page = null; root.classList.add('gone'); hiding = setTimeout(() => { root.hidden = true; }, 700); },
+    hide() { if (page === null) return; if (own) { own.hide(); own = null; } page = null; root.classList.add('gone'); hiding = setTimeout(() => { root.hidden = true; }, 700); },
     /** A key: true if the menu took it. */
     key(e) {
       if (page === null) return false;
+      if (own) return own.key(e);
       const c = e.code;
       if (c === 'ArrowUp' || c === 'KeyW') step(-1);
       else if (c === 'ArrowDown' || c === 'KeyS') step(1);

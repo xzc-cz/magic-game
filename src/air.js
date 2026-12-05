@@ -38,12 +38,16 @@ export function createAir() {
     uFlood: { value: new THREE.Vector4(0, 0, 1, 0) },
     // (the Cleave's cut: its sheet (normal, offset), its seam's glow and width, where it was cut from and how far, and the two ways its stretch is measured by)
     uCut: { value: new THREE.Vector4(0, 1, 0, -1e4) }, uCutGlow: { value: new THREE.Vector4(0, 0.07, 0, 0) }, uCutO: { value: new THREE.Vector4() }, uCutA: { value: new THREE.Vector4(1, 0, 0, 0) }, uCutB: { value: new THREE.Vector4(0, 0, 1, 0) },
+    // (the Gaze's well: where, how wide, how strongly it shows; and how strong the weight is, 0 to 1)
+    uWell: { value: new THREE.Vector4(0, 0, 1, 0) }, uWellS: { value: 0 },
     uSeal: { value: new THREE.Vector4(0, 0, 1, 0) }, uSealCol: { value: new THREE.Vector3(1, 1, 1) }, uSealSides: { value: 3 }, uSealWritten: { value: 1 },
     // (and six more circles, each its own colour: a duel has several on the ground at once)
     uRing: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uRingCol: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3(1, 1, 1)) }, uRingSides: { value: [3, 3, 3, 3, 3, 3] },
     uMap: { value: new THREE.Vector4(MAP.x0, MAP.z0, 1 / MAP.size, MAP.size) },
     // the meadow's greens: fresh, yellow, straw, lush
     uG1: { value: lin('#56b23a') }, uG2: { value: lin('#8cc63a') }, uG3: { value: lin('#cfd058') }, uG4: { value: lin('#2a8c46') },
+    // (the Sun That Walks's day: how far the ground has gone to pale ash, how far what grows is charred, how far it has dried, how much of the grass is gone)
+    uScorch: { value: new THREE.Vector4(0, 0, 0, 0) },
     uEarth: { value: lin('#d4a468') }, uSand: { value: lin('#d9c896') }, uAsh: { value: lin('#2a2622') }, uFrost: { value: lin('#dff2ff') },
   };
   // (the parts of trees: 512 of them at most, three rows: rest, now, turn)
@@ -56,7 +60,7 @@ export function createAir() {
 }
 
 export const AIR = /* glsl */ `
-uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK;
+uniform float uNow; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyCol; uniform vec3 uHaze; uniform vec3 uHazeSun; uniform float uAirK; uniform vec4 uScorch;
 uniform vec4 uWind; uniform vec4 uPush[4]; uniform vec4 uGust; uniform vec2 uGustDir; uniform float uGustTail; uniform float uLampOn; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uTwist; uniform vec4 uFlood;
 uniform vec4 uLamp[4]; uniform vec3 uLampCol[4]; uniform sampler2D tTrees;
 // The Cleave's seam: a thin band of hot light where its cut lies, on whatever it cut (within its stretch only).
@@ -134,7 +138,43 @@ float sealOf(vec2 xz, vec4 s, float sides, float written) {
 }
 float seal(vec2 xz) { return sealOf(xz, uSeal, uSealSides, uSealWritten); }
 // the light of every circle there is at a place
-vec3 sealLight(vec2 xz) { vec3 c = uSealCol * sealOf(xz, uSeal, uSealSides, uSealWritten); for (int i = 0; i < 6; i++) c += uRingCol[i] * sealOf(xz, uRing[i], uRingSides[i], 1.0); return c; }
+// The Gaze's well: a flat disc of light on the ground, in hard bands like cut paper: red at its rim, orange within,
+// yellow at its heart, their edges a little uneven and never still. More of it is hot the stronger the weight.
+uniform vec4 uWell; uniform float uWellS;
+vec3 wellLight(vec2 xz) {
+  if (uWell.w <= 0.0) return vec3(0.0);
+  vec2 q = (xz - uWell.xy) / uWell.z; float d = length(q);
+  if (d > 1.06) return vec3(0.0);
+  float a = atan(q.y, q.x);
+  if (uWellS < 0.0) {
+    // (not yet cast: only its mark. A ring where the ball would meet the ground, a smaller one, eight short strokes
+    // between them turning slowly, and a point at its middle)
+    float ringO = 1.0 - smoothstep(0.0, 0.018, abs(d - 0.97)), ringI = 1.0 - smoothstep(0.0, 0.012, abs(d - 0.32));
+    float spoke = fract(a / 6.2832 * 8.0 + uNow * 0.25) - 0.5, tick = (1.0 - smoothstep(0.0, 0.03, abs(spoke) * d * 0.8)) * step(0.72, d) * step(d, 0.97);
+    float mid = 1.0 - smoothstep(0.035, 0.05, d);
+    return vec3(3.0, 0.4, 0.1) * (ringO + 0.7 * ringI + 0.7 * tick + mid) * uWell.w;
+  }
+  float wob = 0.02 * sin(a * 5.0 + uNow * 1.3) + 0.012 * sin(a * 11.0 - uNow * 2.1);
+  float e = d + wob, S = uWellS;
+  // How it goes, as the weight comes on. First the whole disc is one flat red. Then an orange one opens at its
+  // middle and spreads; then a yellow one inside that; then a pale heart: each a flat colour with a hard edge, each
+  // wider as it goes. Near the full weight the whole of it burns toward yellow-white, and the ground under it
+  // cracks: dark lines run out from the middle, through the disc and a little beyond it.
+  float ro = 0.82 * smoothstep(0.04, 0.5, S), ry = 0.6 * smoothstep(0.3, 0.78, S), rc = 0.36 * smoothstep(0.58, 0.97, S);
+  vec3 c = vec3(2.4, 0.07, 0.04);
+  c = mix(c, vec3(3.3, 0.8, 0.05), (1.0 - smoothstep(0.0, 0.012, e - ro)) * step(0.001, ro));
+  c = mix(c, vec3(3.8, 2.4, 0.2), (1.0 - smoothstep(0.0, 0.012, e - ry)) * step(0.001, ry));
+  c = mix(c, vec3(4.6, 4.2, 1.9), (1.0 - smoothstep(0.0, 0.012, e - rc)) * step(0.001, rc));
+  float lit = (1.0 - smoothstep(0.985, 1.0, e));
+  // As the ground under it breaks (and it does break: it is cracked, driven down in steps and stripped), the light
+  // thins to let that be seen: the flat colours sink to a wash over the broken earth, and what stays bright is the
+  // edge of each, a thin ring to a step.
+  float thin = smoothstep(0.35, 0.95, S);
+  float rim = (1.0 - smoothstep(0.0, 0.03, abs(e - 0.97)));
+  rim += (1.0 - smoothstep(0.0, 0.022, abs(e - ro))) * step(0.001, ro) + (1.0 - smoothstep(0.0, 0.022, abs(e - ry))) * step(0.001, ry) + (1.0 - smoothstep(0.0, 0.022, abs(e - rc))) * step(0.001, rc);
+  return c * lit * (mix(1.0, 0.16, thin) + min(rim, 1.0) * thin * 0.9) * uWell.w;
+}
+vec3 sealLight(vec2 xz) { vec3 c = wellLight(xz) + uSealCol * sealOf(xz, uSeal, uSealSides, uSealWritten); for (int i = 0; i < 6; i++) c += uRingCol[i] * sealOf(xz, uRing[i], uRingSides[i], 1.0); return c; }
 // the meadow's colour at a place: at the foot of its grass, and at the tips
 void meadow(vec2 xz, out vec3 root, out vec3 tip) {
   float a = aNoise(xz * 0.03 + 3.0) * 0.65 + aNoise(xz * 0.09 + 31.0) * 0.35, lush = aNoise(xz * 0.07 + 17.0), dry = aNoise(xz * 0.016 + 40.0);

@@ -14,14 +14,14 @@ export function createPage(renderer, samples = 4) {
   scene.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const print = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
-    uniforms: { tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
+    uniforms: { uInkMix: { value: 1 }, tDrawn: { value: scene.texture }, tDepth: { value: scene.depthTexture }, uSize: { value: size.clone() }, uSunUv: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color('#fff0d2') }, uHeat: { value: 0 }, uSwelter: { value: new THREE.Vector4() }, uAura: { value: new THREE.Vector4() }, uAuraB: { value: new THREE.Vector4() }, uAuraCol: { value: new THREE.Vector3(1, 0.7, 0.3) }, uAuraPlain: { value: 0 }, uPuff: { value: Array.from({ length: 14 }, () => new THREE.Vector4()) }, uPuffB: { value: Array.from({ length: 14 }, () => new THREE.Vector2()) }, uPuffC: { value: new THREE.Vector4() }, uNova: { value: new THREE.Vector4() }, uNovaAt: { value: new THREE.Vector3(0.5, 0.5, 0.1) }, uSear: { value: new THREE.Vector4() }, uSearB: { value: new THREE.Vector4() }, uCutLine: { value: new THREE.Vector4() }, uCutFx: { value: new THREE.Vector4() }, uCutRing: { value: new THREE.Vector2() }, uCutDraw: { value: new THREE.Vector4() }, uCutWorld: { value: new THREE.Vector4() }, uCutWorldN: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutInvVP: { value: new THREE.Matrix4() }, uCutCam: { value: new THREE.Vector3() }, uCutMid: { value: new THREE.Vector3(0, 0, 1) }, uCutDome: { value: new THREE.Vector2(0.5, 0.5) }, uCutStep: { value: new THREE.Vector4() }, uCutPal: { value: 0 }, uShrine: { value: new THREE.Vector4() }, uShrineB: { value: new THREE.Vector3() }, uShrineInvVP: { value: new THREE.Matrix4() }, uShrineCam: { value: new THREE.Vector3() }, uShrineNF: { value: new THREE.Vector2(0.1, 1000) }, uShrineVP: { value: new THREE.Matrix4() }, tRunes: { value: null }, uDoom: { value: 0 }, uDoomWarm: { value: 0 }, uRewind: { value: 0 }, uWave: { value: 9 }, uInk: { value: 0 }, uInkBand: { value: new THREE.Vector4(0, 0, 0.12, 1000) }, uInkLo: { value: new THREE.Vector3(0, 0, 0) }, uInkHi: { value: new THREE.Vector3(1, 1, 1) }, uRune: { value: new THREE.Vector4() }, uRuneCol: { value: new THREE.Vector3(1, 0.8, 0.4) }, uWhite: { value: 0 }, uBlaze: { value: 0 }, uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHole: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uHoleB: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleC: { value: new THREE.Vector4(0.1, 1000, 1, 1) }, uHoleTint: { value: new THREE.Vector3(0.45, 0.25, 1.0) }, uHoleRim: { value: new THREE.Vector3(3.4, 2.9, 2.4) }, uInkTint: { value: new THREE.Vector3(1, 1, 1) }, uHoleLook: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleFlare: { value: new THREE.Vector4(1, 0, 3, 0) }, uHoleWind: { value: new THREE.Vector4(0, 0, 0, 0) }, uHoleMore: { value: new THREE.Vector4(1, 0, 0, 0) }, uDoomCol: { value: new THREE.Vector3(0.5, 0.06, 0.05) }, uDoomKeep: { value: 0.05 }, uDust: { value: new THREE.Vector4() }, uDustB: { value: new THREE.Vector4(10, 0, 0, 8) }, uDustCam: { value: new THREE.Vector3() }, uDustInvVP: { value: new THREE.Matrix4() }, uDustNF: { value: new THREE.Vector2(0.12, 6000) } },
     vertexShader: QUAD,
     fragmentShader: /* glsl */ `
       precision highp float;
-      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
+      uniform sampler2D tDrawn; uniform sampler2D tDepth; uniform vec2 uSize; uniform vec3 uSunUv; uniform vec3 uSunCol; uniform float uHeat; uniform vec4 uCutLine; uniform vec4 uCutFx; uniform vec2 uCutRing; uniform vec4 uCutDraw; uniform vec4 uCutWorld; uniform vec4 uCutWorldN; uniform mat4 uCutInvVP; uniform vec3 uCutCam; uniform vec3 uCutMid; uniform vec2 uCutDome; uniform vec4 uCutStep; uniform float uCutPal; uniform vec4 uShrine; uniform vec3 uShrineB; uniform mat4 uShrineInvVP; uniform vec3 uShrineCam; uniform vec2 uShrineNF; uniform mat4 uShrineVP; uniform sampler2D tRunes; uniform float uDoom; uniform float uDoomWarm; uniform float uRewind; uniform float uWave; uniform float uInk; uniform float uInkMix; uniform vec4 uInkBand; uniform vec4 uRune; uniform vec3 uRuneCol; uniform vec3 uInkLo; uniform vec3 uInkHi; uniform float uWhite; uniform float uBlaze; uniform vec4 uShock; uniform vec4 uHole; uniform vec4 uHoleB; uniform vec4 uHoleC; uniform vec3 uHoleTint; uniform vec3 uHoleRim; uniform vec3 uInkTint; uniform vec4 uHoleLook; uniform vec4 uHoleFlare; uniform vec4 uHoleWind; uniform vec4 uHoleMore; uniform vec3 uDoomCol; uniform float uDoomKeep;
       in vec2 vUv;
       layout(location = 0) out vec4 outC;
-      uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uNova; uniform vec3 uNovaAt;
+      uniform vec4 uSear; uniform vec4 uSearB; uniform vec4 uSwelter; uniform vec4 uAura; uniform vec4 uAuraB; uniform vec3 uAuraCol; uniform float uAuraPlain; uniform vec4 uPuff[14]; uniform vec2 uPuffB[14]; uniform vec4 uPuffC; uniform vec4 uNova; uniform vec3 uNovaAt;
       uniform vec4 uDust; uniform vec4 uDustB; uniform vec3 uDustCam; uniform mat4 uDustInvVP; uniform vec2 uDustNF;
       // (where a ray from o along d goes into and out of a ball of radius R about the middle: no hit, the first is past the second)
       vec2 dustBall(vec3 o, vec3 d, float R) { float b = dot(o, d), h = b * b - dot(o, o) + R * R; if (h < 0.0) return vec2(1e9, -1e9); h = sqrt(h); return vec2(-b - h, -b + h); }
@@ -65,6 +65,18 @@ export function createPage(renderer, samples = 4) {
           at += vec2(sn2(vec2(hp.x * 34.0, hp.y * 21.0 - ht * 2.6)) - 0.5, sn2(vec2(hp.x * 27.0 + 9.0, hp.y * 16.0 - ht * 3.4)) - 0.5) * ha * 2.0 / asp0;
           at = clamp(at, vec2(0.001), vec2(0.999));
         }
+        // (the Sun That Walks's day: the air wavers with the heat: hard across the swollen sun, a little over what is far off,
+        //  hardly at all near by; rising as it goes. uSwelter: how hot, how big the sun is on the page, the time)
+        if (uSwelter.x > 0.0) {
+          float wdep = textureLod(tDepth, vUv, 0.0).r;
+          if (wdep > 0.011) {
+            vec2 wp = vUv * asp0; float wt = uSwelter.z;
+            float wSun = uSunUv.z > 0.0 ? 1.0 - smoothstep(uSwelter.y * 0.95, uSwelter.y * 1.6, length((vUv - uSunUv.xy) * asp0)) : 0.0;
+            float wa = uSwelter.x * (0.00012 + 0.0005 * smoothstep(0.985, 0.9995, wdep) + 0.0014 * wSun);
+            at += vec2(sn2(vec2(wp.x * 10.0, wp.y * 6.5 - wt * 0.55)) - 0.5, sn2(vec2(wp.x * 8.0 + 9.0, wp.y * 5.0 - wt * 0.75)) - 0.5) * wa * 2.0 / asp0;
+            at = clamp(at, vec2(0.001), vec2(0.999));
+          }
+        }
         // A singularity. It has no light of its own: it is seen by what it does to the light from behind it, which is
         // bent round it (what is seen at an angle from it comes from nearer it, and close in, from its other side).
         // What stands nearer the eye than it does is left alone.
@@ -74,6 +86,59 @@ export function createPage(renderer, samples = 4) {
           float fall = 1.0 - smoothstep(uHole.z * 1.5, uHole.z * 6.0, hl);
           float hz = uHoleC.x * uHoleC.y / (uHoleC.y - hdep * (uHoleC.y - uHoleC.x)), hw = smoothstep(uHoleC.w - 2.4 * uHoleC.z, uHoleC.w + 0.3 * uHoleC.z, hz);
           at = clamp(uHole.xy + hd * (1.0 - (uHole.z * uHole.z) / (hl * hl) * fall * uHole.w * hw) / asp0, vec2(0.001), vec2(0.999));
+        }
+        // The heat of the Sun That Walks: hot air, left where he heated it (titan-skin.js). Each puff of it is a
+        // place in the world, seen here as a round of wavering with no edge: all that is seen through it boils,
+        // most at its middle, by its own pattern (which stays with it: the air's, not his), streaming upward.
+        // What stands nearer the eye than a puff is left alone. (uPuff: where on the picture, how big there, how
+        // much; uPuffB: how far off its near side is, and its own number; uPuffC: how many, near, far, the clock.)
+        if (uPuffC.x > 0.5) {
+          float pdep = textureLod(tDepth, vUv, 0.0).r, pz = uPuffC.y * uPuffC.z / (uPuffC.z - pdep * (uPuffC.z - uPuffC.y)), pT = uPuffC.w;
+          vec2 pSum = vec2(0.0);
+          for (int i = 0; i < 14; i++) {
+            if (float(i) >= uPuffC.x) break;
+            vec4 pf = uPuff[i]; vec2 pd = (vUv - pf.xy) * asp0 / pf.z; float pr = dot(pd, pd);
+            if (pr > 1.0 || pz < uPuffB[i].x) continue;
+            bool pSun = uPuffB[i].y >= 100.0; vec2 pq = pd * (pSun ? 7.0 : 3.0) + uPuffB[i].y;
+            float pw = (1.0 - pr) * (1.0 - pr) * pf.w * (0.4 + 1.0 * sn2(pq * 0.8 + vec2(0.0, -pT * 0.5)));
+            if (pSun && uPuffB[i].y < 120.0) pw *= 0.1 + 1.25 * smoothstep(0.07, 0.17, pr);
+            vec2 pn = vec2(sn2(vec2(pq.x * 2.4, pq.y * 1.6 - pT * 2.3)) - 0.5, sn2(vec2(pq.x * 1.9 + 7.0, pq.y * 1.4 - pT * 2.9)) - 0.5) + 0.55 * vec2(sn2(vec2(pq.x * 6.5, pq.y * 4.0 - pT * 5.5)) - 0.5, 0.0);
+            pSum += pn * pw * pf.z;
+          }
+          at = clamp(at + pSum * 0.1 / asp0, vec2(0.001), vec2(0.999));
+        }
+        // The Sun That Walks, risen (his last): he is shrouded in heat. A flame of air stands about his body, widest at
+        // his arms and drawn up over him into tongues, its edge licking upward on twos as a drawn one does; all that is
+        // seen through it boils, him too; its edge is lit, and thin lines of light run up inside it. What stands nearer
+        // the eye than he does is left alone. (uAura: where he is on the picture, half his height there, how much.)
+        float aIn = 0.0, aEdge = 0.0, aLines = 0.0;
+        if (uAura.w > 0.0) {
+          float adep = textureLod(tDepth, vUv, 0.0).r, az = uAuraB.y * uAuraB.z / (uAuraB.z - adep * (uAuraB.z - uAuraB.y));
+          vec2 aq = (vUv - uAura.xy) * asp0 / uAura.z; float aT = uAuraB.x, aTs = floor(aT * 12.0) / 12.0;
+          if (az > uAuraB.w && abs(aq.x) < 2.4 && aq.y > -1.7 && aq.y < 4.4) {
+            if (uAuraPlain > 0.5) {
+              // (as he always is: no flame and no light, only the air over his rock wavering, most over his shoulders
+              //  and his sun, and going up off him in a plume that leans and thins)
+              float pWide = 1.25 * (1.0 - 0.5 * smoothstep(0.2, 3.4, aq.y)) * (0.55 + 0.45 * smoothstep(-1.4, -0.2, aq.y));
+              float pM = abs(aq.x + 0.3 * (sn2(vec2(aq.y * 0.9 - aT * 0.5, 3.0)) - 0.5) * max(aq.y, 0.0)) / max(pWide, 0.05);
+              float pTop = 2.5 + 0.9 * sn2(vec2(aq.x * 2.0 + 3.0, aT * 0.6));
+              float pUp = (1.0 - smoothstep(pTop * 0.45, pTop, aq.y)) * smoothstep(-1.6, -0.9, aq.y) * (0.4 + 0.6 * smoothstep(-0.8, 0.7, aq.y));
+              float pIn = (1.0 - smoothstep(0.35, 1.0, pM)) * pUp * uAura.w;
+              vec2 pW = vec2(sn2(vec2(aq.x * 15.0, aq.y * 8.0 - aT * 5.5)) - 0.5, sn2(vec2(aq.x * 11.0 + 9.0, aq.y * 6.5 - aT * 7.0)) - 0.5) + 0.6 * vec2(sn2(vec2(aq.x * 34.0, aq.y * 19.0 - aT * 11.0)) - 0.5, 0.0);
+              at = clamp(at + pW * pIn * 0.07 * uAura.z / asp0, vec2(0.001), vec2(0.999));
+            } else {
+            float aWide = 1.12 * (1.0 - 0.55 * smoothstep(-0.2, 2.6, aq.y)) * (0.5 + 0.5 * smoothstep(-1.4, -0.3, aq.y));
+            float aLick = sn2(vec2(aq.x * 2.2 + 5.0, aq.y * 1.7 - aTs * 4.5)) * 0.65 + sn2(vec2(aq.x * 5.5, aq.y * 3.6 - aTs * 8.0)) * 0.35;
+            float aM = abs(aq.x) / max(aWide, 0.05) + (aLick - 0.5) * 0.6;
+            float aTop = 1.7 + 1.7 * sn2(vec2(aq.x * 3.0 + 3.0, aTs * 2.2));
+            float aUp = (1.0 - smoothstep(aTop * 0.5, aTop, aq.y)) * smoothstep(-1.55, -1.15, aq.y);
+            aIn = (1.0 - smoothstep(0.78, 1.0, aM)) * aUp * uAura.w;
+            aEdge = smoothstep(0.66, 0.92, aM) * (1.0 - smoothstep(0.92, 1.03, aM)) * aUp * uAura.w;
+            aLines = smoothstep(0.76, 0.95, sn2(vec2(aq.x * 26.0, aq.y * 0.9 - aT * 7.0))) * smoothstep(0.35, 0.7, sn2(vec2(aq.x * 9.0 + 4.0, aq.y * 1.6 - aT * 9.0))) * aIn;
+            vec2 aW = vec2(sn2(vec2(aq.x * 8.0, aq.y * 4.5 - aT * 6.5)) - 0.5, sn2(vec2(aq.x * 6.0 + 9.0, aq.y * 3.5 - aT * 8.0)) - 0.5);
+            at = clamp(at + (aW * (aIn + 0.7 * aEdge) * 0.09 - vec2(0.0, 0.012 * aIn)) * uAura.z / asp0, vec2(0.001), vec2(0.999));
+            }
+          }
         }
         // The Cleave's line on the screen: how far from it this is (in heights of the view), and how far along it
         vec2 cA = uCutLine.xy, cAB = (uCutLine.zw - uCutLine.xy) * asp0, cP = (vUv - cA) * asp0;
@@ -365,6 +430,7 @@ export function createPage(renderer, samples = 4) {
         }
         // (time stopping: the edge of that wave, as it goes out from the middle of the view)
         if (uWave < 8.0) { float wd = (length((vUv - 0.5) * asp0) - uWave) / 0.018; c += vec3(1.0, 0.85, 0.55) * exp(-wd * wd) * 0.5 * (1.0 - uWave / 1.5); }
+        if (uAura.w > 0.0) c += uAuraCol * (aEdge * 0.55 + aLines * 0.4 + aIn * 0.05) + vec3(1.0, 0.96, 0.88) * aEdge * aLines * 0.5;
         // Zenith: a second sun. All that is seen is brighter and warmer for it, what was light already gone to white-gold, and its glare stands in the air about it
         if (uSearB.y > 0.0) {
           float nl = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -385,11 +451,19 @@ export function createPage(renderer, samples = 4) {
         // the instant it lands: ink. Black and white and nothing between, with rays from the place, then the same turned about.
         if (uInk != 0.0) {
           float k = smoothstep(0.3, 0.36, dot(c, vec3(0.299, 0.587, 0.114))), cell = floor(atan(sd.y, sd.x) * 44.0);
+          // (told how far off someone stands and how deep: all there that is bright without colour is drawn dark. Who was
+          // struck is then the dark shape of the picture, whatever light the blow has put on them, and what burns in them is left)
+          if (uInkBand.y > 0.0) {
+            float bd = textureLod(tDepth, vUv, 0.0).r, bz = uInkBand.z * uInkBand.w / (uInkBand.w - bd * (uInkBand.w - uInkBand.z));
+            if (abs(bz - uInkBand.x) < uInkBand.y) k = min(k, step(0.3, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))));
+          }
           float ray = step(0.74, hash(vec2(cell, 3.0))) * smoothstep(0.3, 0.42, sl - 0.3 * hash(vec2(cell, 9.0)));
-          // (and the burst itself: a hard disc of light at the place)
-          k = max(k, 1.0 - smoothstep(0.0, 0.006, sl - (uInk > 0.0 ? 0.07 : 0.13)));
+          // (and the burst itself: a hard disc of light at the place; smaller where someone is the shape of the picture, not to hide them)
+          k = max(k, 1.0 - smoothstep(0.0, 0.006, sl - (uInk > 0.0 ? 0.07 : 0.13) * (uInkBand.y > 0.0 ? 0.5 : 1.0)));
           k = mix(k, 1.0 - k, ray);
-          c = (uInk > 0.0 ? vec3(k) : vec3(1.0 - k)) * uInkTint;
+          // (in two colours: black and white unless told others; and in the tint it is told)
+          // (uInkMix: how far it takes the picture's place; 1 as made, less for those who asked for softer flashes)
+          c = mix(c, mix(uInkLo, uInkHi, uInk > 0.0 ? k : 1.0 - k) * uInkTint, uInkMix);
         } else c = mix(c, vec3(1.0, 0.97, 0.9), uWhite);
         // (Doom's one frame of the negative: nothing but black, and where the hole will be a disc of pale green with its two points)
         if (uHoleMore.y > 0.5) {
@@ -540,6 +614,15 @@ export function createPage(renderer, samples = 4) {
             c = mix(c, uCutStep.y > 2.5 ? INDIGO : mix(GOLD, LIGHT, 0.4), min(I, 1.0));
           }
         }
+        // (and the same circle for another spell's instant, in a colour of its own: how strongly, how far written, how far turned)
+        if (uRune.x > 0.0) {
+          vec2 qr = (vUv - 0.5) * asp0 / 0.47; float rr = length(qr);
+          if (rr > 0.66 && rr < 1.03) {
+            float ar = fract(atan(qr.x, qr.y) / 6.2832);
+            float Ir = sgBand(qr, rr, uRune.z, (1.0 / uSize.y) / 0.47, 0.013) * step(ar, uRune.y);
+            c = mix(c, uRuneCol, min(Ir, 1.0) * uRune.x);
+          }
+        }
         outC = vec4(c, 1.0);
       }`,
   });
@@ -549,11 +632,15 @@ export function createPage(renderer, samples = 4) {
   stage.add(quad);
   const flat = new THREE.Camera(), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   const domeAt = new THREE.Vector3();
-  let sunDim = 1;
+  let sunDim = 1, sunCols = null;
   return {
     depth: scene.depthTexture,
     /** How much fire is in the eye, 0 to 1. */
     set heat(v) { print.uniforms.uHeat.value = v; },
+    /** The Sun That Walks's day: the sun's rays over the picture go gold and then red with the heat (0 to 1). */
+    /** The Sun That Walks's day: how much the air wavers (0 to 1), how big the swollen sun is on the page (its half-width, in page heights), and the time. */
+    swelter(k, wide, now) { print.uniforms.uSwelter.value.set(k, wide, now, 0); },
+    set sunHeat(k) { const u = print.uniforms.uSunCol.value; sunCols ??= [u.clone(), new THREE.Color('#ffc860'), new THREE.Color('#ff4a22')]; u.copy(sunCols[k < 0.5 ? 0 : 1]).lerp(sunCols[k < 0.5 ? 1 : 2], k < 0.5 ? k * 2 : k * 2 - 1); },
     /** A great spell: how dark and red the day is, the ink of the instant it lands (1, -1 or 0), and how white-blind. */
     set doom(v) { print.uniforms.uDoom.value = v; },
     set doomWarm(v) { print.uniforms.uDoomWarm.value = v; },
@@ -592,6 +679,13 @@ export function createPage(renderer, samples = 4) {
       u.uHoleMore.value.set(o.dabs ?? 1, o.negative ? 1 : 0, o.negative ?? 0, 0);
     },
     set ink(v) { print.uniforms.uInk.value = v; },
+    set inkMix(v) { print.uniforms.uInkMix.value = v; },
+    /** Who is the dark shape of a picture in ink: how far before the eye they stand and how deep they are (m); nothing: no one. */
+    inkBand(camera, far = 0, deep = 0) { print.uniforms.uInkBand.value.set(far, deep, camera.near, camera.far); },
+    /** The game's circle written round the view: how strongly (0 to 1), how far written (0 to 1), how far turned, and its colour. */
+    runeRing(on, written = 1, turn = 0, col = null) { print.uniforms.uRune.value.set(on, written, turn, 0); if (col) print.uniforms.uRuneCol.value.set(...col); },
+    /** The two colours a picture in ink is drawn in: its dark and its light. */
+    inkPair(lo, hi) { print.uniforms.uInkLo.value.set(...lo); print.uniforms.uInkHi.value.set(...hi); },
     /** The colour the ink frames are in, where it is not white: (r, g, b). */
     inkTint(r = 1, g = 1, b = 1) { print.uniforms.uInkTint.value.set(r, g, b); },
     /** The Cleave (cleave.js → post): its line on the screen, which beat of its instant, the ring as it is let go, the colours parting, and its rings. */
@@ -628,6 +722,31 @@ export function createPage(renderer, samples = 4) {
     },
     /** Zenith's landing (zenith.js `nova`): which frame of its instant, and where on the picture it struck. */
     nova(o) { const u = print.uniforms.uNova.value; if (!o || !o.on) { u.x = 0; return; } u.set(o.mode, o.k, o.frame, o.cold ? 1 : 0); print.uniforms.uNovaAt.value.set(o.at.x, o.at.y, o.r); },
+    /** The heat of the Sun That Walks (titan-skin.js `haze`): puffs of hot air, each a place in the world (`x`, `y`, `z`), how big (`r`, m), how much (`k`) and its own number (`seed`). `power`: over all of them; `now`: the world's clock. */
+    haze(camera, puffs, power, now) {
+      const U = print.uniforms, C = U.uPuffC.value; let n = 0;
+      if (puffs && power > 0.01) for (const q of puffs) {
+        if (n >= 14) break;
+        v.set(q.x, q.y, q.z); const d = Math.max(camera.position.distanceTo(v), 1), zc = -fwd.copy(v).applyMatrix4(camera.matrixWorldInverse).z;
+        if (zc < 0.5) continue;
+        v.project(camera); if (v.z > 1 || v.z < -1) continue;
+        const rs = q.r / (2 * Math.tan((camera.fov * Math.PI) / 360) * d);
+        if (v.x < -1 - rs * 4 || v.x > 1 + rs * 4 || v.y < -1 - rs * 2 || v.y > 1 + rs * 2) continue;
+        U.uPuff.value[n].set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, Math.min(rs, 1.5), q.k * power); U.uPuffB.value[n].set(zc - q.r, q.seed); n++;
+      }
+      C.set(n, camera.near, camera.far, now % 1000);
+    },
+    /** The Sun That Walks, risen (titan-fight.js): the heat he is shrouded in. `place`: his chest (null: none); `tall`: his height (m); `power`: how much (0 to 1); `col`: its light (r, g, b); `now`: the world's clock. `plain`: as he always is, the air over him wavering and nothing more. */
+    aura(camera, place, tall, power, col, now, plain = false) {
+      const u = print.uniforms.uAura.value; print.uniforms.uAuraPlain.value = plain ? 1 : 0;
+      if (!place || power <= 0) { u.w = 0; return; }
+      v.copy(place); v.y -= tall * 0.2; const d = Math.max(camera.position.distanceTo(v), 1), zc = -fwd.copy(v).applyMatrix4(camera.matrixWorldInverse).z;
+      v.project(camera);
+      if (v.z > 1 || v.z < -1) { u.w = 0; return; }
+      u.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, (tall * 0.55) / (2 * Math.tan((camera.fov * Math.PI) / 360) * d), power);
+      print.uniforms.uAuraB.value.set(now % 1000, camera.near, camera.far, zc - tall * 0.45);
+      if (col) { const m = Math.max(col[0], col[1], col[2], 1e-3); print.uniforms.uAuraCol.value.set(col[0] / m, col[1] / m, col[2] / m); }
+    },
     /** Zenith (zenith.js `sear`): where its sun is and how big, how hard the air wavers with it (`power`), and how far the day has gone white-gold (`noon`). `now`: the world's clock. */
     sear(camera, o, now) {
       const u = print.uniforms.uSear.value, b = print.uniforms.uSearB.value;
