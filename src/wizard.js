@@ -245,7 +245,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       stands.addScaledVector(along, -stands.dot(along)); wanted.addScaledVector(along, -wanted.dot(along));
       // (an arm held straight up or down cannot stand a staff up at all: then it is left as the move has it)
       // (nor is it rolled while it is pointed: then his hand is turned to where the staff must lie)
-      const can = ramp(wanted.length(), 0.12, 0.45) * (1 - got.aim);
+      const can = ramp(wanted.length(), 0.12, 0.45) * (1 - got.aim) * (1 - hurlK);
       const want = Math.atan2(along.dot(cross.crossVectors(stands, wanted)), stands.dot(wanted)) * can;
       let d = want - carry.roll; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
       carry.roll += d * (dt > 0 ? 1 - Math.exp(-dt * 14) : 1);
@@ -264,16 +264,22 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       bone.updateWorldMatrix(false, true);
     };
     const swing = (bone, child, way, w) => { bone.getWorldPosition(a); child.getWorldPosition(b); turnBone(bone, dq.setFromUnitVectors(cur.copy(b).sub(a).normalize(), way), w); };
-    function pointStaff(w) {
-      const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y), up = POUR.raised * RAD;
-      bones.Hips.getWorldPosition(T);
-      T.x += sy * POUR.forward - cy * POUR.right; T.z += cy * POUR.forward + sy * POUR.right; T.y += POUR.up;
-      D.set(sy * Math.cos(up), Math.sin(up), cy * Math.cos(up));
+    // (`as`: held another way than to pour. Where his hand is, as POUR says it; which way the staff's head points; and
+    // that his elbow is out to his side, not down.)
+    function pointStaff(w, as = null) {
+      const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y), up = POUR.raised * RAD, P = as ?? POUR;
+      // (`as.arm`: where his hand is is told from his shoulder, in arm's lengths, not from his hips in metres: so it is
+      // never asked to be further off than his arm can reach, whatever his body is doing under it)
+      const by = as?.arm ? upperLong + foreLong : 1;
+      (as?.arm ? upper : bones.Hips).getWorldPosition(T);
+      T.x += (sy * P.forward - cy * P.right) * by; T.z += (cy * P.forward + sy * P.right) * by; T.y += P.up * by;
+      if (as) D.copy(as.dir); else D.set(sy * Math.cos(up), Math.sin(up), cy * Math.cos(up));
       upper.getWorldPosition(S);
       dir.copy(T).sub(S);
       const d = Math.min(dir.length(), (upperLong + foreLong) * 0.98), cosA = THREE.MathUtils.clamp((upperLong * upperLong + d * d - foreLong * foreLong) / (2 * upperLong * d), -1, 1);
       dir.normalize(); T.copy(S).addScaledVector(dir, d);
-      pole.set(-cy * 0.7 - sy * 0.5, -1, sy * 0.7 - cy * 0.5); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+      if (as) pole.set(-cy * 1.0 - sy * 0.45, -0.3, sy * 1.0 - cy * 0.45); else pole.set(-cy * 0.7 - sy * 0.5, -1, sy * 0.7 - cy * 0.5);
+      pole.addScaledVector(dir, -pole.dot(dir)).normalize();
       E.copy(S).addScaledVector(dir, upperLong * cosA).addScaledVector(pole, upperLong * Math.sqrt(1 - cosA * cosA));
       swing(upper, fore, E.sub(S).normalize(), w);
       fore.getWorldPosition(E);
@@ -299,7 +305,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     const sway = (key, phase) => { const f = (((phase / 2) % 1) + 1) % 1; return (1 - Math.abs(2 * f - 1)) * acts[key].seconds; };
 
     // how he is: what is asked of him (set by `drive`), and what he has made of it so far
-    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0 };
+    const is = { vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, ward: false, struck: 0, dead: false, colour: new THREE.Color('#58d8ff'), power: 1, crouch: 0, charge: 0, reach: false, focus: null, push: 0, hurl: null };
     const got = { f: 0, l: 0, step: 0, breath: 0, air: 0, off: 0, spell: null, last: 'quick', t: 0, share: 0, aim: 0, kicked: 0, gathered: 0, ward: 0, hurt: 9, seen: 0, dead: 0, fell: 0 };
     let shown = null;
     // (His joints as the moves left them, before his staff was stood up, pointed or closed on. three's mixer writes a joint
@@ -360,6 +366,59 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
       giveAll('death', got.dead, got.dead, got.fell);
     }
 
+    // The Gaze: both arms stretched out before him, a little apart and a little raised, for as long as it is held.
+    // Whatever move he is in, each arm and forearm is turned to lie along the way it should point (`w`: how far, 0 to 1).
+    const gq = new THREE.Quaternion(), gp = new THREE.Quaternion(), gt = new THREE.Quaternion(), ga = V(), gb = V(), gd = V();
+    let reachK = 0, focusK = 0; const lastFocus = V();
+    // The staff held as a spear to be thrown (Smite): his hand up beside and behind his head, the staff along the way
+    // it is to go; and thrown, his hand comes through and forward and down. (How far he holds it so; how far through the throw.)
+    let hurlK = 0, thrustK = 0; const hurlAs = { forward: 0, right: 0, up: 0, dir: V(), arm: true }, hurlDir = V(0, 0, 1);
+    // His eyes on one place: his neck and head are turned to face it (as far as a neck goes), whatever else he does.
+    const gf = V(), gh = V(), gi = new THREE.Quaternion();
+    function fixOn(at, w) {
+      const head = bones.Head, neck = bones.Neck;
+      if (!head) return;
+      head.getWorldPosition(ga); gd.copy(at).sub(ga);
+      let turn = Math.atan2(gd.x, gd.z) - body.rotation.y; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      turn = Math.max(-1.15, Math.min(1.15, turn));
+      const tip = Math.max(-0.9, Math.min(0.7, Math.atan2(gd.y, Math.hypot(gd.x, gd.z)))), yaw = body.rotation.y;
+      gf.set(Math.sin(yaw), 0, Math.cos(yaw));
+      gh.set(Math.sin(yaw + turn) * Math.cos(tip), Math.sin(tip), Math.cos(yaw + turn) * Math.cos(tip));
+      // (the neck takes a third of it, the head the rest)
+      for (const [bone, share] of [[neck, 0.35], [head, 1]]) {
+        if (!bone) continue;
+        gt.setFromUnitVectors(gf, gh); if (share < 1) gt.slerp(gi.identity(), 1 - share);
+        bone.getWorldQuaternion(gq); bone.parent.getWorldQuaternion(gp);
+        bone.quaternion.slerp(gp.invert().multiply(gt.clone().multiply(gq)), w);
+        bone.updateMatrixWorld(true);
+        // (what is left for the head: from where the neck has brought his face to)
+        gf.applyQuaternion(gt.slerp(gi.identity(), 1 - w));
+      }
+    }
+    function aimBone(bone, child, dir, w) {
+      bone.getWorldPosition(ga); child.getWorldPosition(gb); gb.sub(ga).normalize();
+      bone.getWorldQuaternion(gq); bone.parent.getWorldQuaternion(gp);
+      gt.setFromUnitVectors(gb, dir).multiply(gq);
+      bone.quaternion.slerp(gp.invert().multiply(gt), w);
+      bone.updateMatrixWorld(true);
+    }
+    function reachOut(w) {
+      const sy = Math.sin(body.rotation.y), cy = Math.cos(body.rotation.y);
+      for (const [side, s] of [['Left', 1], ['Right', -1]]) {
+        const arm = bones[`${side}Arm`], fore = bones[`${side}ForeArm`], hand = bones[`${side}Hand`];
+        if (!arm || !fore || !hand) continue;
+        // (forward, out to its own side, and up a little)
+        // (the arm thrown wide, out to its own side and a little forward and up; the forearm brought round toward
+        // what he is working on, so that his open hands are spread before him, far apart)
+        // (and on each pulse both are driven down, and come back)
+        const dip = 0.55 * Math.min(1, is.push ?? 0);
+        gd.set(sy * 0.42 + cy * 0.88 * s, 0.14 - dip, cy * 0.42 - sy * 0.88 * s).normalize();
+        aimBone(arm, fore, gd, w);
+        gd.set(sy * 0.8 + cy * 0.56 * s, 0.24 - dip * 1.3, cy * 0.8 - sy * 0.56 * s).normalize();
+        aimBone(fore, hand, gd, w);
+      }
+    }
+
     const wizard = {
       body, figure, bones, held, mixer, carry, acts, got, is,
       /** Puts him at (x, z) on the ground, facing along (sin yaw, cos yaw). */
@@ -372,7 +431,7 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         if (to.yaw !== undefined) body.rotation.y = to.yaw;
         // (how far he is tipped, forward and to his left, as by a gust that carries him)
         if (to.lean) { body.rotation.order = 'YXZ'; body.rotation.x = to.lean[0]; body.rotation.z = -to.lean[1]; }
-        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge']) if (to[k] !== undefined) is[k] = to[k];
+        for (const k of ['vx', 'vz', 'grounded', 'circle', 'kick', 'pour', 'power', 'ward', 'struck', 'dead', 'crouch', 'charge', 'reach', 'focus', 'push', 'hurl']) if (to[k] !== undefined) is[k] = to[k];
         if (to.colour) is.colour.set(to.colour);
       },
       /** For looking at one recorded move by itself, at a moment (seconds) into it; with no name, he is driven again. */
@@ -399,7 +458,47 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
         figure.position.y = figureY - legLong * (1 - Math.cos(hip));
         mine.own.uCharge.value = is.charge;
         body.updateMatrixWorld(true);
+        reachK += ((is.reach ? 1 : 0) - reachK) * (dt > 0 ? 1 - Math.exp(-dt * (is.reach ? 12 : 9)) : 1);
+        if (reachK > 0.003) reachOut(reachK * reachK * (3 - 2 * reachK));
+        focusK += ((is.focus ? 1 : 0) - focusK) * (dt > 0 ? 1 - Math.exp(-dt * 10) : 1);
+        if (is.focus) lastFocus.copy(is.focus);
+        if (focusK > 0.003) fixOn(lastFocus, focusK * focusK * (3 - 2 * focusK));
         if (got.aim > 0.003) pointStaff(ramp(got.aim, 0, 1));
+        hurlK += ((is.hurl ? 1 : 0) - hurlK) * (dt > 0 ? 1 - Math.exp(-dt * (is.hurl ? 13 : 7)) : 1);
+        if (is.hurl) { hurlDir.lerp(is.hurl.dir, dt > 0 ? 1 - Math.exp(-dt * 22) : 1).normalize(); thrustK = is.hurl.thrust; }
+        if (hurlK > 0.003) {
+          // A javelin's throw, in four parts (how far through, 0 to 1): held; drawn back, the chest turned open; brought
+          // through and over the top, where it leaves the hand (the half); and on after it, down and across.
+          // (where his hand is from his shoulder, in arm's lengths: forward, to his right, up; and how far his chest is
+          // turned, right shoulder back. Held: beside his head, his elbow bent out at his shoulder's height. Drawn back:
+          // behind him, his arm long. Let go: high before him. Then down and across his body.)
+          // (Held, he is as a javelin thrower is at the top of his throw: his throwing arm long and straight behind him at
+          // his shoulder's height, his chest turned side on, his other arm out before him at what he throws at, his legs
+          // split, the one under that arm forward.)
+          // (Held now over his head, not long behind him: his hand up beside his head and a little above it, his elbow bent
+          // under it, the spear lying along past his head; drawn back from there no further than behind his ear.)
+          const KEYS = [[-0.1, 0.3, 0.6, 0.45], [-0.42, 0.28, 0.58, 0.85], [0.5, 0.18, 0.72, -0.15], [0.62, -0.42, -0.4, -0.6], [0.45, -0.3, -0.5, -0.4]];
+          const f = Math.min(3.999, Math.max(0, thrustK) * 4), i = Math.floor(f), e = f - i, ease = i === 1 ? e * e : e * e * (3 - 2 * e), key = (n) => KEYS[i][n] + (KEYS[i + 1][n] - KEYS[i][n]) * ease;
+          hurlAs.forward = key(0); hurlAs.right = key(1); hurlAs.up = key(2);
+          const w = hurlK * hurlK * (3 - 2 * hurlK), turned = -key(3) * w;
+          for (const name of ['Spine', 'Spine1', 'Spine2']) if (bones[name]) turnBone(bones[name], dq.setFromAxisAngle(pole.set(0, 1, 0), turned / 3).clone(), 1);
+          // (his chest is turned away; his eyes are not: his head stays on what he throws at)
+          if (bones.Neck) turnBone(bones.Neck, dq.setFromAxisAngle(pole.set(0, 1, 0), -turned * 0.8).clone(), 1);
+          hurlAs.dir.copy(hurlDir); if (thrustK > 0.5) { hurlAs.dir.y -= 0.9 * (thrustK - 0.5); hurlAs.dir.normalize(); }
+          pointStaff(hurlK * hurlK * (3 - 2 * hurlK), hurlAs);
+          // (his other arm: out at what he throws at, a little under level; and drawn in as the throw comes through)
+          const fy = Math.sin(body.rotation.y), fz = Math.cos(body.rotation.y), lead = w * (1 - ramp(thrustK, 0.45, 0.75));
+          if (lead > 0.003 && bones.LeftArm && bones.LeftForeArm && bones.LeftHand) {
+            gd.set(hurlDir.x + fz * 0.25, hurlDir.y * 0.4 - 0.08, hurlDir.z - fy * 0.25).normalize(); aimBone(bones.LeftArm, bones.LeftForeArm, gd, lead);
+            gd.set(hurlDir.x + fz * 0.05, hurlDir.y * 0.4 - 0.02, hurlDir.z - fy * 0.05).normalize(); aimBone(bones.LeftForeArm, bones.LeftHand, gd, lead);
+          }
+          // (and his legs, in the air: split as in a stride, the left long before him, the right bent behind)
+          const stride = is.grounded ? 0 : w * (1 - 0.5 * ramp(thrustK, 0.5, 1));
+          if (stride > 0.003) for (const [bone, child, f, u] of [['LeftUpLeg', 'LeftLeg', 0.72, -0.7], ['LeftLeg', 'LeftFoot', 0.5, -0.87], ['RightUpLeg', 'RightLeg', -0.5, -0.87], ['RightLeg', 'RightFoot', -0.9, -0.42]]) {
+            if (!bones[bone] || !bones[child]) continue;
+            gd.set(fy * f, u, fz * f).normalize(); aimBone(bones[bone], bones[child], gd, stride);
+          }
+        }
         carryStaff(dt);
         held.cast(is.colour, is.power + 0.8 * is.circle, dt);
         held.update(dt, eye, world.sunAt?.(body.position) ?? 1);
@@ -504,10 +603,24 @@ export function rehearse(wizard, world) {
     ['gather', 1.6], ['let go', 1.4], ['left', 1.0, 'quick'], ['right', 1.0, 'quick'], ['pour', 2.4], ['stand', 0.6], ['sprint', 1.1, 'jump'], ['back', 1.6], ['walk', 2.2],
   ];
   const COLOURS = { quick: '#ff7a1c', gather: '#ff4a1c', pour: '#9fe6ff' };
-  let i = 0, t = 0, kick = 0, vy = 0, y = 0, did = false;
+  let i = 0, t = 0, kick = 0, vy = 0, y = 0, did = false, lain = 0, blows = 0;
   return {
     get doing() { return LIST[i][0]; },
-    update(dt, eye) {
+    /** Where he is now. */
+    get at() { return at; },
+    /**
+     * `held`: he is under the Gaze ({ beats, full }), or null. Under it he cannot go anywhere or cast anything: he is
+     * stopped where he stands, staggered by each beat, and goes down with the ground as it is driven in; at the
+     * full weight he is laid flat, and lies there until a few seconds after it is lifted.
+     */
+    update(dt, eye, held = null) {
+      if (held || lain > 0) {
+        if (held) { blows = 100 + held.beats; if (held.full) lain = 3; } else lain -= dt;
+        vel.set(0, 0, 0); vy = 0; y = 0; kick = 0;
+        wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z), vx: 0, vz: 0, grounded: true, circle: 0, kick: 0, pour: false, struck: blows, dead: lain > 0, power: 1 });
+        if (!held && lain <= 0) { t = 0; did = false; i = 0; }
+        return;
+      }
       const [what, seconds, also] = LIST[i];
       t += dt;
       const yaw = Math.atan2(eye.position.x - at.x, eye.position.z - at.z), sy = Math.sin(yaw), cy = Math.cos(yaw);
@@ -525,7 +638,7 @@ export function rehearse(wizard, world) {
       if (vy !== 0 || y > 0) { vy -= 12.5 * dt; y += vy * dt; if (y <= 0) { y = 0; vy = 0; } }
       kick = Math.max(0, kick - dt * 5);
       const key = what === 'let go' ? 'gather' : also === 'quick' ? 'quick' : what;
-      wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + y, yaw, vx: vel.x, vz: vel.z, grounded: y === 0, circle: what === 'gather' ? Math.min(1, t / (seconds * 0.8)) : 0, kick, pour: what === 'pour', colour: COLOURS[key] ?? '#58d8ff', power: 1 });
+      wizard.drive({ x: at.x, z: at.z, y: world.ground(at.x, at.z) + y, yaw, vx: vel.x, vz: vel.z, grounded: y === 0, circle: what === 'gather' ? Math.min(1, t / (seconds * 0.8)) : 0, kick, pour: what === 'pour', colour: COLOURS[key] ?? '#58d8ff', power: 1, dead: false });
       if (t >= seconds) { t = 0; did = false; i = (i + 1) % LIST.length; }
     },
   };
