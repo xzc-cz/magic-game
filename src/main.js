@@ -810,7 +810,7 @@ const handsFirst = q.has('hands') && q.get('hands') !== 'fake' && q.has('sandbox
 let hands = null, handsComing = false, handArm = null;
 /** Turns it on or off. Turning it on gives a promise of why it could not be (`refused`, `none`, `busy`, `tracker`, `failed`), or of nothing when it is on. */
 function handCasting(on) {
-  if (!on) { handsEnded(); hands?.stop(); hands = lab.hands = null; if (spells) spellsBar.select(spells.selected); return; }
+  if (!on) { handsSaid('left'); hands?.stop(); hands = lab.hands = null; if (spells) spellsBar.select(spells.selected); return; }
   if (hands || handsComing || !spells || duelling) return Promise.resolve(hands ? null : 'failed');
   handsComing = true;
   const asked = performance.now();
@@ -820,14 +820,26 @@ function handCasting(on) {
     .then((why) => { track('hands_started', { result: why ?? 'on', seconds: secs((performance.now() - asked) / 1000), gpu: why ? null : hands?.gpu }); return why; })
     .finally(() => { handsComing = false; });
 }
-/** The hands put away, or the page left with them on: what was cast by them, said once. */
-function handsEnded() {
-  if (!hands || hands.said) return;
-  hands.said = true;
-  const { put_away, ...cast } = hands.tally;
-  track('hands_ended', { seconds: secs(hands.seconds), ...cast, put_away, top_spells: topOf(cast) });
+// What was cast by hand since it was last said. It is said when the page goes out of sight (`hidden`: a tab closed
+// goes out of sight first, while there is still time to send), at most once in ten seconds; when the hands are put
+// away (`left`); and, last, when the page is left with any of it still unsaid. Each says only its own span, so
+// that they add up, and one with nothing in it is not said.
+let handsSaidAt = -1e9;
+function handsSaid(why) {
+  if (!hands) return;
+  const now = performance.now();
+  if (why === 'hidden' && now - handsSaidAt < 10000) return;
+  const was = hands.sent ?? { seconds: 0, tally: {} }, tally = {};
+  for (const k of Object.keys(hands.tally)) tally[k] = hands.tally[k] - (was.tally[k] ?? 0);
+  const seconds = secs(hands.seconds - was.seconds);
+  if (!seconds && !Object.values(tally).some((n) => n > 0)) return;
+  hands.sent = { seconds: hands.seconds, tally: { ...hands.tally } };
+  handsSaidAt = now;
+  const { put_away, ...cast } = tally;
+  track('hands_ended', { seconds, ...cast, put_away, top_spells: topOf(cast), why });
 }
-addEventListener('pagehide', handsEnded);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') handsSaid('hidden'); });
+addEventListener('pagehide', () => handsSaid('left'));
 const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 function tick(dt) {
   dt = Math.min(dt, 1 / 20);
@@ -1579,7 +1591,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { boutEnds('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();

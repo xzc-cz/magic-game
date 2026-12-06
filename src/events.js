@@ -9,9 +9,12 @@
 //   boss_ended       { boss, level, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
 //   hands_started    { result, seconds, gpu }          Hand casting asks for the camera: on, or why not (refused, none,
 //                                                      busy, tracker, failed); gpu: whether its tracker runs on the card
-//   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, put_away, top_spells }
-//                                                      the hands are put away, or the page is left with them on: how many
-//                                                      of each were cast by hand, and how many begun were put away instead
+//   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, put_away, top_spells, why }
+//                                                      how many of each were cast by hand, and how many begun were put
+//                                                      away instead, since the last one: said when the page goes out of
+//                                                      sight (why: hidden, at most once in 10 s), when the hands are put
+//                                                      away (left), and when the page is left with some still unsaid
+//                                                      (left). Never empty; they add up to the whole of it
 // Patch takes strings, numbers and true or false, and drops an event with anything else in it: a prop with no value
 // (null) is left out here instead, and a list is said as one string (`topOf`).
 
