@@ -616,8 +616,8 @@ if (titanFight && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w)
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
-let onNet = null;
-const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s) }) : null;
+let onNet = null, onKept = null;
+const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
 if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button throws fire, hold for more &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel sets an explosion &middot; hold E for frost${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
 
 // The one clock. Everything that moves is a function of it; `pace` is how fast it runs (1 as a rule).
@@ -1415,6 +1415,32 @@ if (!capture) {
     { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
   let bossSelect = null;
+  // What Patch keeps of your duels against other players (the room's scorekeeper writes it: server/room.js), read
+  // when its page is opened and again after a match is kept: your own numbers, and who has won most.
+  const STATS = [['wins', 'Wins'], ['matches', 'Matches'], ['kills', 'Kills'], ['hits', 'Hits'], ['damage', 'Damage'], ['reflects', 'Fire sent back']];
+  const CAST = [['fire', 'Fire'], ['spark', 'Lightning'], ['blast', 'Explosion'], ['frost', 'Frost']];
+  const kept = { reading: false, read: false, player: null, mine: null, rank: null, top: { all: null, week: null }, week: false };
+  const plain = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  async function readKept(again = false) {
+    const p = window.patch;
+    if (!p?.leaderboard || kept.reading || (kept.read && !again)) return;
+    kept.reading = true;
+    try {
+      kept.player = await p.getPlayer().catch(() => null);
+      // (all of a player's numbers in one asking, where Patch has that: else each from its board)
+      const keys = [...STATS.map(([k]) => k), ...CAST.flatMap(([k]) => [`${k}-thrown`, `${k}-hits`, `${k}-damage`])];
+      const [mine, wins, all, week] = await Promise.all([
+        !kept.player ? null : p.stats ? p.stats().catch(() => null) : Promise.all(keys.map((k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => [k, b.me?.value ?? 0], () => [k, 0]))).then(Object.fromEntries),
+        kept.player ? p.leaderboard('wins', { around: 'me', limit: 1 }).catch(() => null) : null,
+        p.leaderboard('wins', { limit: 10 }).catch(() => null), p.leaderboard('wins-week', { limit: 10 }).catch(() => null),
+      ]);
+      kept.mine = kept.player ? Object.fromEntries(keys.map((k) => [k, mine?.[k] ?? 0])) : null;
+      kept.rank = wins?.me?.rank ?? null;
+      kept.top = { all: all?.entries ?? [], week: week?.entries ?? [] };
+      kept.read = true;
+    } finally { kept.reading = false; if (menu?.page === 'stats' || menu?.page === 'board') menu.draw(); }
+  }
+  onKept = (m) => { lab.kept = m; kept.read = false; };
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1428,6 +1454,7 @@ if (!capture) {
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
+        { do: 'stats', text: 'Stats', off: !online },
         dev && { do: 'rules', text: 'Rules', value: duel.sets[rulesKey].name },
         { do: 'controls', text: 'Controls' },
         { do: 'settings', text: 'Settings' },
@@ -1439,6 +1466,26 @@ if (!capture) {
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
+    // (your duels against other players, as Patch keeps them; signed out, there is nothing kept yet)
+    stats: () => {
+      const m = kept.mine, n = (v) => Math.round(v).toLocaleString('en'), of = (a, b) => (b > 0 ? `${Math.round(Math.min(1, a / b) * 100)}%` : '-');
+      return {
+        title: 'Stats',
+        text: !kept.read ? '<p>Reading</p>' : !kept.player ? '<p>Sign in and your duels are kept</p>'
+          : `<div class="keys">${STATS.map(([k, name]) => key(n(m[k]), name)).join('')}${key(of(m.wins, m.matches), 'Matches won')}${kept.rank ? key(`#${kept.rank}`, 'By wins') : ''}</div>`
+          + `<div class="tally"><em></em><em>Thrown</em><em>Hits</em><em>Accuracy</em><em>Damage</em>${CAST.map(([k, name]) => `<span>${name}</span><i>${n(m[`${k}-thrown`])}</i><i>${n(m[`${k}-hits`])}</i><i>${of(m[`${k}-hits`], m[`${k}-thrown`])}</i><i>${n(m[`${k}-damage`])}</i>`).join('')}</div>`,
+        lines: [kept.read && !kept.player && { do: 'signin', text: 'Sign in' }, { do: 'board', text: 'Leaderboard' }, BACK],
+      };
+    },
+    board: () => {
+      const rows = kept.week ? kept.top.week : kept.top.all;
+      return {
+        title: 'Leaderboard', esc: 'stats',
+        text: !rows ? '<p>Reading</p>' : !rows.length ? '<p>Nobody yet</p>'
+          : `<div class="keys">${rows.map((e) => key(`${e.rank}`, `${plain(e.player?.name ?? e.player?.handle ?? 'A wizard')} &middot; ${Math.round(e.value).toLocaleString('en')}`)).join('')}</div>`,
+        lines: [{ do: 'week', text: 'Wins', value: kept.week ? 'This week' : 'All time' }, { do: 'stats', text: 'Back' }],
+      };
+    },
     joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [] }),
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
     controls: () => ({
@@ -1534,6 +1581,9 @@ if (!capture) {
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
       else if (act === 'look') { SET.look = (SET.look + 1) % LOOK.length; settle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[(i + 1) % KINDS.length][0]; settle(); showDevice(); menu.draw(); }
+      else if (act === 'stats' || act === 'board') { readKept(); page(act); }
+      else if (act === 'week') { kept.week = !kept.week; menu.draw(); }
+      else if (act === 'signin') window.patch.getPlayer({ signIn: true }).then(() => readKept(true), () => {});
       else if (act === 'back') { if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
       else if (pages[act]) page(act);
     },

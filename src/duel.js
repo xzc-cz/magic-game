@@ -25,6 +25,8 @@ import { createStrokes } from './stroke.js';
 import { createWalls } from './wall.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** The spells a match is counted by, in the order the room's scorekeeper has them (server/room.js). */
+export const SPELLS = ['fire', 'spark', 'blast', 'frost'];
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.MathUtils.smoothstep;
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a;
 
@@ -104,6 +106,20 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   const game = { phase: 'ready', t: 0, round: 1, won: { you: 0, foe: 0 }, said: '', shake: 0, white: 0, hurt: 0, hitMark: 0, heard: [], rival: null, set: 'now', rules: SETS.now.name };
   // (the other player, when there is one: how to tell them things, the room's clock, and what they last said of themselves)
   let net = null, clock = 0, boltN = 0, stateN = 0, bitUntil = 0, frostOwed = 0, frostSaid = 0, stateSaid = 0;
+  // (a match against another player, counted for the room's scorekeeper (server/room.js): what you did to them
+  // (`me`) and what they did to you (`took`), as this page saw it; and which match of this room it is. For each
+  // spell, in SPELLS' order, three numbers: how many were thrown, how many landed, and what they took. A number is
+  // added to as a thing happens and nothing more: all of it is said to the room once a round, never while it is fought.)
+  const side0 = () => ({ n: new Array(SPELLS.length * 3).fill(0), reflects: 0 });
+  let tally = { me: side0(), took: side0() }, matchN = 0;
+  const THROWN = 0, LANDED = 1, TOOK = 2;
+  const count = (w, kind, what, by = 1) => { const i = SPELLS.indexOf(kind); if (net && i >= 0) (w === you ? tally.me : tally.took).n[i * 3 + what] += by; };
+  // (frost is poured, not thrown: a pour is one thrown, and it has landed once if it took anything)
+  const pour = { you: { on: false, hit: false }, foe: { on: false, hit: false } };
+  const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; };
+  /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
+  const report = () => net?.report?.({ k: 'R', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
+    me: tally.me.n.map(Math.round), took: tally.took.n.map(Math.round), rf: [tally.me.reflects, tally.took.reflects] });
   // (what tells you a spell has landed; kept, too, for whoever checks it without ears)
   const tell = (what, hard = 0) => { game.heard.push(`${what}${hard ? ` ${hard.toFixed(2)}` : ''}`); if (game.heard.length > 60) game.heard.shift(); sound?.cue(what, { hard }); };
   let biting = false, bit = false;
@@ -264,6 +280,12 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   /** What becomes of a wizard who has taken so much: on the page that judged it, and on the other when it is told. */
   function harm(w, by, quiet, from, kind, hp, when = null) {
     w.hp = hp;
+    // (counted, where it was the other wizard's doing: cold is damage and not a blow)
+    if (from && from !== w) {
+      count(from, kind, TOOK, by);
+      if (kind !== 'frost') count(from, kind, LANDED);
+      else if (!pour[from.who].hit) { pour[from.who].hit = true; count(from, kind, LANDED); }
+    }
     // (quiet: it wears him down without staggering him or breaking what he is doing, as cold does)
     if (w.hp <= 0) quiet = false;
     if (!quiet) { w.struck++; if (w === you) game.hurt = 1; else game.hitMark = 1; }
@@ -284,6 +306,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       const at = when ?? net?.now() ?? 0;
       if (net) net.overAt = game.phase === 'over' ? Math.min(net.overAt, at) : at;
       game.phase = 'over'; game.t = 0;
+      report();
     }
   }
   /** How big fire held for so long is, 0 to 1. */
@@ -302,6 +325,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     w.hold = -1; w.wait.bolt = F.every; w.kick = 0.6 + 0.9 * big;
     sparks(w.tip, [1, 0.6, 0.15], 14, 3, [0.03, 0.01]);
     sound?.cue('fireThrow', { charge: big });
+    count(w, 'fire', THROWN);
     if (net && w === you) net.send({ k: 'f', id: b.id, p: b.p.toArray(), v: v.toArray(), big, to: b.to.toArray(), t: net.now() });
   }
   /** Lightning: from the staff to what is aimed at, at once. Whoever casts it says whether it struck: what they saw
@@ -320,6 +344,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     if (on) end3.copy(c1);
     flare(w, w.tip, end3, on);
     if (wl && !on) batter(wl, end3, Rl.wall.spark, side);
+    if (w === you) count(w, 'spark', THROWN);
     if (net && w === you) net.send({ k: 'z', p: w.tip.toArray().map(r2), to: end3.toArray().map(r2), on: on ? 1 : 0, wall: wl && !on ? wl.id : 0, side });
     if (on && !o.remote) shock(o, w);
   }
@@ -360,6 +385,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   }
   function goOff(w) {
     const at = w.circle, B = Rl.blast;
+    count(w, 'blast', THROWN);
     if (net && w === you) net.send({ k: 'B', at: at.toArray() });
     for (const o of both) {
       const d = Math.hypot(o.feet.x - at.x, o.feet.z - at.z, Math.max(0, o.feet.y - at.y) * B.tall);
@@ -683,12 +709,13 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     if (m.k === 'z') {
       // his lightning: seen from his staff to where he says it went; if he says it struck you, it did
       end3.set(...m.to); if (m.on && !you.dead) end3.copy(you.chest);
-      w.kick = 0.9; flare(w, w.tip, end3, Boolean(m.on));
+      w.kick = 0.9; flare(w, w.tip, end3, Boolean(m.on)); count(w, 'spark', THROWN);
       if (m.on) shock(you, w);
       else if (m.wall) { const wl = walls.find(m.wall); if (wl) batter(wl, end3, Rl.wall.spark, m.side ?? 1); }
     } else if (m.k === 'W') wallUp(w, m.id, m.x, m.z, m.yaw);
     else if (m.k === 'x') { const wl = walls.find(m.id); if (wl) walls.left(wl, m.hp, m.side ?? 1); }
     else if (m.k === 'f') {
+      count(w, 'fire', THROWN);
       // his fire: flown here too, from where he threw it, and moved on by as long as the word of it took to come
       const b = { id: m.id, p: V(...m.p), v: V(...m.v), by: w, life: 0, back: false, big: m.big, to: V(...m.to), wide: lerp(Rl.fire.wide[0], Rl.fire.wide[1], m.big) };
       for (let late = clamp((net.now() - m.t) / 1000, 0, 0.2); late > 0; late -= 1 / 60) { const step = Math.min(late, 1 / 60); b.v.y -= Rl.fire.fall * step; b.p.addScaledVector(b.v, step); b.life += step; }
@@ -707,7 +734,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       // he turned your fire back at you
       const i = bolts.findIndex((b) => b.id === m.id); if (i >= 0) bolts.splice(i, 1);
       bolts.push({ id: m.id, p: V(...m.p), v: V(...m.v), by: w, life: 0, back: true, big: m.big, to: V(...m.to), wide: lerp(Rl.fire.wide[0], Rl.fire.wide[1], m.big) });
-      tell('turned'); sparks(w.chest, [0.7, 0.9, 1], 26, 7);
+      tell('turned'); sparks(w.chest, [0.7, 0.9, 1], 26, 7); tally.took.reflects++; count(foe, 'fire', THROWN);
     }
   }
 
@@ -731,13 +758,14 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       foe.remote = true; game.rival = link.rival ?? 'Rival';
       if (link.set) use(link.set);
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; boltN = 0; frostOwed = 0;
+      matchN = 0; newMatch();
       stand();
     },
     /** The match begins again from its first round, by these rules: at once against the game's own rival, or (two
      *  players) at `at` by the room's clock, the same for both. */
     again(set, at = null) {
       use(set);
-      if (net) { net.fightAt = at ?? net.now() + 3000; net.overAt = 0; net.last = null; net.blown = false; frostOwed = 0; }
+      if (net) { net.fightAt = at ?? net.now() + 3000; net.overAt = 0; net.last = null; net.blown = false; frostOwed = 0; newMatch(); }
       game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0;
       stand();
     },
@@ -781,6 +809,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     press(what, down = true) { if (what === 'dash') you.wants.dash = true; else { held[what] = down; if (what === 'bolt' && down) held.tap = true; } },
     update(dt) {
       lamps.length = 0; rings.length = 0; biting = false; clock += dt;
+      for (const w of both) { const p = pour[w.who]; if (w.frost < 0) p.on = false; else if (!p.on) { p.on = true; p.hit = false; count(w, 'frost', THROWN); } }
       // the round (held at its beginning while the title is up: the two stand facing each other, and wait)
       game.t += dt;
       if (game.held) { game.phase = 'ready'; game.t = 0; }
@@ -790,7 +819,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
         if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
         else if (game.phase === 'over' && now >= next) {
           if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; net.done?.(next + 5400); } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
-        } else if (game.phase === 'done' && now >= next + 4000) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; net.fightAt = next + 5400; stand(); }
+        } else if (game.phase === 'done' && now >= next + 4000) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; net.fightAt = next + 5400; newMatch(); stand(); }
         biting = clock < bitUntil;
       } else
       if (game.phase === 'ready' && game.t > 1.4) { game.phase = 'fight'; game.t = 0; }
@@ -852,6 +881,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
             // raised just in time: it is sent back the way it came, faster
             tell('turned'); b.to.copy(b.by.feet); b.v.subVectors(b.by.chest, b.p); const back = b.v.length(), sp = Rl.fire.speed[0] * 1.2; b.v.normalize().multiplyScalar(sp); b.v.y += (back / sp) * Rl.fire.fall * 0.5; b.by = w; b.life = 0; b.back = true;
             sparks(b.p, [0.7, 0.9, 1], 26, 7);
+            if (net && w === you) { tally.me.reflects++; count(you, 'fire', THROWN); }
             if (net && w === you) net.send({ k: 't', id: b.id, p: b.p.toArray(), v: b.v.toArray(), big: b.big, to: b.to.toArray() });
           } else { b.p.copy(c1); land(b, w); gone = true; }
         }

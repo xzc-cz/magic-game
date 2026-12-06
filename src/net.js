@@ -9,7 +9,7 @@ const GO_IN = 3000;       // how long after the second player comes the first ro
 
 import { track, secs } from './events.js';
 
-export function createNet({ duel, onChange = () => {} }) {
+export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // what the page is told of it: off (no Patch), idle, joining, waiting (for the other player), playing
   const state = { phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why: null, direct: false, maker: false };
@@ -41,6 +41,10 @@ export function createNet({ duel, onChange = () => {} }) {
       else { const to = other(); if (to) room.send(message, { to: to.id }); }
     } catch { /* more than the way to them can carry: this one is let go */ }
   }
+  /** Said to the room itself, where its scorekeeper hears it (server/room.js): never by the direct link. */
+  function report(message) { if (!room || !going) return; try { room.send(message); } catch { /* let go */ } }
+  /** What comes by the room: the scorekeeper's word that a match was kept, a page's own report (nothing to the duel), or the duel's. */
+  function heard(m) { if (m?.k === 'rec') onKept(m, room); else if (m?.k !== 'R') duel.told(m); }
   function use(l) {
     link = l; change({ direct: true });
     l.on('message', (m) => duel.told(m));
@@ -59,7 +63,7 @@ export function createNet({ duel, onChange = () => {} }) {
     sought('found'); matchFrom = firstAt(at);
     // (a match won: said, and the next one, which follows of itself, has its first round at `next`)
     const done = (next) => { matched(); if (room) matchFrom = firstAt(next); };
-    duel.online({ side, send, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });
+    duel.online({ side, send, report, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });
     if (room.isHost) try { room.setListed(false); } catch { /* not the host's any more */ }
     change({ phase: 'playing', rival: them.name, why: null, maker });
   }
@@ -74,7 +78,7 @@ export function createNet({ duel, onChange = () => {} }) {
   }
   function enter(joined, mode) {
     room = joined; going = false;
-    room.on('message', (m) => { if (m?.k === 'go') begin(m.at, m.set); else duel.told(m); });
+    room.on('message', (m) => { if (m?.k === 'go') begin(m.at, m.set); else heard(m); });
     // (the second player has come: whoever was here says when it begins, and links the two directly if that can be)
     room.on('join', (player) => {
       if (going || room.players.length < 2) return;

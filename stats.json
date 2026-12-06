@@ -1,0 +1,21 @@
+[
+  {"key": "wins", "name": "Wins", "keep": "sum"},
+  {"key": "wins-week", "name": "Wins this week", "keep": "sum", "period": "week"},
+  {"key": "matches", "name": "Matches", "keep": "sum"},
+  {"key": "kills", "name": "Kills", "keep": "sum"},
+  {"key": "hits", "name": "Hits", "keep": "sum"},
+  {"key": "damage", "name": "Damage", "keep": "sum"},
+  {"key": "reflects", "name": "Fire sent back", "keep": "sum"},
+  {"key": "fire-thrown", "name": "Fire thrown", "keep": "sum"},
+  {"key": "fire-hits", "name": "Fire hits", "keep": "sum"},
+  {"key": "fire-damage", "name": "Fire damage", "keep": "sum"},
+  {"key": "spark-thrown", "name": "Lightning thrown", "keep": "sum"},
+  {"key": "spark-hits", "name": "Lightning hits", "keep": "sum"},
+  {"key": "spark-damage", "name": "Lightning damage", "keep": "sum"},
+  {"key": "blast-thrown", "name": "Explosion thrown", "keep": "sum"},
+  {"key": "blast-hits", "name": "Explosion hits", "keep": "sum"},
+  {"key": "blast-damage", "name": "Explosion damage", "keep": "sum"},
+  {"key": "frost-thrown", "name": "Frost thrown", "keep": "sum"},
+  {"key": "frost-hits", "name": "Frost hits", "keep": "sum"},
+  {"key": "frost-damage", "name": "Frost damage", "keep": "sum"}
+]
