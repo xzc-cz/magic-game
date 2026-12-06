@@ -14,8 +14,8 @@ import { guard } from './no-pointer-lock.mjs';
 guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/work');
 // (SDK: a file of Patch's page script to use in place of Patch's own, for a local Patch: built by its game host's
-// scripts/sdk-cdn.mjs --out)
-const { GAME, T1, T2, SDK } = process.env, url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5893/';
+// scripts/sdk-cdn.mjs --out; SDK_URL: Patch's own from elsewhere, https://cdn-staging.patch.gg/sdk/v1/patch.js for staging)
+const { GAME, T1, T2, SDK, SDK_URL = 'https://cdn.patch.gg/sdk/v1/patch.js' } = process.env, url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5893/';
 if (!GAME || !T1 || !T2) throw new Error('GAME, T1 and T2 are needed');
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
@@ -31,7 +31,7 @@ try {
     const p = await ctx.newPage(), problems = [];
     // (Patch's script first, as Patch's own page has it: off Patch the game is told which game it is)
     await p.route((u) => u.origin === new URL(url).origin && (u.pathname === '/' || u.pathname.endsWith('index.html')), async (route) => {
-      const r = await route.fetch(), html = (await r.text()).replace('<head>', `<head><script src="${SDK ? '/__patch.js' : 'https://cdn.patch.gg/sdk/v1/patch.js'}" data-game="${GAME}"></script>`);
+      const r = await route.fetch(), html = (await r.text()).replace('<head>', `<head><script src="${SDK ? '/__patch.js' : SDK_URL}" data-game="${GAME}"></script>`);
       await route.fulfill({ response: r, body: html });
     });
     if (SDK) await p.route((u) => u.pathname === '/__patch.js', (route) => route.fulfill({ contentType: 'text/javascript', body: readFileSync(SDK, 'utf8') }));
@@ -57,7 +57,8 @@ try {
     window.face = (down = 0) => { const y = D.you.feet, f = D.foe.feet, dx = f.x - y.x, dz = f.z - y.z, d = Math.hypot(dx, dz); L.walker.yaw = Math.atan2(dx, dz); L.walker.pitch = Math.atan2(0.5 + (y.y - f.y), d) + 0.05 + down; };
   });
   // Three rounds, all A's: B is brought low at the start of each, and A's lightning finishes it (a tap, again until it lands)
-  for (let round = 1; round <= 3; round++) {
+  // (FORFEIT=1: one round, then B leaves, and the match is A's by forfeit: rated as any other)
+  for (let round = 1; round <= (process.env.FORFEIT ? 1 : 3); round++) {
     check(`round ${round} begins on both`, (await until(A, (n) => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === n, 20000, round)) && (await until(B, (n) => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === n, 20000, round)));
     await B.f.evaluate(() => { window.lab.duel.you.hp = 14; });
     for (let k = 0; k < 12; k++) {
@@ -68,6 +69,21 @@ try {
       await sleep(1250);
     }
     check(`round ${round} is A's, on both`, (await until(A, (n) => window.lab.duel.game.won.you === n, 6000, round)) && (await until(B, (n) => window.lab.duel.game.won.foe === n, 6000, round)));
+  }
+  if (process.env.FORFEIT) {
+    // (A's page leaves the room as its rival does, so the scorekeeper's word reaches nobody: the record is read from
+    // A's stats, once Patch has given up B's seat, up to half a minute for a tab shut without a word)
+    const was = await A.f.evaluate(() => window.patch.stats());
+    await sleep(1500);
+    await B.p.context().close();
+    let now = was;
+    for (let k = 0; k < 20 && (now.wins ?? 0) === (was.wins ?? 0); k++) { await sleep(3000); now = await A.f.evaluate(() => window.patch.stats()); }
+    check("B left mid-match: the match is A's by forfeit", now.wins === (was.wins ?? 0) + 1 && now.matches === (was.matches ?? 0) + 1, `wins ${was.wins ?? 0} → ${now.wins}`);
+    check("A's rating went up for it", now.rating > (was.rating ?? 1000), `${was.rating ?? 1000} → ${now.rating}`);
+    check('no errors on A', A.problems.length === 0, A.problems.slice(0, 4).join(' || '));
+    await browser.close();
+    console.log(fails ? `${fails} failed` : 'all passed');
+    process.exit(fails ? 1 : 0);
   }
   check('the scorekeeper says it kept the match, to both', (await until(A, () => window.lab.kept, 15000)) && (await until(B, () => window.lab.kept, 15000)), JSON.stringify(await A.f.evaluate(() => window.lab.kept ?? null)));
   // (their ratings as Patch moved them: A's up as B's down, by the same, and said under who won)
