@@ -820,19 +820,28 @@ function handCasting(on) {
     .then((why) => { track('hands_started', { result: why ?? 'on', seconds: secs((performance.now() - asked) / 1000), gpu: why ? null : hands?.gpu }); return why; })
     .finally(() => { handsComing = false; });
 }
-// What was cast by hand since it was last said. It is said when the page goes out of sight (`hidden`: a tab closed
-// goes out of sight first, while there is still time to send), at most once in ten seconds; when the hands are put
-// away (`left`); and, last, when the page is left with any of it still unsaid. Each says only its own span, so
-// that they add up, and one with nothing in it is not said.
-let handsSaidAt = -1e9;
+// What was cast by hand since it was last said. Patch's play page sends what it has heard when its tab goes out of
+// sight or is closed, and what the game says while the tab is closing comes too late to be sent: so it is said as
+// it goes. While the hands are on (`still`): after a minute of them with anything cast or put away in it, or after
+// two minutes of them with nothing; no more than HANDS_STILLS of those a page (Patch keeps 200 events a play). When
+// the page goes out of sight (`hidden`). When the hands are put away or the game is left (`left`), and, last, when
+// the page is left with any of it still unsaid (`left`). Each says only its own span, so that they add up; one with
+// nothing in it is not said; and but for the last, they are a minute apart at least.
+const HANDS_STILLS = 120;
+let handsSaidAt = -1e9, handsStills = 0;
 function handsSaid(why) {
   if (!hands) return;
   const now = performance.now();
-  if (why === 'hidden' && now - handsSaidAt < 10000) return;
+  if (why !== 'left' && now - handsSaidAt < 60000) return;
+  if (why === 'still' && handsStills >= HANDS_STILLS) return;
   const was = hands.sent ?? { seconds: 0, tally: {} }, tally = {};
+  const on = hands.seconds - was.seconds;
+  if (why === 'still' && on < 60) return;
   for (const k of Object.keys(hands.tally)) tally[k] = hands.tally[k] - (was.tally[k] ?? 0);
-  const seconds = secs(hands.seconds - was.seconds);
-  if (!seconds && !Object.values(tally).some((n) => n > 0)) return;
+  const any = Object.values(tally).some((n) => n > 0), seconds = secs(on);
+  if (why === 'still' && !any && on < 120) return;
+  if (!seconds && !any) return;
+  if (why === 'still') handsStills++;
   hands.sent = { seconds: hands.seconds, tally: { ...hands.tally } };
   handsSaidAt = now;
   const { put_away, ...cast } = tally;
@@ -855,6 +864,7 @@ function tick(dt) {
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   const inp = input.read(dt);
   hands?.update(dt);
+  if (hands) handsSaid('still');
   // (Hands: no spell is chosen but by what the hand does)
   // (cast by hand: the pad's trigger casts nothing, and the book of spells stays shut)
   if (hands) { if (inp.bookHit && handsControls) setTimeout(handsControls, 0); inp.spell = 0; inp.cast = null; inp.book = inp.bookHit = false; }
