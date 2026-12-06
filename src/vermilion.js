@@ -44,7 +44,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
   };
   const balls = Array.from({ length: MOST }, () => ball([4.6, 2.4, 2.0], [3.0, 0.1, 0.06]));
 
-  const hooks = { target: null, hits: null, impact: null, wide: null };
+  const hooks = { target: null, hits: null, impact: null, wide: null, spare: false };
   const shots = [];
   let left = CLIP, gap = 0, wait = 0, rest = 0, dug = 0;
   let ink = 0, inkLeft = 0, inkFlip = 0, white = 0, shake = 0;
@@ -62,6 +62,8 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
     set wide(fn) { hooks.wide = fn; },
     /** Told each time one bursts: fn(p, onThem). */
     set impact(fn) { hooks.impact = fn; },
+    /** Whether one that bursts on them leaves the land under them as it was (a wizard, who stands on it). */
+    set spare(v) { hooks.spare = Boolean(v); },
     /** How many are left before the wait, and out of how many; how long the wait still is (s), and out of how long. */
     get left() { return left; }, get clip() { return CLIP; }, get wait() { return wait; }, get waits() { return WAIT; },
     get count() { return shots.length; }, get shots() { return shots; },
@@ -134,7 +136,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
           heard?.('vermilion', { what: 'burst', x: p.x, z: p.z, last: s.last, n: s.n, on: onThem });
           ruin?.blast(p, SHOT_BURST, 2.2);
           // (a crater, if it burst on the land or near it: not more than two a second, each is dear)
-          if (world.digs && dug <= 0 && p.y < world.ground(p.x, p.z) + 2.5 && world.ground(p.x, p.z) > world.water) { dug = 0.5; world.dig(p.x, p.z, 3.2, 2); ruin?.heave?.(p.x, p.z, 3.2, { sods: 8, clods: 18, power: 1 }); }
+          if (world.digs && dug <= 0 && !(onThem && hooks.spare) && p.y < world.ground(p.x, p.z) + 2.5 && world.ground(p.x, p.z) > world.water) { dug = 0.5; world.dig(p.x, p.z, 3.2, 2); ruin?.heave?.(p.x, p.z, 3.2, { sods: 8, clods: 18, power: 1 }); }
           hooks.impact?.(p, onThem, s);
           // (its cone of sparks, on along the way it went; and all round it)
           Q.setFromUnitVectors(FWD, s.v);

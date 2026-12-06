@@ -368,10 +368,28 @@ const foeCleave = q.has('versus') && cleave ? createCleave({ air, world, ruin, f
 const earth = (q.has('versus') || q.has('boss')) && staff && !duelling ? createEarth({ scene, world, ruin, fx, camera, heard: (what, o) => sound?.cue(what, o), dragons: q.has('boss') && !q.has('pillars') }) : null;
 const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (a fight's Constellation: constellation.js)
-const constellation = (q.has('versus') || q.has('boss')) && staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
+const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
-const vermilion = q.has('boss') && staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
+const vermilion = !q.has('versus') && staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus'), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+// The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
+// through him is a blow to him (wizard.js, rehearse).
+if (drill && (constellation || vermilion)) {
+  const chest = new THREE.Vector3(), seg = new THREE.Vector3(), near = new THREE.Vector3(), look = new THREE.Vector3();
+  const his = () => chest.copy(other.body.position).setY(other.body.position.y + (drill.down ? 0.3 : 1.15));
+  // (the nearest this stretch of a shot's way came to him)
+  const by = (a, b) => { his(); seg.copy(b).sub(a); const t = Math.min(1, Math.max(0, near.copy(chest).sub(a).dot(seg) / Math.max(1e-6, seg.lengthSq()))); return near.copy(a).addScaledVector(seg, t); };
+  if (constellation) {
+    // (its shots meet where the middle of the look rests: on him, while the look itself is on him, and not on the land behind him)
+    constellation.target = () => { camera.getWorldDirection(look); const t = seg.copy(his()).sub(camera.position).dot(look); return t > 0 && near.copy(camera.position).addScaledVector(look, t).distanceTo(chest) < 1 ? chest : null; };
+    constellation.passed = (a, b, great, shot) => { if (shot?.hit || by(a, b).distanceTo(chest) > (great ? 1.5 : 1.15)) return; if (shot) shot.hit = true; drill.hit(great ? 9 : 1); };
+  }
+  if (vermilion) {
+    vermilion.spare = true;
+    vermilion.hits = (a, b) => (by(a, b).distanceTo(chest) < 0.9 ? near : null);
+    vermilion.impact = (p, onHim) => { if (onHim) drill.hit(1); };
+  }
+}
 if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (?hand=nadir: that spell is in hand from the start, on the key of what was there. For trying one out; not for players.)

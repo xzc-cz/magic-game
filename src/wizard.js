@@ -604,8 +604,16 @@ export function rehearse(wizard, world) {
   ];
   const COLOURS = { quick: '#ff7a1c', gather: '#ff4a1c', pour: '#9fe6ff' };
   let i = 0, t = 0, kick = 0, vy = 0, y = 0, did = false, lain = 0, blows = 0;
+  /** Blows of a spell aimed at him: how many, how close together (s), lay him flat, and for how long (s). */
+  const FELL = 6, WITHIN = 2.5, FLAT = 3;
+  let hits = 0, clock = 0;
+  const recent = [];
   return {
     get doing() { return LIST[i][0]; },
+    /** Whether he is laid flat now. */
+    get down() { return lain > 0; },
+    /** A blow to him, or `n` at once (the sandbox's Constellation and Vermilion): he flinches, and enough of them close together lay him flat a while. */
+    hit(n = 1) { if (lain > 0) return; wizard.drive({ struck: -(++hits) }); for (let k = 0; k < n; k++) recent.push(clock); if (recent.length >= FELL) { lain = FLAT; recent.length = 0; } },
     /** Where he is now. */
     get at() { return at; },
     /**
@@ -614,6 +622,8 @@ export function rehearse(wizard, world) {
      * full weight he is laid flat, and lies there until a few seconds after it is lifted.
      */
     update(dt, eye, held = null) {
+      clock += dt;
+      while (recent.length && clock - recent[0] > WITHIN) recent.shift();
       if (held || lain > 0) {
         if (held) { blows = 100 + held.beats; if (held.full) lain = 3; } else lain -= dt;
         vel.set(0, 0, 0); vy = 0; y = 0; kick = 0;
