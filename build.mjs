@@ -16,6 +16,8 @@ const audio = path.join(dist, 'audio');
 fs.mkdirSync(audio, { recursive: true });
 fs.writeFileSync(path.join(audio, 'manifest.json'), `${JSON.stringify(fs.readdirSync(audio).filter((f) => f.endsWith('.ogg')).map((f) => f.slice(0, -4)).sort())}\n`);
 put('LICENCE-NOTES.md', 'LICENCE-NOTES.md');
+// hand casting (src/hands.js): the tracker's own program, from the library as installed (its two models are in public/hands)
+put('node_modules/@mediapipe/tasks-vision/wasm', 'hands/wasm');
 // the destruction engine's own licence and the notices of what it is built on
 put('vendor/three-avbd/LICENSE', 'LICENSE-three-avbd.txt');
 put('vendor/three-avbd/THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');

@@ -58,7 +58,7 @@ export function createSmite(o) {
     get shockR() { return top((s) => s.shockP).shockR; }, get shockP() { return most('shockP'); }, get shockAt() { return top((s) => s.shockP).shockAt; },
     get light() { return top((s) => s.light.power).light; }, get dust() { return (all.find((s) => s.dust.on) ?? cur).dust; },
     get strokes() { return all.reduce((n, s) => n + s.strokes, 0); },
-    who(f, tip, grip) { for (const s of all) s.who(f, tip, grip); },
+    who(f, tip, grip, small) { for (const s of all) s.who(f, tip, grip, small); },
     get hurl() { return cur.hurl ?? all.find((s) => s.hurl)?.hurl ?? null; },
     get leap() { return cur.leap; }, get lies() { return cur.lies; }, get view() { return most('view'); },
     get tilt() { return top((s) => Math.abs(s.tilt)).tilt; },
@@ -93,10 +93,12 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
   /** The spear in their hand: along the line from their hand to the place, most of it before them, so much of it grown. */
   function inHand(g) {
     b.copy(staffed ? gripAt : a.copy(feet).setY(feet.y + 2.4)); aim.copy(C).sub(b); if (aim.lengthSq() < 0.01) aim.set(0, -0.5, 1); aim.normalize();
+    // (held in a fist before their own eyes it is the size of a thing held)
+    if (fisted) { head.copy(b).addScaledVector(aim, 0.35 + 0.75 * g); tail.copy(b).addScaledVector(aim, -(0.18 + 0.3 * g)); thick0 = 0.016 + 0.014 * g; return; }
     head.copy(b).addScaledVector(aim, 1.0 + 3.8 * g); tail.copy(b).addScaledVector(aim, -(0.5 + 1.4 * g));
     thick0 = 0.08 + 0.1 * g;
   }
-  let staffed = false, long0 = 3, thick0 = 0.1, flyFor = FLY; const leapH = 16;
+  let staffed = false, fisted = false, long0 = 3, thick0 = 0.1, flyFor = FLY; const leapH = 16;
   const C = V(), from = V(), sky = V(), a = V(), b = V(), feet = V(), tipAt = V(), tail = V(), head = V(), way = V(), lean = V(), was = V();
   let spearIn = 0, ringIn = 0, ringT = -1, rings = 0, whiteHold = 0, pillarFor = 0, pillarIn = 0;
   /** How long the spear stands planted before the sky answers it (s). */
@@ -369,7 +371,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     /** For tests: how much lightning there is to see. */
     get strokes() { return strokes.count; },
     /** Whoever cast it: where they stand, and where the head of their staff is. */
-    who(f, tip, grip) { feet.copy(f); staffed = Boolean(tip && grip); if (staffed) { tipAt.copy(tip); gripAt.copy(grip); } stood = true; },
+    who(f, tip, grip, small = false) { feet.copy(f); staffed = Boolean(tip && grip); fisted = staffed && small; if (staffed) { tipAt.copy(tip); gripAt.copy(grip); } stood = true; },
     /** How whoever cast it holds their staff: over their shoulder, as a spear to be thrown, along `dir`; and how far through the throw their arm is. Nothing, when it is not held so. */
     get hurl() { return hurl.on ? hurl : null; },
     /** Whether it carries them up off the ground: they leap as it gathers, and throw it from the air. */
@@ -401,7 +403,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
       // (it goes where it is aimed: into a wall or a roof, if that is what is looked at; never under the ground)
       if (!pin) C.y = Math.max(C.y, floor(C.x, C.z));
       // (let go at once: it is no greater for it, but it is drawn back the whole way first, as any is)
-      if (t < POSE) { letGo = true; return; }
+      if (t < POSE && !fisted) { letGo = true; return; }
       this.loose();
     },
     /** The throw begins: their arm comes through. */
@@ -415,7 +417,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
     launch() {
       phase = 'thrown'; t = 0; kick = 1;
       // it leaves in a burst, where it was held; and flies (update)
-      was.copy(head); long0 = tail.distanceTo(head); aim.copy(C).sub(was).normalize(); flyFor = Math.max(0.16, Math.min(0.42, was.distanceTo(C) / 150));
+      was.copy(head); long0 = tail.distanceTo(head); aim.copy(C).sub(was).normalize(); flyFor = fisted ? Math.max(0.35, Math.min(0.8, was.distanceTo(C) / 60)) : Math.max(0.16, Math.min(0.42, was.distanceTo(C) / 150));
       for (let k = 0, n = Math.round(5 + 4 * might); k < n; k++) { b.set(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(2 + 3 * might * Math.random()).add(was); strokes.bolt(was, b, k % 3 ? RED : HOT, null, { wide: 0.16 + 0.1 * might, lasts: 0.2, amp: 1.2, far: 1 }); }
       a.set(feet.x, floor(feet.x, feet.z), feet.z); strokes.earth(a, RED, { far: 3 + 4 * might, lasts: 0.35, many: 7, wide: 1.4 });
       spearIn = 0;
@@ -457,17 +459,17 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
           hurl.on = true; hurl.thrust = 0;
           inHand(Math.min(1, t / 0.15));
           // (it grows out of the staff along that line: its point forward and down at the place, the most of it; its tail back over their shoulder)
-          spear(0.5, realDt, false, 0.16, 0.3, thick0);
+          spear(0.5, realDt, false, fisted ? 0.045 : 0.16, fisted ? 0.06 : 0.3, thick0);
         }
         if (stood) Object.assign(light, { x: feet.x, y: feet.y + 1.4, z: feet.z, r: 12, c: GLOW, power: Math.max(light.power, 0.7) });
         return;
       }
       if (phase === 'throw') {
         // the throw: it is still in their hand, drawn back with it and brought through
-        inHand(grown); spear(might, realDt, false, 0.16, 0.3, thick0);
+        inHand(grown); spear(might, realDt, false, fisted ? 0.045 : 0.16, fisted ? 0.06 : 0.3, thick0);
         dark += (0.6 - dark) * Math.min(1, realDt * 8);
         if (stood) Object.assign(light, { x: feet.x, y: feet.y + 1.4, z: feet.z, r: 16, c: GLOW, power: Math.max(light.power, 1) });
-        if (t >= WIND) this.launch();
+        if (t >= (fisted ? 0.03 : WIND)) this.launch();
         return;
       }
       if (phase === 'thrown') {
@@ -476,7 +478,7 @@ function createOne({ air, world, fx, fire, ruin, scene, heard }) {
         head.lerpVectors(was, b.copy(C).addScaledVector(aim, 0.9), k); tail.copy(head).addScaledVector(aim, -long); a.copy(head);
 
 
-        spearIn = 0; spear(might, realDt, false, 0.15 + 0.6 * k * k, 0.25 + 0.3 * k, thick0 + (0.3 + 0.2 * might - thick0) * k);
+        spearIn = 0; spear(might, realDt, false, (fisted ? 0.045 + 0.105 * k : 0.15) + 0.6 * k * k, (fisted ? 0.06 + 0.19 * k : 0.25) + 0.3 * k, thick0 + (0.3 + 0.2 * might - thick0) * k);
         Object.assign(light, { x: a.x, y: a.y, z: a.z, r: 14, c: GLOW, power: Math.max(light.power, 1) });
         dark += (0.6 - dark) * Math.min(1, realDt * 10);
         if (k < 1) return;

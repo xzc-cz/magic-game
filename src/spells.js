@@ -31,6 +31,10 @@ export const BOSS = new URLSearchParams(location.search).has('boss');
 /** The Colossus is not finished: he is in the game only when the address says ?colossus. */
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 /** The spells of the boss fight: there are no others there, and the book of spells is for which key each is on. */
+/** Hands (the title's own mode, ?sandbox&hands): the spells a hand held up to the camera can cast (hands.js). */
+export const HAND_SPELLS = ['cleave', 'smite', 'explosion', 'zenith', 'vermilion'];
+/** The move of the hand that begins each of them. */
+export const HAND_MOVES = { cleave: 'Point', smite: 'Fist up', explosion: 'Fist low', zenith: 'Open hand up', vermilion: 'Flick' };
 export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
 // The bank: every spell there is. The staff carries as many of them as there are keys, one to a key (the bar); when
 // there are more spells than keys, which are carried is the player's to choose, in the book of spells (book.js), and
@@ -77,7 +81,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   const U = air.uniforms, rnd = fx.rnd, cols = SPELLS.map((s) => new THREE.Color(s.colour));
   const dir = V(0, 0, -1), tip = V(0, 0, 0), tmp = V(0, 0, 0), flat = V(0, 0, 0);
   const bolts = [], gusts = [], flash = { x: 0, y: -999, z: 0, power: 0, r: 1, c: [1, 1, 1] }, shock = { x: 0, z: 0, r: 1, power: 0 };
-  let aimed = null, origin = null;
+  let aimed = null, origin = null, byHand = false;
   let selected = 0, down = false, hold = 0, sealPower = 0, cooldown = 0, kick = 0, beamPower = 0, beamKind = 'frost', channel = false, tether = false, leash = false, moon = false, noon = false, wrath = false, stare = false, spotting = false, armed = false, gazeDown = false, live = false, gripped = false, spent = false, dove = false;
   const beamTo = V(0, 0, -1);
   // The bar: the spells the staff carries, one to a key, out of all there are (`carried`: which, as they were left;
@@ -92,12 +96,13 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
-    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom) down = true; });
-    addEventListener('mouseup', (e) => { if (e.button === 0) down = false; });
+    // (cast by hand, the mouse's buttons neither press nor let go)
+    dom.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === dom && !byHand) down = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 0 && !byHand) down = false; });
     // (a key calls the spell on it, and the wheel goes round those carried; not while the book of spells has them: `own`)
     // (while the Shrine is held and waits to be told which of its two, a key says that, and calls no spell)
-    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && own() && domain?.choose(n)) return; if (n >= 0 && n < bar.length && own()) select(bar[n]); });
-    dom.addEventListener('wheel', (e) => { if (own() && domain?.phase !== 'choose') step(Math.sign(e.deltaY)); });
+    addEventListener('keydown', (e) => { const n = CODES.indexOf(e.code); if (n >= 0 && own() && domain?.choose(n)) return; if (n >= 0 && n < bar.length && own() && !byHand) select(bar[n]); });
+    dom.addEventListener('wheel', (e) => { if (own() && !byHand && domain?.phase !== 'choose') step(Math.sign(e.deltaY)); });
   }
   let lit = false;
   // A fight in the meadow, if there is one (versus.js): it says how long fire is held before there is anything to
@@ -198,6 +203,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** Whether the Gaze's mark is out; and it is put away. */
     get spotting() { return spotting; }, cancelSpot() { if (spotting) { spotting = false; gaze.mark(null); cooldown = 0.2; } },
     /** Spells go this way and not the way the eye looks (a hand held up to a camera: hands.js); nothing gives the eye its say back. */
+    /** Cast by a hand held up to a camera (hands.js): the Explosion held whole waits to be let go, and let go sooner goes off the smaller. */
+    set byHand(v) { byHand = Boolean(v); if (vermilion) vermilion.endless = byHand; },
     aimAt(v) { aimed = v ? (aimed ?? new THREE.Vector3()).copy(v) : null; },
     /** And they leave from here, not from the staff's head (their own hand: hands.js). */
     from(v) { origin = v ? (origin ?? new THREE.Vector3()).copy(v) : null; },
@@ -230,7 +237,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     waitOf(k) { const o = k === 'constellation' ? cd.constellation : k === 'earth' ? cd.earth : k === 'vermilion' ? vermilion?.wait ?? 0 : 0; return apart ? Math.max(mine[k] ?? 0, o, loud ? shared : 0) : Math.max(cooldown, o); },
 
     /** The other button (the right one; a pad's left trigger), as it is now: some spells have a second thing on it. */
-    set alt(v) { alt = Boolean(v); },
+    set alt(v) { alt = Boolean(v) && !byHand; },
     /** The flying slashes (slash.js): the Cleave's other button, in a fight. */
     set slashes(v) { slashes = v; },
     /** The boss, whose sun lights the place (titan.js). */
@@ -321,7 +328,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         hold = 0;
       } else if (spell.key === 'vermilion' && vermilion) {
         // Vermilion: one for each press, of either button; eleven, and then a short wait (vermilion.js)
-        if (((down && !redWas) || (altNow && !altWas)) && cooldown <= 0) {
+        if (((down && !redWas) || (altNow && !altWas)) && (cooldown <= 0 || byHand)) {
           const to = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 200) : tmp.copy(hit.point);
           if (vermilion.shoot(tip, to.sub(tip))) kick = Math.max(kick, vermilion.left === 0 ? 1.1 : 0.6);
         }
@@ -486,9 +493,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
             p.y = Math.max(world.ground(p.x, p.z), world.water);
             channel = true; blast.begin(p);
           }
-          if (blast.gather(cdt)) { channel = false; blast.fire(); lock('explosion', WAITS.explosion); kick = 1.6; }
+          if (blast.gather(cdt) && !byHand) { channel = false; blast.fire(); lock('explosion', WAITS.explosion); kick = 1.6; }
         // (in a fight, let go part way it goes off as it is, the smaller for it; let go before it is anything, it comes to nothing)
-        } else if (channel) { channel = false; if (fight && blast.charge >= fight.blastLeast) { kick = 0.8 + 0.8 * blast.charge; blast.fire(); lock('explosion', WAITS.explosion); } else blast.cancel(); }
+        } else if (channel) { channel = false; if (byHand ? blast.charge >= 0.2 : fight && blast.charge >= fight.blastLeast) { kick = 0.8 + 0.8 * blast.charge; blast.fire(byHand ? blast.charge : null); lock('explosion', WAITS.explosion); } else blast.cancel(); }
         if (blast.charge > 0) { power = 2.4 + 0.4 * Math.sin(U.uNow.value * 18); circle = 0.4 + 0.6 * blast.charge; target = blast.centre; seal = blast.charge; U.uSeal.value.z = 4 + 8 * blast.charge; }
         hold = 0;
       } else if (!spell.pour) {
