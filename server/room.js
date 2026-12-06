@@ -5,7 +5,8 @@
 // can spoil a match's record and cannot better its own.
 //
 // Kept for each player (stats.json): wins, matches, kills (rounds won), hits, damage, reflects (fire sent back), and
-// for each spell how many were thrown, how many landed and what they took. A player who is not signed in to Patch
+// for each spell how many were thrown, how many landed and what they took. And the rating: Patch moves it from 1000 by
+// who won each match recorded here (`keep: "rating"`), a forfeit too, so it is never written. A player who is not signed in to Patch
 // has no stats (Patch leaves a guest out of a record): the other player's are kept all the same.
 
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
@@ -37,7 +38,9 @@ async function keep(room, a, b, ra, rb, forfeit = false) {
   try {
     const result = await room.record({ stats, match: { players, data: { set: ra.set, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0 } } });
     console.log('recorded', result?.match, `${a.name} ${ra.won[0]}-${rb.won[0]} ${b.name}`, forfeit ? 'forfeit' : '');
-    room.send({ k: 'rec', winner: a.id, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0 });
+    // (each player's rating as Patch moved it, and by how much: theirs to see under who won)
+    const rated = Object.fromEntries((result?.stats ?? []).filter((s) => s.key === 'rating').map((s) => [s.player, [s.value, s.change ?? 0]]));
+    room.send({ k: 'rec', winner: a.id, rounds: [ra.won[0], rb.won[0]], forfeit: forfeit ? 1 : 0, rated });
   } catch (e) { console.log('not recorded', e?.code ?? '', e?.message ?? String(e)); }
 }
 

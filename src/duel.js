@@ -116,7 +116,8 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   const count = (w, kind, what, by = 1) => { const i = SPELLS.indexOf(kind); if (net && i >= 0) (w === you ? tally.me : tally.took).n[i * 3 + what] += by; };
   // (frost is poured, not thrown: a pour is one thrown, and it has landed once if it took anything)
   const pour = { you: { on: false, hit: false }, foe: { on: false, hit: false } };
-  const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; };
+  // (`game.rated`: how the match just won or lost moved your rating, once Patch has kept it: said under who won)
+  const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = ''; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
   const report = () => net?.report?.({ k: 'R', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
     me: tally.me.n.map(Math.round), took: tally.took.n.map(Math.round), rf: [tally.me.reflects, tally.took.reflects] });

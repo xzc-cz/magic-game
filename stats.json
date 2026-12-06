@@ -1,4 +1,5 @@
 [
+  {"key": "rating", "name": "Rating", "keep": "rating"},
   {"key": "wins", "name": "Wins", "keep": "sum"},
   {"key": "wins-week", "name": "Wins this week", "keep": "sum", "period": "week"},
   {"key": "matches", "name": "Matches", "keep": "sum"},
@@ -17,5 +18,14 @@
   {"key": "blast-damage", "name": "Explosion damage", "keep": "sum"},
   {"key": "frost-thrown", "name": "Frost thrown", "keep": "sum"},
   {"key": "frost-hits", "name": "Frost hits", "keep": "sum"},
-  {"key": "frost-damage", "name": "Frost damage", "keep": "sum"}
+  {"key": "frost-damage", "name": "Frost damage", "keep": "sum"},
+  {"key": "boss-easy", "name": "Hyperion, Easy", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-easy-week", "name": "Hyperion, Easy, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-easy-day", "name": "Hyperion, Easy, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
+  {"key": "boss-normal", "name": "Hyperion, Normal", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-normal-week", "name": "Hyperion, Normal, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-normal-day", "name": "Hyperion, Normal, today", "order": "asc", "format": "time", "period": "day", "writes": "players"},
+  {"key": "boss-hard", "name": "Hyperion, Hard", "order": "asc", "format": "time", "writes": "players"},
+  {"key": "boss-hard-week", "name": "Hyperion, Hard, this week", "order": "asc", "format": "time", "period": "week", "writes": "players"},
+  {"key": "boss-hard-day", "name": "Hyperion, Hard, today", "order": "asc", "format": "time", "period": "day", "writes": "players"}
 ]

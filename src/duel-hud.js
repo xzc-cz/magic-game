@@ -460,7 +460,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
+      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') + (game.rated ? ` · ${game.rated}` : '') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
       el.struck.style.opacity = game.hurt * 0.8; el.chill.style.opacity = you.chilled > 0 ? 0.7 : 0;
