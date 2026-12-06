@@ -14,6 +14,7 @@ public/people/
 
 # online play on this PC (tools/rig.mjs): a copy of dist/ for the game host
 .rig/
+.local-sdk/
 
 # the boss's recorded moves from Mixamo: in the game, never passed on as files (as the wizard's)
 public/boss/moves/*.fbx

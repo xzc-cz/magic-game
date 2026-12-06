@@ -1,10 +1,10 @@
 // Two players fight a whole match through Patch's rooms and its sandbox, and what the room's scorekeeper
 // (server/room.js) kept of it is read back: the match, each one's wins, kills, hits and damage, and the Stats page.
-//   npm run build; node tools/serve.mjs dist 5571 (in another terminal)
+//   npm run build; node tools/serve.mjs dist 5893 (in another terminal)
 //   GAME=<the game's id> T1=<a test player's token> T2=<another's> node tools/stats-check.mjs
 // The tokens are test players' (pch game sandbox players 2, or make_test_players): they last 15 minutes. The game's
 // sandbox must have stats.json as its stats and server/ pushed to it. Headless and muted.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -12,10 +12,14 @@ import { guard } from './no-pointer-lock.mjs';
 
 guard(chromium);
 const here = resolve(fileURLToPath(import.meta.url), '..', '..'), out = resolve(here, 'shots/work');
-const { GAME, T1, T2 } = process.env, url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5571/';
+// (SDK: a file of Patch's page script to use in place of Patch's own, for a local Patch: built by its game host's
+// scripts/sdk-cdn.mjs --out)
+const { GAME, T1, T2, SDK } = process.env, url = process.argv.find((a) => a.startsWith('http')) ?? 'http://localhost:5893/';
 if (!GAME || !T1 || !T2) throw new Error('GAME, T1 and T2 are needed');
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+  // (a page on one localhost port calling a local Patch on another needs Chrome's local network permission, which headless can't give)
+  ...(SDK ? ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] : [])] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
@@ -26,9 +30,10 @@ try {
     const p = await ctx.newPage(), problems = [];
     // (Patch's script first, as Patch's own page has it: off Patch the game is told which game it is)
     await p.route((u) => u.origin === new URL(url).origin && (u.pathname === '/' || u.pathname.endsWith('index.html')), async (route) => {
-      const r = await route.fetch(), html = (await r.text()).replace('<head>', `<head><script src="https://cdn.patch.gg/sdk/v1/patch.js" data-game="${GAME}"></script>`);
+      const r = await route.fetch(), html = (await r.text()).replace('<head>', `<head><script src="${SDK ? '/__patch.js' : 'https://cdn.patch.gg/sdk/v1/patch.js'}" data-game="${GAME}"></script>`);
       await route.fulfill({ response: r, body: html });
     });
+    if (SDK) await p.route((u) => u.pathname === '/__patch.js', (route) => route.fulfill({ contentType: 'text/javascript', body: readFileSync(SDK, 'utf8') }));
     p.on('pageerror', (e) => problems.push('pageerror: ' + e.message.slice(0, 300)));
     p.on('console', (m) => { if (m.type() === 'error' && !/404|GPU stall/.test(m.text())) problems.push(m.text().slice(0, 300)); });
     await p.goto(`${url}?nopad&dev`);
