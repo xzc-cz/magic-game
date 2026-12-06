@@ -64,6 +64,7 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
+import { createStandings, timeOf } from './standings.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
@@ -671,8 +672,20 @@ const keptAt = (l) => WON.kept + (l === 'hard' ? '' : `.${l}`);
 function keepTime(l, t) {
   const p = window.patch, v = Math.round(t * 10) / 10;
   if (!p?.score || !(v > 0)) return;
-  Promise.all(['', '-week', '-day'].map((w) => p.score(`boss-${l}${w}`, v))).catch(() => { /* a guest, or Patch away */ });
+  Promise.all(['', '-week', '-day'].map((w) => p.score(`boss-${l}${w}`, v)))
+    .then(async ([best]) => {
+      onTimeKept?.();
+      // (what is written under the time, once Patch has it: a best of all yours, or your best, and where today's board
+      // has this one. A board's page can be some seconds old, so the place is counted from it, leaving you out of it)
+      const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
+      const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
+      if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
+      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>`;
+    })
+    .catch(() => { /* a guest, or Patch away: what the device keeps is said */ });
 }
+/** Told when a time has been kept by Patch, so that the Stats page reads again. */
+let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again; while he stands it is not to be had (but with ?dev). */
@@ -1425,57 +1438,13 @@ if (!capture) {
     { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 }, { sealed: true, art: 'ui/boss-sealed.webp', plate: 0.886 },
   ];
   let bossSelect = null;
-  // What Patch keeps of you: your duels against other players (the room's scorekeeper writes them: server/room.js) and
-  // your rating from them, and your best times against Hyperion (written from here as you beat him). Read when its page
-  // is opened and again after a match is kept; each board is read when it is first shown.
-  const STATS = [['wins', 'Wins'], ['matches', 'Matches'], ['kills', 'Kills'], ['hits', 'Hits'], ['damage', 'Damage'], ['reflects', 'Fire sent back']];
-  const CAST = [['fire', 'Fire'], ['spark', 'Lightning'], ['blast', 'Explosion'], ['frost', 'Frost']];
-  const LEVEL_NAMES = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-  /** The boards, in the order Board steps through them, and the times each is kept for (the first is shown first). */
-  const BOARDS = { rating: { name: 'Ranked', when: ['all'] }, wins: { name: 'Wins', when: ['all', 'week'] }, boss: { name: BOSS.name, when: ['day', 'week', 'all'] } };
-  const WHEN = { all: 'All time', week: 'This week', day: 'Today' };
-  const kept = { reading: false, read: false, player: null, mine: null, rank: null, boards: {}, board: 'rating', when: 'all', level: LEVELS[level] ? level : 'hard' };
-  const plain = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  /** A time as the boss's clock shows it, to a tenth. */
-  const timeOf = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-  const boardKey = () => kept.board === 'rating' ? 'rating' : kept.board === 'wins' ? (kept.when === 'week' ? 'wins-week' : 'wins')
-    : `boss-${kept.level}${kept.when === 'all' ? '' : `-${kept.when}`}`;
-  const valueOf = (key, v) => (key.startsWith('boss-') ? timeOf(v) : Math.round(v).toLocaleString('en'));
-  const redraw = () => { if (menu?.page === 'stats' || menu?.page === 'board') menu.draw(); };
-  async function readKept(again = false) {
-    const p = window.patch;
-    if (!p?.leaderboard || kept.reading || (kept.read && !again)) return;
-    kept.reading = true;
-    try {
-      kept.player = await p.getPlayer().catch(() => null);
-      // (all of a player's numbers in one asking, where Patch has that: else each from its board)
-      const keys = ['rating', ...STATS.map(([k]) => k), ...CAST.flatMap(([k]) => [`${k}-thrown`, `${k}-hits`, `${k}-damage`]), ...LEVEL_NAMES.map(([l]) => `boss-${l}`)];
-      const [mine, ranked] = await Promise.all([
-        !kept.player ? null : p.stats ? p.stats().catch(() => null) : Promise.all(keys.map((k) => p.leaderboard(k, { around: 'me', limit: 1 }).then((b) => [k, b.me?.value], () => [k]))).then(Object.fromEntries),
-        kept.player ? p.leaderboard('rating', { around: 'me', limit: 1 }).catch(() => null) : null,
-      ]);
-      // (a number not had yet is null: no rating before a ranked match, no time before he is beaten)
-      kept.mine = kept.player ? Object.fromEntries(keys.map((k) => [k, mine?.[k] ?? null])) : null;
-      kept.rank = ranked?.me?.rank ?? null;
-      kept.read = true;
-    } finally { kept.reading = false; redraw(); }
-  }
-  /** The board being shown, read once (null while it is read): its first ten, and where you stand on it. */
-  function readBoard() {
-    const p = window.patch, key = boardKey();
-    if (!p?.leaderboard || key in kept.boards) return;
-    kept.boards[key] = null;
-    // (who you are is known once the stats are read; asked here too, for a board opened before they are)
-    const who = kept.read ? Promise.resolve(kept.player) : p.getPlayer().catch(() => null);
-    Promise.all([p.leaderboard(key, { limit: 10 }), who.then((me) => (me ? p.leaderboard(key, { around: 'me', limit: 1 }).catch(() => null) : null))])
-      .then(([top, me]) => { kept.boards[key] = { entries: top?.entries ?? [], me: me?.me ?? null }; }, () => { kept.boards[key] = { entries: [], me: null }; })
-      .finally(redraw);
-  }
-  // (the scorekeeper's word that the match was kept: your rating, as it moved, is said under who won)
+  // What Patch keeps of you and the boards (src/standings.js): the Stats page draws itself, and is told when what it
+  // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
+  let standings = null;
   onKept = (m, room) => {
-    lab.kept = m; kept.read = false; kept.boards = {};
+    lab.kept = m; standings?.stale();
     const mine = m?.rated?.[room?.me?.id];
-    if (mine && duel && ['over', 'done'].includes(duel.game.phase)) duel.game.rated = `Rating ${Math.round(mine[0])} (${mine[1] >= 0 ? '+' : ''}${Math.round(mine[1])})`;
+    if (mine && duel && ['over', 'done'].includes(duel.game.phase)) duel.game.rated = { value: mine[0], change: mine[1] };
   };
   const pages = {
     // (the bosses: a page of cards, that draws itself)
@@ -1502,37 +1471,8 @@ if (!capture) {
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
-    // (you as Patch keeps you: your rating and where it stands, your best times against him, and your duels; signed
-    // out, there is nothing kept yet)
-    stats: () => {
-      const m = kept.mine, n = (v) => Math.round(v ?? 0).toLocaleString('en'), of = (a, b) => (b > 0 ? `${Math.round(Math.min(1, a / b) * 100)}%` : '-');
-      const times = m ? LEVEL_NAMES.filter(([l]) => m[`boss-${l}`] != null) : [];
-      return {
-        title: 'Stats',
-        text: !kept.read ? '<p>Reading</p>' : !kept.player ? '<p>Sign in and your duels are kept</p>'
-          : `<div class="keys">${key(m.rating != null ? n(m.rating) : '-', 'Rating')}${kept.rank ? key(`#${kept.rank}`, 'Ranked') : ''}${times.map(([l, name]) => key(timeOf(m[`boss-${l}`]), `${BOSS.name}, ${name}`)).join('')}</div>`
-          + `<div class="keys">${STATS.map(([k, name]) => key(n(m[k]), name)).join('')}${key(of(m.wins, m.matches), 'Matches won')}</div>`
-          + `<div class="tally"><em></em><em>Thrown</em><em>Hits</em><em>Accuracy</em><em>Damage</em>${CAST.map(([k, name]) => `<span>${name}</span><i>${n(m[`${k}-thrown`])}</i><i>${n(m[`${k}-hits`])}</i><i>${of(m[`${k}-hits`], m[`${k}-thrown`])}</i><i>${n(m[`${k}-damage`])}</i>`).join('')}</div>`,
-        lines: [kept.read && !kept.player && { do: 'signin', text: 'Sign in' }, { do: 'board', text: 'Leaderboard' }, BACK],
-      };
-    },
-    // (the boards: ranked by rating, by wins, and the quickest against Hyperion at each level; you under them when
-    // you are not among the first ten)
-    board: () => {
-      const k = boardKey(), b = kept.boards[k], B = BOARDS[kept.board];
-      const row = (e) => key(`${e.rank}`, `${plain(e.player?.name ?? e.player?.handle ?? 'A wizard')} &middot; ${valueOf(k, e.value)}`);
-      const me = b?.me && !b.entries.some((e) => e.player?.id === b.me.player?.id) ? `<div class="keys you">${row(b.me)}</div>` : '';
-      return {
-        title: 'Leaderboard', esc: 'stats',
-        text: !b ? '<p>Reading</p>' : !b.entries.length ? '<p>Nobody yet</p>' : `<div class="keys">${b.entries.map(row).join('')}</div>${me}`,
-        lines: [
-          { do: 'boardkind', text: 'Board', value: B.name },
-          kept.board === 'boss' && { do: 'boardlevel', text: 'Level', value: LEVEL_NAMES.find(([l]) => l === kept.level)?.[1] },
-          B.when.length > 1 && { do: 'boardwhen', text: 'When', value: WHEN[kept.when] },
-          { do: 'stats', text: 'Back' },
-        ],
-      };
-    },
+    // (you and the boards, as Patch keeps them: a page that draws itself)
+    stats: () => ({ own: standings }),
     joining: () => ({ title: 'Play a friend', text: '<p>Joining</p>', lines: [] }),
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
     controls: () => ({
@@ -1628,17 +1568,7 @@ if (!capture) {
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }
       else if (act === 'look') { SET.look = (SET.look + 1) % LOOK.length; settle(); menu.draw(); }
       else if (act === 'padkind') { const i = KINDS.findIndex(([k]) => k === SET.pad); SET.pad = KINDS[(i + 1) % KINDS.length][0]; settle(); showDevice(); menu.draw(); }
-      else if (act === 'stats') { readKept(); page(act); }
-      else if (act === 'board') { readKept(); readBoard(); page(act); }
-      else if (act === 'boardkind' || act === 'boardlevel' || act === 'boardwhen') {
-        // (each steps on to the next of its kind; a board's time starts at the first it has)
-        const next = (list, now) => list[(list.indexOf(now) + 1) % list.length];
-        if (act === 'boardkind') { kept.board = next(Object.keys(BOARDS), kept.board); kept.when = BOARDS[kept.board].when[0]; }
-        else if (act === 'boardlevel') kept.level = next(LEVEL_NAMES.map(([l]) => l), kept.level);
-        else kept.when = next(BOARDS[kept.board].when, kept.when);
-        readBoard(); menu.draw();
-      }
-      else if (act === 'signin') window.patch.getPlayer({ signIn: true }).then(() => readKept(true), () => {});
+      else if (act === 'stats') page(act);
       else if (act === 'back') { if (!begun && (net?.state.phase === 'waiting' || net?.state.phase === 'joining')) net.leave(); else page(begun ? 'pause' : 'main'); }
       else if (pages[act]) page(act);
     },
@@ -1647,6 +1577,8 @@ if (!capture) {
   // (the bosses' page: it lies in the menu, and is one of its pages)
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
+  if (menu) standings = createStandings({ root: lobby, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
+  lab.standings = standings; onTimeKept = () => standings?.stale();
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {
