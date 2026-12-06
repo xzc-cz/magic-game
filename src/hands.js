@@ -61,8 +61,10 @@ export function warmHands(base = './hands/', cpu = false) {
     const { FilesetResolver, HandLandmarker, FaceDetector } = await import('@mediapipe/tasks-vision');
     const files = await FilesetResolver.forVisionTasks(base + 'wasm');
     const make = (delegate) => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3 });
-    const tracker = cpu ? await make('CPU') : await make('GPU').catch(() => make('CPU'));
-    cost.on = cpu ? 'processor' : 'card';
+    // (on the card if it can be; `on` says where it ended up)
+    let on = cpu ? 'processor' : 'card';
+    const tracker = cpu ? await make('CPU') : await make('GPU').catch(() => { on = 'processor'; return make('CPU'); });
+    cost.on = on;
     // (and where they are themselves: their face is found now and then, with a model a thirtieth the size of the
     // hand's, and the middle of them is taken to be under it. Without it the game cannot tell their right from the
     // picture's middle: a right hand held out to the right came into view on the left)
@@ -107,7 +109,11 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   const say = (t) => { if (word.textContent !== t) word.textContent = t; };
   say('Asking for the camera');
 
-  let tracker = null, video = null, finder = null, stream = null;
+  let tracker = null, video = null, finder = null, stream = null, gpu = null;
+  // (for the game's numbers, said by main.js when the hands are put away: what was cast by hand, how many begun were
+  // put away instead, and how long they were on (s, while the game ran: a hidden page's time is not in it))
+  const tally = { cleave: 0, smite: 0, explosion: 0, zenith: 0, vermilion: 0, put_away: 0 };
+  let onFor = 0, ranAt = 0;
   // (under each spell on the bar, the move that begins it)
   const MOVES = { [cleaveAt]: 'Point', [smiteAt]: 'Fist up', [blastAt]: 'Fist low', [sunAt]: 'Open hand up', [redAt]: 'Flick' };
   const moves = (on) => { document.querySelectorAll('#spells .row .spell').forEach((it, slot) => { const m = on ? MOVES[spells.bar?.[slot]] : null; if (m) it.dataset.move = m; else delete it.dataset.move; }); };
@@ -121,7 +127,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     const [got, warm] = await Promise.allSettled([navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, facingMode: 'user', resizeMode: 'none' }, audio: false }), warmHands(base, cpu)]);
     if (got.status === 'fulfilled') stream = got.value; else throw got.reason;
     if (warm.status === 'rejected') throw Object.assign(warm.reason instanceof Error ? warm.reason : new Error(String(warm.reason)), { hands: 'tracker' });
-    ({ tracker, finder } = warm.value);
+    ({ tracker, finder } = warm.value); gpu = warm.value.cost?.on === 'card';
     try { const track = stream.getVideoTracks()[0], can = track.getCapabilities?.(); if (can?.zoom) await track.applyConstraints({ advanced: [{ zoom: can.zoom.min }] }); } catch { /* as it is, then */ }
     video = document.createElement('video'); video.srcObject = stream; video.muted = true; video.playsInline = true;
     await video.play();
@@ -386,11 +392,12 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
       spear.why = [flung && 'flung', fast && 'fast', grown && 'bigger', open && 'open', dropped && 'dropped', !seen && 'gone'].filter(Boolean).join(' ');
       // (thrown where it was aimed before the arm came through)
       if (!spear.sun) steer(spear.was[0][1], spear.was[0][2]);
+      tally[spear.sun ? 'zenith' : 'smite']++;
       spells.release(); spear.held = false; spear.spent = true; fistSpent = true; sunSpent = true; spear.letAt = performance.now(); say('Thrown'); return;
     }
     // (put away: lowered, opened or gone, with no throw in it)
     spear.slack = (!hand.seen || hand.pv < SPEAR.low || (!spear.sun && g === 'open')) && !fast ? spear.slack + dt : 0;
-    if (spear.slack > (spear.sun ? 0.6 : 0.4)) { spells.broken(0.2); spells.aimAt(null); spear.aiming = false; spear.held = false; spear.spent = true; fistSpent = true; sunSpent = true; spear.why = 'put away'; say('Put away'); return; }
+    if (spear.slack > (spear.sun ? 0.6 : 0.4)) { tally.put_away++; spells.broken(0.2); spells.aimAt(null); spear.aiming = false; spear.held = false; spear.spent = true; fistSpent = true; sunSpent = true; spear.why = 'put away'; say('Put away'); return; }
     say(spear.sun ? 'Look where it goes, then throw' : 'Tilt to aim, then throw');
   };
 
@@ -403,12 +410,12 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   const gathering = (dt) => {
     const g = hand.seen ? hand.doing : 'none', c = spells.blast?.charge ?? 0;
     // (the hand opened: it goes, as great as it has grown; before it is anything, it comes to nothing)
-    if (hand.seen && (g === 'open' || hand.raw === 'open')) { spells.release(); burst.held = false; burst.why = c >= BLAST.least ? 'let go' : 'nothing'; say(c >= BLAST.least ? 'Let go' : 'Put away'); return; }
+    if (hand.seen && (g === 'open' || hand.raw === 'open')) { tally[c >= BLAST.least ? 'explosion' : 'put_away']++; spells.release(); burst.held = false; burst.why = c >= BLAST.least ? 'let go' : 'nothing'; say(c >= BLAST.least ? 'Let go' : 'Put away'); return; }
     // (raised to the head while it is still nothing: it was the Spear that was meant)
     if (g === 'fist' && hand.pv > SPEAR.up && c < BLAST.least) { spells.broken(0); burst.held = false; burst.why = 'raised'; return; }
     // (the fist undone with no opening in it, or gone: put away)
     burst.slack = g !== 'fist' ? burst.slack + dt : 0;
-    if (burst.slack > 0.5) { spells.broken(0.2); burst.held = false; fistSpent = true; burst.why = 'put away'; say('Put away'); return; }
+    if (burst.slack > 0.5) { tally.put_away++; spells.broken(0.2); burst.held = false; fistSpent = true; burst.why = 'put away'; say('Put away'); return; }
     say(c >= 1 ? 'Open your hand' : 'Hold, then open your hand');
   };
 
@@ -428,17 +435,17 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     if (ph === 'aim' || ph === 'draw') {
       cleave.place(hand.u, hand.v);
       // (the line just let go lies there, as the mouse leaves it: a tap cuts it, and the hand gives that tap itself)
-      if (ph === 'aim' && cutNext) { cutNext = false; if (cleave.laid > 0) { spells.press(); tap = 2; return; } }
+      if (ph === 'aim' && cutNext) { cutNext = false; if (cleave.laid > 0) { tally.cleave++; spells.press(); tap = 2; return; } }
       if (ph === 'aim') {
         if (g === 'pinch') { spells.press(); away = 0; say('Drag, and let go to cut'); }
         // (an open hand puts it away at once; a hand at rest, or gone from the picture, after a moment)
-        else { away = g === 'open' ? away + dt * 2.5 : g === 'point' ? 0 : away + dt; if (away > 1) { cleave.cancel(); away = 0; say('Point to bring out the cut'); } else say('Pinch to draw the cut'); }
+        else { away = g === 'open' ? away + dt * 2.5 : g === 'point' ? 0 : away + dt; if (away > 1) { tally.put_away++; cleave.cancel(); away = 0; say('Point to bring out the cut'); } else say('Pinch to draw the cut'); }
       } else if (g !== 'pinch') { spells.release(); spent = true; cutNext = true; }
       return;
     }
     if (ph !== 'idle') return;
     // (Vermilion: a flick, and one light leaves, at where they look)
-    if (flick && redAt >= 0) { if (spells.selected !== redAt) spells.select(redAt); spells.press(); tap = 2; say('Flick again'); return; }
+    if (flick && redAt >= 0) { tally.vermilion++; if (spells.selected !== redAt) spells.select(redAt); spells.press(); tap = 2; say('Flick again'); return; }
     // (the Spear: a fist held up by the head a moment. After a throw, not again until the fist has been let down or opened)
     if (!(g === 'fist' && hand.pv > SPEAR.up)) { spear.spent = false; spear.up = 0; }
     else if (!spear.spent && smiteAt >= 0) {
@@ -468,7 +475,11 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   };
 
   return {
-    hand, limb, spear, burst,
+    hand, limb, spear, burst, tally,
+    /** Whether the tracker runs on the graphics card (null with no camera, as ?hands=fake has it). */
+    gpu,
+    /** How long the hands have been on (s). */
+    get seconds() { return onFor; },
     /** Whether the hand has a spell begun, or had one two seconds ago: the bar names it for so long, and none otherwise. */
     get showing() { return performance.now() - shownAt < 2000; },
     /** Where the fist that holds the Spear is, in the meadow (into `out`); null when no spear is held by a hand. */
@@ -478,6 +489,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     /** For trying the arm with no camera: the 21 joints of a hand, as the tracker gives them (metres, about the hand's middle), and which hand it is. */
     wear(j, right = true) { shape = j; hand.right = right; },
     update(dt) {
+      { const now = performance.now(); if (ranAt) onFor += Math.min(0.25, (now - ranAt) / 1000); ranAt = now; }
       look(performance.now());
       hand.lost += dt;
       // (a hand gone from the picture is gone after a moment; in the middle of a stroke, when a quick hand is a blur the

@@ -810,13 +810,24 @@ const handsFirst = q.has('hands') && q.get('hands') !== 'fake' && q.has('sandbox
 let hands = null, handsComing = false, handArm = null;
 /** Turns it on or off. Turning it on gives a promise of why it could not be (`refused`, `none`, `busy`, `tracker`, `failed`), or of nothing when it is on. */
 function handCasting(on) {
-  if (!on) { hands?.stop(); hands = lab.hands = null; if (spells) spellsBar.select(spells.selected); return; }
+  if (!on) { handsEnded(); hands?.stop(); hands = lab.hands = null; if (spells) spellsBar.select(spells.selected); return; }
   if (hands || handsComing || !spells || duelling) return Promise.resolve(hands ? null : 'failed');
   handsComing = true;
+  const asked = performance.now();
   if (!q.has('plainhand') && wizards?.arm) handArm ??= wizards.arm();
   return import('./hands.js').then((m) => m.createHands({ camera, spells, cleave, scene, air, first: () => { third = false; }, limb: handArm, cleaveAt: SPELLS.findIndex((sp) => sp.key === 'cleave'), smiteAt: SPELLS.findIndex((sp) => sp.key === 'smite'), blastAt: SPELLS.findIndex((sp) => sp.key === 'explosion'), sunAt: SPELLS.findIndex((sp) => sp.key === 'zenith'), redAt: SPELLS.findIndex((sp) => sp.key === 'vermilion'), fake: q.get('hands') === 'fake', cpu: q.has('handscpu'), cam: q.get('cam') ?? '', log: q.has('handslog') }))
-    .then((h) => { hands = lab.hands = h; return null; }).catch((e) => { console.warn('no hands:', e); return e?.hands ?? 'failed'; }).finally(() => { handsComing = false; });
+    .then((h) => { hands = lab.hands = h; return null; }).catch((e) => { console.warn('no hands:', e); return e?.hands ?? 'failed'; })
+    .then((why) => { track('hands_started', { result: why ?? 'on', seconds: secs((performance.now() - asked) / 1000), gpu: why ? null : hands?.gpu }); return why; })
+    .finally(() => { handsComing = false; });
 }
+/** The hands put away, or the page left with them on: what was cast by them, said once. */
+function handsEnded() {
+  if (!hands || hands.said) return;
+  hands.said = true;
+  const { put_away, ...cast } = hands.tally;
+  track('hands_ended', { seconds: secs(hands.seconds), ...cast, put_away, top_spells: topOf(cast) });
+}
+addEventListener('pagehide', handsEnded);
 const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 function tick(dt) {
   dt = Math.min(dt, 1 / 20);
