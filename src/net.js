@@ -7,6 +7,8 @@
 // online play, and the game is played against the rival it makes itself.
 const GO_IN = 3000;       // how long after the second player comes the first round begins (ms)
 
+import { track, secs } from './events.js';
+
 export function createNet({ duel, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // what the page is told of it: off (no Patch), idle, joining, waiting (for the other player), playing
@@ -15,6 +17,21 @@ export function createNet({ duel, onChange = () => {} }) {
   let room = null, link = null, going = false, rules = 'duel';
   const change = (next) => { Object.assign(state, next); onChange(state); };
   const other = () => room?.players.find((p) => p.id !== room.me.id) ?? null;
+  // (for the game's numbers, events.js: when a quick match began looking, while it looks; and when the match being
+  // fought had, or has, its first round begin, by this page's clock. The duel keeps no count of what each spell did,
+  // so its duel_ended says no top_spells)
+  let seekFrom = 0, matchFrom = 0;
+  const sought = (result) => { if (!seekFrom) return; track('quick_match', { result, seconds: secs((performance.now() - seekFrom) / 1000) }); seekFrom = 0; };
+  // (a match, as this side saw it: won or lost by its rounds; left, if it was this player who went; if the other went,
+  // or the way to them was lost, by the rounds so far, a draw to whoever stayed. One whose first round had not yet
+  // begun is nothing)
+  const matched = (result = null) => {
+    const from = matchFrom; matchFrom = 0;
+    if (!from || performance.now() < from) return;
+    const w = duel.game.won;
+    track('duel_ended', { result: result ?? (w.you >= w.foe ? 'won' : 'lost'), seconds: secs((performance.now() - from) / 1000) });
+  };
+  const firstAt = (at) => performance.now() + Math.max(0, at - room.now());
 
   /** Says a thing to the other player: certainly and in order, or (`certain` false) at once or not at all. */
   function send(message, certain = true) {
@@ -32,14 +49,17 @@ export function createNet({ duel, onChange = () => {} }) {
   /** The round begins: both pages are told the same moment of the room's clock. */
   function begin(at, set, maker = false) {
     // (begun again, by the room's maker: the same match from its first round, by other rules perhaps)
-    if (going && room) { duel.again(set ?? duel.set, at); onChange(state); return; }
+    if (going && room) { duel.again(set ?? duel.set, at); matchFrom = firstAt(at); onChange(state); return; }
     if (going || !room) return;
     const them = other();
     if (!them) return;
     going = true;
     // (whoever was in the room first has the nearer end)
     const side = room.players.findIndex((p) => p.id === room.me.id) === 0 ? 0 : 1;
-    duel.online({ side, send, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set });
+    sought('found'); matchFrom = firstAt(at);
+    // (a match won: said, and the next one, which follows of itself, has its first round at `next`)
+    const done = (next) => { matched(); if (room) matchFrom = firstAt(next); };
+    duel.online({ side, send, now: () => room.now(), rate: () => (link ? 30 : 15), fightAt: at, rival: them.name, set, done });
     if (room.isHost) try { room.setListed(false); } catch { /* not the host's any more */ }
     change({ phase: 'playing', rival: them.name, why: null, maker });
   }
@@ -47,6 +67,7 @@ export function createNet({ duel, onChange = () => {} }) {
     const r = room;
     room = null; link = null;
     const was = going; going = false;
+    if (was) matched(why === null ? 'left' : null); else sought('gave_up');
     try { r?.leave(); } catch { /* gone already */ }
     if (was) duel.offline();
     change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, maker: false });
@@ -69,9 +90,12 @@ export function createNet({ duel, onChange = () => {} }) {
   }
   const attempt = async (mode, make) => {
     if (!patch || room) return;
+    if (mode === 'quick') seekFrom = performance.now();
     change({ phase: 'joining', mode, why: null });
-    try { enter(await make(), mode); } catch (e) { change({ phase: 'idle', mode: null, why: e?.code ?? 'failed' }); }
+    try { enter(await make(), mode); } catch (e) { seekFrom = 0; change({ phase: 'idle', mode: null, why: e?.code ?? 'failed' }); }
   };
+  // (the page shut: this player has gone)
+  addEventListener('pagehide', () => { if (going) matched('left'); else sought('gave_up'); });
 
   return {
     state,

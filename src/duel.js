@@ -724,7 +724,8 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     you, foe, bolts, game, mind, held, rules: Rl,
     get net() { return net; },
     /** Another player takes the other wizard. `link`: { side (0: made the room), send(message, certain), now() the
-     *  room's clock in ms, fightAt: when by that clock the first round begins, rival: their name }. */
+     *  room's clock in ms, fightAt: when by that clock the first round begins, rival: their name, done(at): told when a
+     *  match is won, with when by that clock the next one's first round begins }. */
     online(link) {
       net = { ...link, last: null, overAt: 0, blown: false };
       foe.remote = true; game.rival = link.rival ?? 'Rival';
@@ -788,7 +789,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
         const now = net.now(), next = net.overAt + 2800;
         if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
         else if (game.phase === 'over' && now >= next) {
-          if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
+          if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; net.done?.(next + 5400); } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
         } else if (game.phase === 'done' && now >= next + 4000) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; net.fightAt = next + 5400; stand(); }
         biting = clock < bitUntil;
       } else
