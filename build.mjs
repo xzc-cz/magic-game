@@ -19,6 +19,8 @@ put('LICENCE-NOTES.md', 'LICENCE-NOTES.md');
 // the destruction engine's own licence and the notices of what it is built on
 put('vendor/three-avbd/LICENSE', 'LICENSE-three-avbd.txt');
 put('vendor/three-avbd/THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md');
+// the duel's scorekeeper (server/room.js), which Patch runs in every room of a release that carries it
+put('server', 'server');
 
 // the boss's moves: of Mixamo's files, only those the fight plays go out with the game (his stand, his walk, his
 // run; the walk is src/titan-walk.js `WAY`). The rest are for the bench (`?moves`), and stay here; `--bench` keeps them all in the build.
