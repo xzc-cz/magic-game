@@ -8,6 +8,9 @@ font, the wizard's hand in his book of spells (all other text uses the fonts alr
 | --- | --- | --- |
 | The game | `src/`, `index.html`, `tools/` | Patch, the Patch licence |
 | three.js 0.186.1 | npm | MIT; its notice is written into each build as `THIRD-PARTY-NOTICES.md` |
+| Hand casting's tracker | npm (`@mediapipe/tasks-vision` 0.10.14); its program is copied into each build as `hands/wasm/` | Google, Apache-2.0; its notice is written into each build as `THIRD-PARTY-NOTICES.md` |
+| The tracker's two models | `public/hands/hand_landmarker.task`, `public/hands/blaze_face_short_range.tflite` | Google's MediaPipe hand landmarker and short-range face detector, Apache-2.0; the files as Google publishes them, unchanged |
+| Hand casting's drawings of each move, and the picture of a hand its tracker is first run on | `public/hands/move-*.webp`, `public/hands/warm.webp` | Made for this game with an image model (Nano Banana 2.1, through fal.ai), from three of the book's drawings and Patch's direction in words; no other source. Nobody's hand |
 | three-avbd | `vendor/three-avbd` | Steven Bobyn, MIT, at the commit named in its `VENDOR.md`, one kernel changed; third parties in its `THIRD_PARTY_NOTICES.md` |
 | How things are built to break | `src/physics/` | Patch's destruction block, MIT |
 | Five footsteps on grass | `public/sfx/step1.ogg` to `step5.ogg` | Kenney's Impact Sounds, CC0 1.0 (`public/LICENSES/CC0-1.0.txt`) |

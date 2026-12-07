@@ -369,6 +369,14 @@ export function createCleave({ air, world, ruin, fx, scene, camera, heard }) {
       brush.y = THREE.MathUtils.clamp(brush.y + dy, -half * 0.88, half * 0.88);
       return true;
     },
+    /** The brush put at a place on the view, -1 to 1 each way (a hand held up to a camera: hands.js). */
+    place(u, v) {
+      if (phase !== 'aim' && phase !== 'draw') return false;
+      const half = (camera.fov * Math.PI) / 360, wide = Math.atan(Math.tan(half) * camera.aspect);
+      // (the brush's own up and down is the look's: more is lower. A hand held higher is to put it higher)
+      brush.x = THREE.MathUtils.clamp(u, -1, 1) * wide * 0.86; brush.y = -THREE.MathUtils.clamp(v, -1, 1) * half * 0.8;
+      return true;
+    },
     /** How far the staff's light is gathered (0 to 1), for the bar and the staff. */
     get charge() { return phase === 'draw' ? Math.min(1, Math.abs(theta) / 0.8) : phase === 'aim' ? Math.max(0.06, laid.length / MOST) : 0; },
     /** How many lines are laid and not yet cut, and how many it can hold. */

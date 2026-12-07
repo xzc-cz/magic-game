@@ -7,6 +7,16 @@
 //   quality_picked   { quality, auto }                 the measure of quality is chosen: by the player, or found by the game
 //   boss_started     { boss, level, practice }         a boss fight begins (level: easy, normal or hard)
 //   boss_ended       { boss, level, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
+//   hands_started    { result, seconds, gpu }          Hand casting asks for the camera: on, or why not (refused, none,
+//                                                      busy, tracker, failed); gpu: whether its tracker runs on the card
+//   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, put_away, top_spells, why }
+//                                                      how many of each were cast by hand, and how many begun were put
+//                                                      away instead, since the last one. Said as it goes (why: still)
+//                                                      after each minute of the hands on with something cast or put away
+//                                                      in it, or two minutes with nothing, at most 120 a page; when the
+//                                                      page goes out of sight (hidden); when the game is left (left).
+//                                                      A minute apart at least, but for the last; never empty; they add
+//                                                      up to the whole of it
 // Patch takes strings, numbers and true or false, and drops an event with anything else in it: a prop with no value
 // (null) is left out here instead, and a list is said as one string (`topOf`).
 

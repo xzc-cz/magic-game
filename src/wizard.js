@@ -591,7 +591,97 @@ export async function loadWizard({ air, world, scene, url = './people/wizard.glb
     };
   }
 
-  return { make, moves, giant };
+  /**
+   * His arm alone, for someone who sees through his eyes and holds their own hand up to a camera (hands.js): the rest
+   * of him is not drawn. He stands with his back to the eye and that arm's shoulder below and beside it; the arm is
+   * bent to bring its wrist where their wrist is, the hand is turned as theirs is turned, and each bone of each
+   * finger is pointed the way theirs points. `set(camera, joints, right)` takes the 21 joints of their hand as they
+   * are before the eye (the eye's own frame, metres) and says whether it could; `hide()` puts it away.
+   */
+  function arm() {
+    const figure = cloneFigure(gltf.scene), body = new THREE.Group(), bones = {};
+    body.add(figure); body.visible = false; body.matrixAutoUpdate = false; scene.add(body);
+    // (his paint, kept to the one arm: every point of his skin knows how much of it is an arm's, the right as so much
+    // and the left as so much less than nothing, and what is not the arm that is wanted is not drawn)
+    const side = { value: 1 }, paint = painted(air, map), base = paint.onBeforeCompile;
+    paint.onBeforeCompile = (s) => {
+      base(s); s.uniforms.uArmSide = side;
+      s.vertexShader = 'attribute float aArm; uniform float uArmSide; varying float vArm;\n' + s.vertexShader.replace('void main() {', 'void main() {\n  vArm = aArm * uArmSide;');
+      s.fragmentShader = 'varying float vArm;\n' + s.fragmentShader.replace('void main() {', 'void main() {\n  if (vArm < 0.45) discard;');
+    };
+    paint.customProgramCacheKey = () => 'figure-arm';
+    figure.traverse((o) => {
+      if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o;
+      if (!o.isMesh) return;
+      o.material = paint; o.castShadow = o.receiveShadow = false; o.frustumCulled = false;
+      if (o.isSkinnedMesh && !o.geometry.attributes.aArm) {
+        const idx = o.geometry.attributes.skinIndex, wt = o.geometry.attributes.skinWeight, names = o.skeleton.bones.map((b) => b.name), a = new Float32Array(idx.count);
+        for (let i = 0; i < idx.count; i++) { let r = 0, l = 0; for (let k = 0; k < 4; k++) { const n = names[idx.getComponent(i, k)] ?? '', w = wt.getComponent(i, k); if (/Right(Arm|ForeArm|Hand)/.test(n)) r += w; else if (/Left(Arm|ForeArm|Hand)/.test(n)) l += w; } a[i] = r - l; }
+        o.geometry.setAttribute('aArm', new THREE.BufferAttribute(a, 1));
+      }
+    });
+    const rest = Object.values(bones).map((o) => ({ o, q: o.quaternion.clone() }));
+    // (as he stands when nothing has been done to him: where each shoulder is, and how long the two bones of an arm are)
+    body.matrix.identity(); body.updateMatrixWorld(true);
+    const at0 = {}, long = {};
+    for (const sd of ['Right', 'Left']) {
+      if (!bones[sd + 'Arm'] || !bones[sd + 'ForeArm'] || !bones[sd + 'Hand']) continue;
+      at0[sd] = bones[sd + 'Arm'].getWorldPosition(V());
+      const e = bones[sd + 'ForeArm'].getWorldPosition(V()), h = bones[sd + 'Hand'].getWorldPosition(V());
+      long[sd] = [at0[sd].distanceTo(e), e.distanceTo(h)];
+    }
+    const A = V(), B = V(), E = V(), T = V(), S = V(), cur = V(), dir = V(), pole = V(), tip = V(), X = V(), Y = V(), Z = V();
+    const dq = new THREE.Quaternion(), wq = new THREE.Quaternion(), pq = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), mB = new THREE.Matrix4(), mT = new THREE.Matrix4(), mR = new THREE.Matrix4().makeRotationY(Math.PI);
+    const w = Array.from({ length: 21 }, () => V());
+    // (a bone turned by so much, as the world sees it; and a bone turned to point from itself to the next along a way)
+    const turn = (bone, q) => { bone.getWorldQuaternion(wq); bone.parent.getWorldQuaternion(pq); bone.quaternion.copy(pq.invert()).multiply(q).multiply(wq); bone.updateWorldMatrix(false, true); };
+    const aim = (bone, child, to) => { bone.getWorldPosition(A); child.getWorldPosition(B); cur.subVectors(B, A).normalize(); turn(bone, dq.setFromUnitVectors(cur, to)); };
+    // (how a hand lies: from its wrist to its middle knuckle, across its knuckles, and out of its back)
+    const lie = (wrist, mid, index, pinky, out) => { X.subVectors(mid, wrist).normalize(); Y.subVectors(index, pinky); Z.crossVectors(X, Y).normalize(); Y.crossVectors(Z, X); return out.setFromRotationMatrix(mB.makeBasis(X, Y, Z)); };
+    const FINGERS = [['Thumb', [1, 2, 3, 4]], ['Index', [5, 6, 7, 8]], ['Middle', [9, 10, 11, 12]], ['Ring', [13, 14, 15, 16]], ['Pinky', [17, 18, 19, 20]]];
+    return {
+      body,
+      hide() { body.visible = false; },
+      set(camera, joints, right = true) {
+        const sd = right ? 'Right' : 'Left', s = right ? 1 : -1, b = (n) => bones[sd + n];
+        if (!at0[sd] || !b('HandIndex1') || !b('HandMiddle1') || !b('HandPinky1')) return false;
+        side.value = s;
+        const [l1, l2] = long[sd], reach = (l1 + l2) * 0.97;
+        // his shoulder: below and beside the eye, and brought toward the hand when the hand is further than his arm goes
+        S.set(s * 0.2, -0.22, 0.04); dir.subVectors(joints[0], S);
+        if (dir.length() > reach) S.copy(joints[0]).addScaledVector(dir.normalize(), -reach);
+        camera.updateMatrixWorld();
+        A.copy(at0[sd]).applyMatrix4(mR);
+        body.matrix.copy(camera.matrixWorld).multiply(mT.makeTranslation(S.x - A.x, S.y - A.y, S.z - A.z)).multiply(mR);
+        for (let i = 0; i < 21; i++) w[i].copy(joints[i]).applyMatrix4(camera.matrixWorld);
+        T.copy(w[0]);
+        // (twice: the second time his wrist is put where it has to be for the tip of his finger, not his wrist, to be where theirs is)
+        for (let pass = 0; pass < 2; pass++) {
+          for (const r of rest) r.o.quaternion.copy(r.q);
+          body.updateMatrixWorld(true);
+          b('Arm').getWorldPosition(A); dir.subVectors(T, A);
+          const far = dir.length() || 1e-4, d = THREE.MathUtils.clamp(far, Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3), along = (l1 * l1 - l2 * l2 + d * d) / (2 * d), out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+          dir.divideScalar(far);
+          // (his elbow goes down and out to its own side)
+          pole.set(s * 0.3, -1, 0.2).transformDirection(camera.matrixWorld); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+          E.copy(A).addScaledVector(dir, along).addScaledVector(pole, out);
+          aim(b('Arm'), b('ForeArm'), cur.subVectors(E, A).normalize().clone());
+          b('ForeArm').getWorldPosition(E); aim(b('ForeArm'), b('Hand'), X.subVectors(T, E).normalize().clone());
+          // the hand turned as theirs is
+          lie(w[0], w[9], w[5], w[17], qa);
+          lie(b('Hand').getWorldPosition(V()), b('HandMiddle1').getWorldPosition(V()), b('HandIndex1').getWorldPosition(V()), b('HandPinky1').getWorldPosition(V()), qb);
+          turn(b('Hand'), qa.multiply(qb.invert()));
+          // and every bone of every finger pointed as theirs points
+          for (const [name, j] of FINGERS) for (let k = 1; k <= 3; k++) { const bone = b('Hand' + name + k), next = b('Hand' + name + (k + 1)); if (bone && next) aim(bone, next, Y.subVectors(w[j[k]], w[j[k - 1]]).normalize().clone()); }
+          if (pass === 0) { const end = b('HandIndex4') ?? b('HandIndex3'); end.getWorldPosition(tip); T.add(w[8]).sub(tip); }
+        }
+        body.visible = true;
+        return true;
+      },
+    };
+  }
+
+  return { make, moves, giant, arm };
 }
 
 /** Someone to look at: a wizard who keeps his face to `eye` and goes through what a player does, by a list, round

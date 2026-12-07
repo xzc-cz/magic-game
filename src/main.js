@@ -33,7 +33,7 @@ import { createNadir } from './nadir.js';
 import { createDoom } from './doom.js';
 import { createDomain } from './domain.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, BOSS_SPELLS, COLOSSUS, KEYS, CODES } from './spells.js';
+import { createSpells, SPELLS, BOSS_SPELLS, HAND_SPELLS, HAND_MOVES, COLOSSUS, KEYS, CODES } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
@@ -343,12 +343,14 @@ const domain = cleave ? createDomain({ air, world, fx, ruin, scene, camera, clea
 const chant = domain && !testing && !q.has('nosound') && !q.has('nomusic') ? createChant({ ctx: () => sound?.ctx }) : null;
 // Which spells the staff carries, and on which keys (the bar), is the player's to choose, and is kept from one visit
 // to the next, by the names the spells go by in the code.
-const keptBar = !capture && !testing && !q.has('versus');
+const keptBar = !capture && !testing && !q.has('versus') && !q.has('hands');
 // (the boss's sandbox keeps a bar of its own, and begins with what is of most use against him)
 const BAR_KEPT = q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
 // (a fight in the meadow, ?versus: the bar is the fight's own few spells, and is not kept)
 if (q.has('versus')) carried = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth'].map((id) => SPELLS.findIndex((sp) => sp.key === id));
+// (Hands, ?sandbox&hands: only what a hand can cast, and not kept)
+else if (q.has('hands') && !q.has('boss')) carried = HAND_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
 else if (q.has('boss')) carried = BOSS_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
 try { const kept = keptBar ? JSON.parse(localStorage.getItem(BAR_KEPT) ?? 'null') : null; if (Array.isArray(kept)) carried = kept.map((id) => SPELLS.findIndex((s) => s.key === id)).filter((i) => i >= 0); } catch { /* nothing kept */ }
 const onBar = (bar) => { spellsBar.set(bar); book?.set(bar); if (keptBar) try { localStorage.setItem(BAR_KEPT, JSON.stringify(bar.map((i) => SPELLS[i].key))); } catch { /* nowhere to keep it */ } };
@@ -373,7 +375,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = !q.has('versus') && staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
-const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus'), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -642,7 +644,9 @@ const resetTip = document.getElementById('reset-tip');
 if (resetTip) resetTip.hidden = Boolean(duel) || !spells || capture || (Boolean(bossHud) && !dev);
 // (and under it, what holds the book of spells open; where there is neither, the frame rate stands in their place)
 const bookTip = document.getElementById('book-tip');
+// (cast by hand the book stays shut, and its line and its key are the page of controls': `handsControls`)
 if (bookTip) bookTip.hidden = Boolean(duel) || !spells || capture || q.has('versus');
+let handsControls = null, handsShutAt = -1e9;
 if (fps.el && (duel || !spells)) fps.el.style.top = '3.6vh';
 const wideQ = new THREE.Quaternion(), wideM = new THREE.Matrix4();
 let boomRoom = 1;
@@ -821,6 +825,53 @@ function gustOn(dt, inp) {
   }
   hop.since = hop.t > 0 ? 0 : hop.since + dt;
 }
+// Hand casting (hands.js): spells cast with a hand held up to the camera. It is the title's Hands, which is the
+// sandbox with ?hands in the address (?hands=fake has no camera, for trying the rest): a camera never comes on by
+// itself anywhere else.
+// From the sandbox's cover it begins: the cover says what it is, and the camera is asked for when they begin.
+const handsFirst = q.has('hands') && q.get('hands') !== 'fake' && q.has('sandbox') && !testing;
+let hands = null, handsComing = false, handArm = null;
+/** Turns it on or off. Turning it on gives a promise of why it could not be (`refused`, `none`, `busy`, `tracker`, `failed`), or of nothing when it is on. */
+function handCasting(on) {
+  if (!on) { handsSaid('left'); hands?.stop(); hands = lab.hands = null; if (spells) spellsBar.select(spells.selected); return; }
+  if (hands || handsComing || !spells || duelling) return Promise.resolve(hands ? null : 'failed');
+  handsComing = true;
+  const asked = performance.now();
+  if (!q.has('plainhand') && wizards?.arm) handArm ??= wizards.arm();
+  return import('./hands.js').then((m) => m.createHands({ camera, spells, cleave, scene, air, first: () => { third = false; }, limb: handArm, cleaveAt: SPELLS.findIndex((sp) => sp.key === 'cleave'), smiteAt: SPELLS.findIndex((sp) => sp.key === 'smite'), blastAt: SPELLS.findIndex((sp) => sp.key === 'explosion'), sunAt: SPELLS.findIndex((sp) => sp.key === 'zenith'), redAt: SPELLS.findIndex((sp) => sp.key === 'vermilion'), fake: q.get('hands') === 'fake', cpu: q.has('handscpu'), cam: q.get('cam') ?? '', log: q.has('handslog') }))
+    .then((h) => { hands = lab.hands = h; return null; }).catch((e) => { console.warn('no hands:', e); return e?.hands ?? 'failed'; })
+    .then((why) => { track('hands_started', { result: why ?? 'on', seconds: secs((performance.now() - asked) / 1000), gpu: why ? null : hands?.gpu }); return why; })
+    .finally(() => { handsComing = false; });
+}
+// What was cast by hand since it was last said. Patch's play page sends what it has heard when its tab goes out of
+// sight or is closed, and what the game says while the tab is closing comes too late to be sent: so it is said as
+// it goes. While the hands are on (`still`): after a minute of them with anything cast or put away in it, or after
+// two minutes of them with nothing; no more than HANDS_STILLS of those a page (Patch keeps 200 events a play). When
+// the page goes out of sight (`hidden`). When the hands are put away or the game is left (`left`), and, last, when
+// the page is left with any of it still unsaid (`left`). Each says only its own span, so that they add up; one with
+// nothing in it is not said; and but for the last, they are a minute apart at least.
+const HANDS_STILLS = 120;
+let handsSaidAt = -1e9, handsStills = 0;
+function handsSaid(why) {
+  if (!hands) return;
+  const now = performance.now();
+  if (why !== 'left' && now - handsSaidAt < 60000) return;
+  if (why === 'still' && handsStills >= HANDS_STILLS) return;
+  const was = hands.sent ?? { seconds: 0, tally: {} }, tally = {};
+  const on = hands.seconds - was.seconds;
+  if (why === 'still' && on < 60) return;
+  for (const k of Object.keys(hands.tally)) tally[k] = hands.tally[k] - (was.tally[k] ?? 0);
+  const any = Object.values(tally).some((n) => n > 0), seconds = secs(on);
+  if (why === 'still' && !any && on < 120) return;
+  if (!seconds && !any) return;
+  if (why === 'still') handsStills++;
+  hands.sent = { seconds: hands.seconds, tally: { ...hands.tally } };
+  handsSaidAt = now;
+  const { put_away, ...cast } = tally;
+  track('hands_ended', { seconds, ...cast, put_away, top_spells: topOf(cast), why });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') handsSaid('hidden'); });
+addEventListener('pagehide', () => handsSaid('left'));
 const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 function tick(dt) {
   dt = Math.min(dt, 1 / 20);
@@ -835,6 +886,11 @@ function tick(dt) {
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   const inp = input.read(dt);
+  hands?.update(dt);
+  if (hands) handsSaid('still');
+  // (Hands: no spell is chosen but by what the hand does)
+  // (cast by hand: the pad's trigger casts nothing, and the book of spells stays shut)
+  if (hands) { if (inp.bookHit && handsControls) setTimeout(handsControls, 0); inp.spell = 0; inp.cast = null; inp.book = inp.bookHit = false; }
   if (deaf) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.sprint = false; inp.cast = null; inp.spell = 0; inp.zoom = 0; inp.duel = null; inp.view = false; inp.book = inp.bookHit = false; }
   if (inp.view && me) third = !third;
   duel?.shape(inp);
@@ -993,7 +1049,8 @@ function tick(dt) {
   world.update(dt, walker.feet, camera, walker.speed);
   staff?.update(dt, walker, camera, world.sunAt?.(camera.position) ?? 1);
   if (me && !duel) {
-    me.body.visible = (third || wide > 0.03) && !doom?.bodyGone;
+    // (Hands: the sun is seen from as far off as ever, but with no figure under it: it is their own hand that holds it)
+    me.body.visible = (third || (wide > 0.03 && !(hands && zenith && farView === zenith.view))) && !doom?.bodyGone;
     if (me.body.visible) {
       // (a spell that is poured is neither gathered nor thrown: his arms are not raised for it)
       const pours = Boolean(SPELLS[spells?.selected ?? 0]?.pour);
@@ -1006,6 +1063,8 @@ function tick(dt) {
       if (smite?.busy) smite.who(walker.feet, me.held.heart(smiteTip), me.held.group.getWorldPosition(smiteGrip));
     }
   }
+  // (Hands: the Spear is in the fist that holds it, and is seen through their own eyes, where his figure is not)
+  { const ph = smite?.phase, fist = ph === 'charge' || ph === 'throw' ? hands?.grip(smiteGrip) : null; if (fist) smite.who(walker.feet, smiteTip.copy(fist), fist, true); }
   // (the other wizard, under the Gaze: stopped where he stands, staggered by each beat, laid flat at the full weight)
   { const a = drill?.at, under = gaze && a && gaze.phase === 'open' && gaze.foot > 1 && Math.hypot(a.x - gaze.ground.x, a.z - gaze.ground.z) < gaze.foot;
     if (!doom?.takes) drill?.update(dt * pace, eyeAt, under ? { beats: gaze.beats, full: gaze.strength > 0.98 } : null); }
@@ -1094,6 +1153,7 @@ function tick(dt) {
   gazeBeats?.drive(gaze, sound ? sound.quiet : true, dt);
   if (doom) dirge?.drive(doom, sound ? sound.quiet : true, dt);
   // (the rim of the spell in hand fills as it is gathered, and stands full while it is poured or held open)
+  if (hands && spells) spellsBar.select(hands.showing ? spells.selected : -1);
   if (spells) { const c = spells.cast; spellsBar.charge(time.phase !== 'idle' ? time.left : c.holding ? c.charge : blast.charge > 0 ? blast.charge : cleave?.charge > 0 ? cleave.charge : gaze?.busy ? gaze.strength : smite?.heat > 0 ? smite.heat : giant?.charge > 0 ? giant.charge : domain?.charge > 0 ? domain.charge : doom?.heat > 0 ? doom.heat : zenith?.heat > 0 ? zenith.heat : nadir?.heat > 0 ? nadir.heat : gather?.heat > 0 ? gather.heat : c.pour || hole.phase === 'open' || twister.phase === 'gather' || twister.phase === 'live' ? 1 : 0); }
   // (the day goes dark red for a blast being gathered, and violet for a singularity)
   // (and the grey of a storm for a whirlwind)
@@ -1170,8 +1230,9 @@ function tick(dt) {
   post.haze(camera, titanSkin?.haze ?? null, titanSkin ? hisAlive * (0.85 + 0.35 * heat) * (1 - 0.5 * Math.max(titanFight?.aura ?? 0, weighK)) : 0, air.uniforms.uNow.value);
   // (in stopped time the eye has all the time it wants to get used to a glare: the blaze over the whole view and the closing of the eye for fire ease off)
   post.heat = Math.min(1, fire.glare * 0.85 + (spells?.glare ?? 0) * 0.6) * (1 - 0.6 * time.on);
+  hands?.late();
   if (grade.shadowEvery > 1 && --shadowIn <= 0) { shadowIn = grade.shadowEvery; renderer.shadowMap.needsUpdate = true; }
-  post.render(scene, camera, free || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gaze?.view.k ?? 0) > 0.03 ? null : staff, SUN);
+  post.render(scene, camera, free || hands || (third && me) || (giant?.view.k ?? 0) > 0.03 || (zenith?.view.k ?? 0) > 0.03 || (nadir?.view.k ?? 0) > 0.03 || (doom?.view.k ?? 0) > 0.03 || (gaze?.view.k ?? 0) > 0.03 ? null : staff, SUN);
   // (Doom: what is said stands over whoever says it, kept inside the view; and its dark)
   if (doom) {
     const b = doom.black, ir = doom.iris;
@@ -1297,8 +1358,13 @@ if (!capture) {
   let padKind = 'xbox';
   const kind = () => (SET.pad === 'ps' || SET.pad === 'xbox' ? SET.pad : padKind);
   const G = (b) => glyph(kind(), b), dot = ' &middot; ';
-  const keysTold = hint.innerHTML;
-  const padTold = () => (duel
+  // (cast by hand, the line of controls has no casting, no changing of spells and no book in it)
+  const handsTold = q.has('hands') && !duel;
+  const keysTold = handsTold ? `WASD move${dot}Shift dashes, hold to sprint${dot}Space jump${dot}Your hand casts<br>P pauses${dot}H hides this` : hint.innerHTML;
+  if (handsTold) hint.innerHTML = keysTold;
+  const padTold = () => (handsTold
+    ? `${G('ls')} moves${dot}${G('rs')} looks${dot}your hand casts<br>${G('south')} jumps${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('start')} pauses`
+    : duel
     ? `${G('ls')} moves${dot}${G('rs')} aims${dot}${G('south')} jumps, again in the air${dot}${G('r2')} dashes, upward with ${G('south')}<br>${G('r1')} tapped is lightning, held is fire${dot}${G('l2')} wards${dot}${G('west')} raises a wall${dot}${G('north')} sets an explosion${dot}hold ${G('l1')} for frost<br>${G('r3')} changes the view${dot}${G('start')} pauses`
     : `${G('ls')} moves${dot}${G('rs')} looks${dot}${G('r2')} casts, hold for more${dot}${G('l1')} ${G('r1')} change spell${dot}${G('book')} opens the book of spells<br>${G('south')} jumps${titan ? ', and in the air dashes up' : ''}${dot}${G('east')} dashes${dot}press ${G('l3')} to sprint, or in the air to drop${dot}${G('r3')} changes the view${dot}${G('start')} pauses`);
   let shownAs = '';
@@ -1307,7 +1373,7 @@ if (!capture) {
     if (as === shownAs) return;
     shownAs = as;
     hint.innerHTML = as === 'keys' ? keysTold : padTold();
-    if (bookTip) { bookTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">Tab</span>' : G('book'); bookTip.querySelector('.w').textContent = 'Spellbook'; }
+    if (bookTip) { bookTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">Tab</span>' : G('book'); bookTip.querySelector('.w').textContent = handsTold ? 'Controls' : 'Spellbook'; }
     if (resetTip) { resetTip.querySelector('.k').innerHTML = as === 'keys' ? '<span class="pb pill">R</span>' : G('north'); resetTip.querySelector('.w').textContent = as === 'keys' ? 'Reset' : 'Hold to reset'; }
     resume.textContent = as === 'keys' ? 'Click to carry on' : 'Press Start to carry on';
     cutSay = as === 'keys' ? 'Drag to cut' : `Hold ${G('r2')}, sweep ${G('rs')}`;
@@ -1332,6 +1398,8 @@ if (!capture) {
   const useDevice = (d) => { if (d !== device) device = d; showDevice(); };
   // (never while another player is being fought: their page goes on, and so must this)
   // (stopped, the menu is over it: to carry on, to see the controls, to change a setting, or to leave)
+  // (Hand casting: the game stopped on its page of controls, straight from play)
+  if (q.has('hands') && !duel) handsControls = () => { if (!menu || !begun || paused || net?.playing || performance.now() - handsShutAt < 400) return; setPaused(true); if (paused) page('controls'); };
   const setPaused = (v) => {
     if (!begun || testing || v === paused || (v && (net?.playing || versusNet?.playing))) return;
     paused = v;
@@ -1355,8 +1423,37 @@ if (!capture) {
     duel.held = false; menuUp = false; deaf = false; duel.deaf = false; if (music) music.on = false; menu?.hide();
   };
   leaveTitle = fromTitle;
+  // Hands, from the cover. Under the cover's words: what Hands is, the move that begins each spell, and where the
+  // camera's picture goes. The tracker is fetched and run once meanwhile (hands.js, warmHands). To begin is to be
+  // asked for the camera: play begins once it is on, and with it refused, missing or in use the cover says so,
+  // and the next click goes back to the menu.
+  const HANDS_OFF = { refused: 'Camera not allowed', none: 'No camera found', busy: 'Camera in use', tracker: 'Hands could not start', failed: 'Camera could not start' };
+  let handsAsking = false, handsWhy = null, handsWhyAt = 0;
+  if (handsFirst) {
+    const el = document.createElement('div'); el.id = 'hands-first';
+    el.innerHTML = '<style>#hands-first{margin:4.4vh 0 0 0.6vh;font-size:1.6vh;letter-spacing:0.2em;text-transform:uppercase;text-shadow:0 0.2vh 1.2vh rgba(10,7,22,0.9)}#hands-first p{margin:0 0 1.8vh;opacity:0.8}#hands-first ul{list-style:none;margin:0 0 2.2vh;padding:0;display:grid;grid-template-columns:max-content max-content;gap:0.9vh 3.4vh}#hands-first li{display:contents}#hands-first b{font-weight:normal;color:#fff6de}#hands-first span{opacity:0.88}#hands-first p.small{font-size:1.3vh;opacity:0.8;margin:0}#title.off #hands-first{display:none}#title.off #begin{animation:none;white-space:nowrap}</style>'
+      + '<p>Cast with a hand held up to your camera</p><ul>' + HAND_SPELLS.map((k) => `<li><b>${HAND_MOVES[k]}</b><span>${SPELLS.find((sp) => sp.key === k)?.name ?? k}</span></li>`).join('') + '</ul>'
+      + '<p class="small">The camera\u2019s picture stays on this computer</p>';
+    document.getElementById('front')?.append(el);
+    document.body.classList.add('waiting');
+    lab.handsWarm = import('./hands.js').then((m) => m.warmHands(undefined, q.has('handscpu'))).catch((e) => { console.warn('hands: not ready', e); return null; });
+  }
+  const handsBegin = (pad) => {
+    if (handsWhy) { if (performance.now() - handsWhyAt > 1000) { const u = new URL(location.href); u.searchParams.delete('sandbox'); u.searchParams.delete('hands'); location.href = u.toString(); } return; }
+    if (handsAsking) return;
+    handsAsking = true; begin.textContent = 'Asking for the camera';
+    handCasting(true).then((why) => {
+      handsAsking = false;
+      if (why) { handsWhy = why; handsWhyAt = performance.now(); title.classList.add('off'); begin.textContent = `${HANDS_OFF[why] ?? HANDS_OFF.failed} \u00b7 click to go back`; return; }
+      // (the mouse can be taken only on a click: one that was long ago, before the browser asked, is asked for again)
+      if (pad || navigator.userActivation?.isActive) start(pad); else begin.textContent = 'Click to begin';
+    });
+  };
+  lab.handsBegin = handsBegin;
   const start = (pad) => {
     if (begun) return;
+    if (handsFirst && !titleOn && !hands) { handsBegin(pad); return; }
+    document.body.classList.remove('waiting');
     if (titled) { fromTitle(); duel.again(rulesKey); duel.forget(); }
     input.hush = true;
     book?.warm(false);
@@ -1378,8 +1475,10 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full' };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large' };
   const SET = { ...AS_MADE };
+  // (Hands: how wide the camera's picture is)
+  const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
   // The mouse's slider: from a tenth of how it was made to three times it, in steps that are finer below it (a
   // mouse that counts many dots to the inch wants far less; few want more). As made stands near its middle.
   const MOUSE = [...Array.from({ length: 19 }, (_, i) => 10 + 5 * i), ...Array.from({ length: 20 }, (_, i) => 110 + 10 * i)];
@@ -1398,6 +1497,7 @@ if (!capture) {
   addEventListener('pagehide', qualitySaid);
   const settle = () => {
     showFps(SET.fps);
+    document.documentElement.style.setProperty('--hands-w', CAMERAS[SET.camera] ?? CAMERAS.large);
     if (!q.has('shake')) feel.shake = SHAKES[SET.shake] ?? 1;
     if (!q.has('flashes')) feel.soft = SET.flashes === 'soft';
     // (the measure of quality: what Settings says; at `auto` the game finds it for itself, and chosen afresh it begins again from all of it)
@@ -1452,6 +1552,12 @@ if (!capture) {
     // (and any badge the match won lights over its end, once the rating has had its say)
     standings?.check(mine ? 4.2 : 1);
   };
+  // Hand casting's page of controls: how to get about, and beside it each spell's moves of the hand, a drawing a stage
+  const HAND_WAYS = { cleave: ['Point', 'Pinch, and draw', 'Let go'], smite: ['Fist by your head', 'Tilt to aim', 'Throw'], explosion: ['Fist at your chest', 'Open your hand'], zenith: ['Open hand by your head', 'Look, and throw'], vermilion: ['Finger under thumb', 'Flick'] };
+  const handsWays = () => `<style>#lobby .ways{position:absolute;left:74vh;top:-6.5vh;display:grid;grid-template-columns:repeat(5,var(--w));gap:0 2.4vh;--w:min(16.4vh,calc(20vw - 19.1vh));text-shadow:0 0.2vh 1.2vh rgba(10,7,22,0.9)}#lobby .way{position:relative}#lobby .way+.way::before{content:'';position:absolute;left:-1.2vh;top:0.4vh;bottom:0;width:0.12vh;min-width:1px;background:linear-gradient(rgba(244,220,166,0),rgba(244,220,166,0.42) 7%,rgba(244,220,166,0.42) 90%,rgba(244,220,166,0))}#lobby .way h3{margin:0 0 1vh;font-weight:normal;font-size:calc(var(--w)*0.105);letter-spacing:0.12em;text-transform:uppercase;color:#f4dca6;white-space:nowrap}#lobby .way figure{margin:0 0 1.2vh}#lobby .way img{display:block;width:var(--w);height:var(--w);object-fit:contain}#lobby .way figcaption{margin-top:0.3vh;min-height:4.3vh;font-size:min(1.7vh,0.95vw);letter-spacing:0.05em;line-height:1.25;opacity:0.92}#lobby .way figcaption b{font-weight:normal;color:#f4dca6;margin-right:0.6em}</style><div class="keys">${(device === 'pad'
+    ? [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('south'), 'Jump'], [G('east'), 'Dash'], [G('l3'), 'Sprint; in the air, drop'], [G('start'), 'Pause']]
+    : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Space', 'Jump'], ['Shift', 'Dash. Held on, sprint'], ['Q', 'Drop, in the air'], ['Your hand', 'Cast'], ['R', 'Reset the meadow'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`
+    + `<div class="ways">${HAND_SPELLS.map((k) => `<div class="way"><h3>${SPELLS.find((sp) => sp.key === k)?.name ?? k}</h3>${(HAND_WAYS[k] ?? []).map((t, i) => `<figure><img src="./hands/move-${k}-${i + 1}.webp" alt=""><figcaption><b>${i + 1}</b>${t}</figcaption></figure>`).join('')}</div>`).join('')}</div>`;
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1460,6 +1566,7 @@ if (!capture) {
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New' },
         { do: 'sandbox', text: 'Sandbox' },
+        { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
         // (the fight in the meadow against a wizard is a trial still: on the title only for whoever is making it)
         dev && { do: 'fight', text: 'New fight' },
         { do: 'friend', text: 'Play a friend', off: !online },
@@ -1483,7 +1590,7 @@ if (!capture) {
     rules: () => ({ title: 'Rules', text: '<p class="small">Which rules a duel is fought by, while they are being tried</p>', lines: [...Object.entries(duel.sets).map(([k, v]) => ({ do: 'pick', rules: k, text: v.name, on: k === rulesKey })), BACK] }),
     controls: () => ({
       title: 'Controls',
-      text: `<div class="keys">${(device === 'pad' ? (duel
+      text: handsTold ? handsWays() : `<div class="keys">${(device === 'pad' ? (duel
         ? [[G('ls'), 'Move'], [G('rs'), 'Aim'], [G('south'), 'Jump, and again in the air'], [G('r2'), `Dash; upward with ${G('south')} held`], [`${G('r1')} tapped`, 'Lightning'], [`${G('r1')} held`, 'Fire, larger the longer'], [G('l2'), 'Ward'], [G('west'), 'Wall of stone'], [G('north'), 'Explosion'], [`${G('l1')} held`, 'Frost'], [G('r3'), 'Change the view'], [G('start'), 'Pause']]
         : [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('l3'), 'Sprint; in the air, drop'], [G('south'), titan ? 'Jump; in the air, dash up' : 'Jump'], [G('east'), titan ? 'Dash' : `Dash; upward with ${G('south')} held`], [G('r2'), 'Cast; hold for more'], ...(COLOSSUS ? [[`${G('r2')}, with the eleventh spell`, 'The Colossus: hold, then let go']] : []), [`${G('l1')} ${G('r1')}`, 'Change spell'], [G('book'), `The book of spells: ${G('ls')} or ${G('dpad')} steps through it, ${G('south')} takes a spell up, ${G('west')} puts it on a key, ${G('east')} shuts it`], ...(titan ? [] : [[`A spell with no key, taken up`, `The wheel of keys asks which key: push ${G('rs')} toward one and press ${G('south')}; ${G('east')} leaves it`]]), [`${G('l2')} or ${G('r2')} held, in the book`, `The wheel of keys: on a spell, push ${G('rs')} toward a key and let go to tie it there`], [`${G('r2')}, then ${G('r2')} held and ${G('rs')}`, 'Cleave: time stops; draw the line, let go to cut'], [G('l2'), 'Cleave: never mind'], ...(gather && hasSpell('gather') ? [[`${G('r2')} held, facing the sun`, 'Gather: let go to drop it']] : []), ...(zenith && hasSpell('zenith') ? [[titan ? `${G('r2')} held, with Zenith` : `${G('r2')} held, the eleventh spell`, 'Zenith: look where, let go to throw']] : []), ...(titan && !dev ? [] : [[`${G('north')}, held`, 'Reset the meadow']]), [G('r3'), 'Change the view'], [G('start'), 'Pause']])
         : duel ? [['W A S D', 'Move'], ['Space', 'Jump, and again in the air'], ['Shift', 'Dash; upward with Space'], ['Left button, tapped', 'Lightning'], ['Left button, held', 'Fire, larger the longer'], ['Right button', 'Ward'], ['F', 'Wall of stone'], ['Q or the wheel', 'Explosion'], ['E, held', 'Frost'], ['V', 'Change the view'], ['P or Esc', 'Pause'], ['M', 'Sound on or off']]
@@ -1499,6 +1606,7 @@ if (!capture) {
         music && { do: 'music', text: 'Music', value: SET.music ? 'on' : 'off' },
         music && !begun && { do: 'piece', text: 'Piece', value: music.pieces.find((p) => p.id === SET.piece)?.name ?? '', off: !SET.music || !SET.sound },
         { do: 'view', text: 'View', value: SET.behind ? 'from behind him' : 'through his eyes' },
+        q.has('hands') && { do: 'camera', text: 'Camera view', value: CAMERAS[SET.camera] ? SET.camera : 'large' },
         { do: 'shake', text: 'Screen shake', value: SHAKES[SET.shake] === undefined ? 'full' : SET.shake },
         { do: 'flashes', text: 'Flashes', value: SET.flashes === 'soft' ? 'soft' : 'full' },
         { do: 'quality', text: 'Quality', value: grade.fixed ? grade.name : GRADES.includes(SET.quality) ? SET.quality : `auto (${grade.name})`, off: grade.fixed },
@@ -1533,7 +1641,7 @@ if (!capture) {
   const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
-    if (!duel) { boutEnds('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
+    if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
     if (net?.playing || warming) net.leave();
     warming = false; seekSay(null);
     begun = false; paused = false; menuUp = false; sound?.dull(false); document.exitPointerLock?.();
@@ -1557,12 +1665,14 @@ if (!capture) {
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'fight') { location.search = '?sandbox&versus'; }
       else if (act === 'bosses') page('bosses');
+      else if (act === 'handmode') { track('mode_chosen', { mode: 'hands' }); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); qualityPicked(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
+      else if (act === 'camera') { const all = Object.keys(CAMERAS); SET.camera = all[(Math.max(0, all.indexOf(SET.camera)) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'shake') { const all = Object.keys(SHAKES); SET.shake = all[(Math.max(0, all.indexOf(SET.shake)) + 1) % all.length]; settle(); menu.draw(); }
       else if (act === 'flashes') { SET.flashes = SET.flashes === 'soft' ? 'full' : 'soft'; settle(); menu.draw(); }
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
@@ -1646,7 +1756,7 @@ if (!capture) {
     if (e.code === 'KeyH') hint.classList.toggle('off');
     if (!begun) { if (titleOn) { if (menu.key(e)) e.preventDefault(); } else if (!['F11', 'F12'].includes(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) start(false); return; }
     // (a menu over the game takes the keys; P carries on as it stopped)
-    if (menu?.shown) { if (e.code === 'KeyP' && !e.repeat) { if (paused) setPaused(false); else if (net?.playing) shut(); } else if (menu.key(e)) e.preventDefault(); return; }
+    if (menu?.shown) { if ((e.code === 'KeyP' || (e.code === 'Tab' && handsControls)) && !e.repeat) { e.preventDefault(); if (e.code === 'Tab') handsShutAt = performance.now(); if (paused) setPaused(false); else if (net?.playing) shut(); } else if (menu.key(e)) e.preventDefault(); return; }
     // (P stops the game; against another player nothing can stop, and it only lets the mouse go and lays the menu over the fight)
     if (e.code === 'KeyP' && !e.repeat) { if (net?.playing) { document.exitPointerLock?.(); if (menu) page('pause'); } else setPaused(!paused); }
     if (e.code === 'KeyV' && me) third = !third;
@@ -1695,7 +1805,7 @@ if (!capture) {
   };
   requestAnimationFrame(padWatch);
   // (with a pad plugged in, they are told it can begin the game too)
-  addEventListener('gamepadconnected', () => { if (!testing) begin.textContent = 'Click, or press any button, to begin'; });
+  addEventListener('gamepadconnected', () => { if (!testing && !handsAsking && !handsWhy) begin.textContent = 'Click, or press any button, to begin'; });
   // Patch may ask for less to be drawn on a PC that struggles: it lowers the pixel ratio the page sees, so the view is fitted again
   window.patch?.addEventListener?.('qualitychange', () => { renderer.setPixelRatio(Math.min(devicePixelRatio, grade.ratio) * grade.scale); fitView(); });
   // ready: the bar is full, and they are asked to begin
@@ -1725,6 +1835,7 @@ if (!capture) {
 }
 lab.reset = resetMeadow; lab.askReset = askReset; lab.fightAgain = fightAgain;
 lab.ready = true;
+if (q.has('hands') && !handsFirst) handCasting(true);
 // for the measuring tools
 window.__block = { ready: true, timings, set() {} };
 // (the measuring tools go straight in)

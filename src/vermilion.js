@@ -64,6 +64,8 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
     set impact(fn) { hooks.impact = fn; },
     /** Whether one that bursts on them leaves the land under them as it was (a wizard, who stands on it). */
     set spare(v) { hooks.spare = Boolean(v); },
+    /** With no wait after the last of them: they are all there again at once (cast by hand, hands.js). */
+    set endless(v) { hooks.endless = Boolean(v); },
     /** How many are left before the wait, and out of how many; how long the wait still is (s), and out of how long. */
     get left() { return left; }, get clip() { return CLIP; }, get wait() { return wait; }, get waits() { return WAIT; },
     get count() { return shots.length; }, get shots() { return shots; },
@@ -72,7 +74,7 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
       if (wait > 0 || gap > 0 || left <= 0 || shots.length >= MOST) return false;
       left--; gap = GAP; rest = REST;
       const last = left === 0;
-      if (last) wait = WAIT;
+      if (last) { if (hooks.endless) left = CLIP; else wait = WAIT; }
       const v = dir.clone().normalize(), mark = hooks.target?.() ?? null;
       // (it goes after them unless the look was well wide of them)
       const lock = Boolean(mark) && (hooks.wide ? hooks.wide(from, v) : v.angleTo(tmp.copy(mark).sub(from))) < LOCK;

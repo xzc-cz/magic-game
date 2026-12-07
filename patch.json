@@ -4,6 +4,9 @@
 	"channel": "public",
 	"files": "dist",
 	"recipe": {
+		"permissions": [
+			"camera"
+		],
 		"test": {
 			"move_keys": [
 				"KeyW"
