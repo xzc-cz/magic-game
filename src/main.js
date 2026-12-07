@@ -1694,7 +1694,7 @@ if (!capture) {
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   if (menu) standings = createStandings({ root: lobby, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
-  lab.standings = standings; onTimeKept = (wait) => standings?.check(wait);
+  lab.standings = standings; onTimeKept = (wait) => standings?.check(wait); standings?.prime();
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {

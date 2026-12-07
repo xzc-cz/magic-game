@@ -5,7 +5,8 @@
 //                                  boards of the quickest wins over the boss, last week's, and last week's of wins.
 // A closed board never changes, so each is read once and its first kept on this device. What you have won is kept on
 // this device too, with the day it was first seen: a badge stays lit (a rating can fall back under a rank's line), and
-// is shown being won once. The first time badges are counted on a device they are kept without being shown.
+// is shown being won once. The first time badges are counted on a device they are kept without being shown, and
+// that is done as the game loads (`prime`), so whatever is won in play after that is shown, Stats opened or not.
 //
 // The medallions are the spells' own (public/ui), or the plain one (ui/medal.webp) with a numeral or an emblem drawn
 // over it in the HUD's line work.
@@ -106,6 +107,18 @@ export function crownCounts(crowns) {
   const by = new Map();
   for (const day of Object.values(crowns?.days ?? {})) for (const id of new Set(Object.values(day))) if (id) by.set(id, (by.get(id) ?? 0) + 1);
   return by;
+}
+
+/**
+ * Counts a signed-in player's badges once on a device that has never counted them, as the game loads, keeping
+ * what they already have without showing it: then a badge won in play is shown even if Stats was never opened.
+ * A device that has counted them already reads nothing.
+ */
+export async function prime(boss, levels) {
+  const p = window.patch, player = await p?.getPlayer?.().catch(() => null);
+  if (!player?.id || read(WON_AT(player.id), null) !== null) return;
+  const [values, crowns] = await Promise.all([p.stats().catch(() => null), crownsOf(levels).catch(() => null)]);
+  if (values) standingOf({ boss, player, values, crowns });
 }
 
 /**

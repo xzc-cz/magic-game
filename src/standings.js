@@ -14,7 +14,7 @@
 // week's board holds its crown while it lasts. Left and right move along the row that
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
-import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon } from './badges.js';
+import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -267,6 +267,8 @@ export function createStandings({ root, boss, levels, level, back, hear = () => 
     hide() { if (!state.shown) return; state.shown = false; el.classList.remove('on'); },
     /** What Patch keeps has changed (a match was kept, a time was posted): read again when next shown. */
     stale() { data.reading = null; data.boards = {}; data.tiers = null; if (state.shown) { read(); drawView(); } },
+    /** As the game loads: badges counted, quietly, on a device that never has (badges.js, `prime`). */
+    prime() { prime(boss, lvls).catch(() => {}); },
     /** After a match or a time is kept: reads what you have again, and lights any badge won by it after `wait` seconds. */
     check(wait = 0.4) { data.wait = wait; data.reading = null; data.boards = {}; data.tiers = null; read(); },
     /** A key (or a pad's, as one): true if it was taken. */
