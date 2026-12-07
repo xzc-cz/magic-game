@@ -14,7 +14,7 @@
 // week's board holds its crown while it lasts. Left and right move along the row that
 // is lit (the tabs, or a board's choices); up and down light another row; Esc goes back. Everything can be clicked.
 // Each board is read from Patch when it is first shown, and again once a match has been kept (`stale`).
-import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime } from './badges.js';
+import { MEDAL_CSS, medal, emblem, rankOf, crownsOf, crownCounts, standingOf, progressOf, wonOf, showWon, prime, shareOf } from './badges.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -129,7 +129,7 @@ const CSS = `
   #standings li .who { display: flex; align-items: center; gap: calc(var(--u) * 1.1); min-width: 0; overflow: visible; }
   #standings li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #standings li .held { flex: none; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); overflow: visible; filter: drop-shadow(0 0 .6vh rgba(255,200,110,.6)); }
-  #standings li .tier { flex: none; font-size: calc(var(--u) * 1.5); font-weight: 700; letter-spacing: .06em; color: var(--gold); opacity: .8; }
+  #standings li .tier { flex: none; font-size: calc(var(--u) * 1.9); font-weight: 700; letter-spacing: .08em; color: var(--gold); opacity: .9; }
   #standings li .crowns { flex: none; display: flex; align-items: center; gap: calc(var(--u) * .3); font-size: calc(var(--u) * 1.5); color: var(--gold); opacity: .7; font-variant-numeric: tabular-nums; }
   #standings li .crowns svg { width: calc(var(--u) * 1.8); height: calc(var(--u) * 1.8); overflow: visible; }
   #standings li.me .who::after { margin-left: 0; }
@@ -234,7 +234,7 @@ export function createStandings({ root, boss, levels, level, back, hear = () => 
   function drawBadges(view) {
     if (data.player === undefined) { view.innerHTML = '<div class="quiet">Reading</div>'; return; }
     if (!data.player || !data.mine?.standing) { view.innerHTML = '<div class="quiet">Sign in and your badges are kept<button class="go at" data-act="signin">Sign in</button></div>'; return; }
-    const one = (b) => `<div class="b${b.won ? '' : ' locked'}">${medal(b, b.won ? '' : 'dim')}<h4>${esc(b.name)}</h4><p>${esc(b.rule)}</p>${b.won ? `<span class="on">${esc(wonOf(b))}</span>` : `<div class="prog"><div class="bar"><i style="width:0" data-w="${b.need ? Math.min(100, (100 * b.have) / b.need).toFixed(1) : 0}%"></i></div><span>${esc(progressOf(b))}</span></div>`}</div>`;
+    const one = (b) => `<div class="b${b.won ? '' : ' locked'}">${medal(b, b.won ? '' : 'dim')}<h4>${esc(b.name)}</h4><p>${esc(b.rule)}</p>${b.won ? `<span class="on">${esc(wonOf(b))}</span>` : `<div class="prog"><div class="bar"><i style="width:0" data-w="${(100 * shareOf(b)).toFixed(1)}%"></i></div><span>${esc(progressOf(b))}</span></div>`}</div>`;
     view.innerHTML = `<div class="badges">${data.mine.standing.sections.map((sec, i) => `<section class="sec in" style="--i:${i}"><h3>${esc(sec.name)}<i>${esc(sec.note)}</i></h3><div class="three">${sec.badges.map(one).join('')}</div></section>`).join('')}</div>`;
     // (the sliders run out to how far along you are)
     requestAnimationFrame(() => { for (const i of view.querySelectorAll('.bar i')) i.style.width = i.dataset.w; });

@@ -53,9 +53,9 @@ export function badgesOf(boss) {
       { key: 'duel-crown', name: 'Duel Crown', rule: 'Most duels won in a week.', emblem: 'duelCrown', crown: 'duel' },
     ] },
     { name: 'Ranks', note: 'the highest your rating has reached', badges: [
-      { key: 'adept', name: 'Adept', rule: 'A rating of 1,000.', num: 'II', stat: 'rating', need: 1000 },
-      { key: 'magus', name: 'Magus', rule: 'A rating of 1,150.', num: 'III', stat: 'rating', need: 1150 },
-      { key: 'archmage', name: 'Archmage', rule: 'A rating of 1,300.', num: 'IV', stat: 'rating', need: 1300 },
+      { key: 'adept', name: 'Adept', rule: 'A rating of 1,000.', num: 'II', stat: 'rating', from: 900, need: 1000 },
+      { key: 'magus', name: 'Magus', rule: 'A rating of 1,150.', num: 'III', stat: 'rating', from: 1000, need: 1150 },
+      { key: 'archmage', name: 'Archmage', rule: 'A rating of 1,300.', num: 'IV', stat: 'rating', from: 1150, need: 1300 },
     ] },
     { name: 'Spells', note: 'throws that landed', badges: [
       { key: 'storm-caller', name: 'Storm Caller', rule: '500 lightning hits.', art: 'lightning', stat: 'spark-hits', need: 500 },
@@ -84,7 +84,7 @@ export const MEDAL_CSS = `
 // Kept on this device.
 const read = (k, or) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? or; } catch { return or; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* nowhere to keep it */ } };
-const CROWNS_AT = 'small-magic.crowns', WON_AT = (id) => `small-magic.badges.${id}`;
+const CROWNS_AT = 'small-magic.crowns', WON_AT = (id) => `small-magic.badges.${id}`, UNSEEN_AT = (id) => `small-magic.unseen.${id}`;
 
 /**
  * Who was first on the boards that have closed: `{ days: { '2026-12-05': { easy: id, ... } }, week: { easy, ..., duel } }`
@@ -109,6 +109,12 @@ export function crownCounts(crowns) {
   return by;
 }
 
+/** Badges won but not yet shown being won (the page was left first), as `standingOf` gives them. */
+function unseenOf(boss, id) {
+  const won = read(WON_AT(id), {}), keys = read(UNSEEN_AT(id), []);
+  return badgesOf(boss).flatMap((s) => s.badges).filter((b) => keys.includes(b.key) && won[b.key]).map((b) => ({ ...b, won: won[b.key], owner: id }));
+}
+
 /**
  * Counts a signed-in player's badges once on a device that has never counted them, as the game loads, keeping
  * what they already have without showing it: then a badge won in play is shown even if Stats was never opened.
@@ -116,14 +122,16 @@ export function crownCounts(crowns) {
  */
 export async function prime(boss, levels) {
   const p = window.patch, player = await p?.getPlayer?.().catch(() => null);
-  if (!player?.id || read(WON_AT(player.id), null) !== null) return;
+  if (!player?.id) return;
+  if (read(WON_AT(player.id), null) !== null) { showWon(unseenOf(boss, player.id), { wait: 1.5 }); return; }
   const [values, crowns] = await Promise.all([p.stats().catch(() => null), crownsOf(levels).catch(() => null)]);
   if (values) standingOf({ boss, player, values, crowns });
 }
 
 /**
  * Your badges as they stand: each of `badgesOf` with `won` (the day, or false), `have`/`need` for how far along, and
- * `count` for crowns. `fresh`: those won since badges were last counted on this device.
+ * `count` for crowns. `fresh`: those won since badges were last counted on this device, and any won before that have
+ * not been shown yet (they stay unseen until their moment has been shown).
  */
 export function standingOf({ boss, player, values = {}, crowns = null, now = Date.now() }) {
   // (the day a badge was won is the player's own, not UTC's)
@@ -138,30 +146,41 @@ export function standingOf({ boss, player, values = {}, crowns = null, now = Dat
     badges: s.badges.map((b) => {
       const have = b.stat ? values[b.stat] ?? 0 : 0, count = b.crown ? counts[b.crown] : 0;
       const met = b.crown ? count > 0 : b.have ? b.have(values) : have >= b.need;
-      if (met && !won[b.key]) { won[b.key] = today; if (!first) fresh.push(b); }
+      if (met && !won[b.key]) { won[b.key] = today; if (!first) fresh.push(b.key); }
       return { ...b, won: won[b.key] ?? false, have, count };
     }),
   }));
   keep(at, won);
+  const unseen = [...new Set([...read(UNSEEN_AT(player.id), []), ...fresh])].filter((k) => won[k]);
+  keep(UNSEEN_AT(player.id), unseen);
   const all = sections.flatMap((s) => s.badges);
-  return { sections, earned: all.filter((b) => b.won).sort((a, b) => (a.won < b.won ? 1 : -1)), total: all.length, fresh: fresh.map((b) => all.find((x) => x.key === b.key)) };
+  return { sections, earned: all.filter((b) => b.won).sort((a, b) => (a.won < b.won ? 1 : -1)), total: all.length, fresh: all.filter((b) => unseen.includes(b.key)).map((b) => ({ ...b, owner: player.id })) };
 }
+/** How far along a badge is, 0 to 1: a rank from the rank before it. */
+export const shareOf = (b) => (b.need ? Math.max(0, Math.min(1, ((b.have ?? 0) - (b.from ?? 0)) / (b.need - (b.from ?? 0)))) : 0);
 /** What a badge still wants, written under its slider. */
 export const progressOf = (b) => (b.need ? `${n(Math.min(b.have, b.need))} / ${n(b.need)}` : 'Not yet');
 /** What is written under a won badge: the day, and for crowns how many this week. */
 export const wonOf = (b) => (b.crown === 'day' && b.count > 1 ? `×${b.count} this week` : dayOf(b.won));
 
 // A badge won: its medallion lights over whatever is on screen, its name and why come up under it, then NEW, and it
-// goes. More than one, one after another. It takes no input, so play goes on under it.
+// goes. Several won at once come up together, side by side. It takes no input, so play goes on under it. A badge
+// stays unseen until its moment has been shown, so a page left first shows it next time (`prime`).
 const WON_CSS = `
   #badge-won { position: fixed; inset: 0; z-index: 60; pointer-events: none; font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; --u: min(1vh, .62vw); animation: bw-out .6s ease 6.4s both; }
-  #badge-won .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(10,7,22,.55), rgba(10,7,22,.9) 78%); animation: bw-fade .9s ease both; }
+  #badge-won .veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, rgba(10,7,22,.8), rgba(10,7,22,.94) 78%); animation: bw-fade .9s ease both; }
   #badge-won .glow { position: absolute; left: 50%; top: 38%; width: calc(var(--u) * 56); height: calc(var(--u) * 56); margin: calc(var(--u) * -28) 0 0 calc(var(--u) * -28); border-radius: 50%; background: radial-gradient(circle, rgba(255,210,130,.32), rgba(255,200,110,0) 62%); animation: bw-fade 1.2s ease .4s both, bw-breathe 3.2s ease-in-out 1.6s infinite; }
   #badge-won .smm { position: absolute; left: 50%; top: 38%; width: calc(var(--u) * 32); margin: calc(var(--u) * -16) 0 0 calc(var(--u) * -16); --num: calc(var(--u) * 9); animation: bw-medal 1.2s cubic-bezier(.2,.7,.2,1) .4s both; }
   #badge-won .name, #badge-won .why, #badge-won .fresh { position: absolute; left: 0; right: 0; text-align: center; text-transform: uppercase; text-shadow: 0 2px 14px rgba(6,4,16,.85); }
   #badge-won .name { top: 62%; font-size: calc(var(--u) * 6.6); letter-spacing: .2em; text-indent: .2em; color: #f1d9a4; animation: bw-rise .6s cubic-bezier(.2,.7,.2,1) 1.3s both; }
   #badge-won .why { top: 73%; font-size: calc(var(--u) * 2.6); letter-spacing: .3em; text-indent: .3em; color: #f6ead0; opacity: .8; animation: bw-rise .6s cubic-bezier(.2,.7,.2,1) 1.7s both; }
   #badge-won .fresh { top: 81%; animation: bw-fade .5s ease 2.3s both; }
+  #badge-won .row { position: absolute; left: 0; right: 0; top: 24%; display: flex; justify-content: center; gap: calc(var(--u) * 5); }
+  #badge-won .row figure { margin: 0; width: calc(var(--u) * 22); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); }
+  #badge-won .row .smm { position: relative; left: auto; top: auto; width: calc(var(--u) * 22); margin: 0; --num: calc(var(--u) * 6.2); }
+  #badge-won .row figure:nth-child(2) .smm { animation-delay: .6s; } #badge-won .row figure:nth-child(3) .smm { animation-delay: .8s; } #badge-won .row figure:nth-child(4) .smm { animation-delay: 1s; }
+  #badge-won .row figcaption { font-size: calc(var(--u) * 2.5); letter-spacing: .22em; text-indent: .22em; text-transform: uppercase; text-align: center; color: #f6ead0; text-shadow: 0 2px 12px rgba(6,4,16,.85); animation: bw-rise .6s cubic-bezier(.2,.7,.2,1) 1.4s both; }
+  #badge-won.many .glow { top: 34%; width: calc(var(--u) * 100); margin-left: calc(var(--u) * -50); background: radial-gradient(closest-side, rgba(255,210,130,.26), rgba(255,200,110,0)); }
   #badge-won .fresh em { display: inline-block; position: relative; padding-left: calc(var(--u) * 3); font-style: normal; font-size: calc(var(--u) * 2.2); letter-spacing: .36em; color: #ffe2a0; text-shadow: 0 0 14px rgba(255,200,110,.55), 0 2px 12px rgba(10,7,22,.9); animation: bw-breathe 3.2s ease-in-out 2.8s infinite; }
   #badge-won .fresh em::before { content: ''; position: absolute; left: 0; top: 50%; width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.1); margin-top: calc(var(--u) * -.7); transform: rotate(45deg); background: #ffe2a0; box-shadow: 0 0 11px 3px rgba(255,200,110,.8); }
   @keyframes bw-fade { from { opacity: 0; } }
@@ -171,19 +190,26 @@ const WON_CSS = `
   @keyframes bw-breathe { 50% { opacity: .55; } }
   ${MEDAL_CSS.replaceAll('.smm', '#badge-won .smm')}
 `;
-const queue = [];
-let showing = false;
-/** Shows badges just won, after `wait` seconds (the match's end has its say first). */
+const queue = [], WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+let showing = null;
+/** Shows badges just won, after `wait` seconds (the match's end has its say first). One already on its way is left. */
 export function showWon(list, { wait = 0 } = {}) {
-  if (!list?.length) return;
-  queue.push(...list);
-  if (!showing) { showing = true; setTimeout(next, wait * 1000); }
+  const had = new Set([...queue, ...(showing ?? [])].map((b) => b.key));
+  for (const b of list ?? []) if (!had.has(b.key)) { queue.push(b); had.add(b.key); }
+  if (!showing && queue.length) { showing = []; setTimeout(next, wait * 1000); }
 }
 function next() {
-  const b = queue.shift();
-  if (!b) { showing = false; return; }
+  // (all that is waiting, together: up to four side by side)
+  const now = queue.splice(0, 4);
+  if (!now.length) { showing = null; return; }
+  showing = now;
+  for (const id of new Set(now.map((b) => b.owner).filter(Boolean))) keep(UNSEEN_AT(id), read(UNSEEN_AT(id), []).filter((k) => !now.some((b) => b.key === k)));
   const el = document.createElement('div'); el.id = 'badge-won';
-  el.innerHTML = `<style>${WON_CSS}</style><div class="veil"></div><div class="glow"></div>${medal(b)}<div class="name">${b.name}</div><div class="why">${b.rule.replace(/\.$/, '')} &middot; ${dayOf(b.won)}</div><div class="fresh"><em>New on your stats</em></div>`;
+  const b = now[0], one = now.length === 1;
+  if (!one) el.className = 'many';
+  el.innerHTML = `<style>${WON_CSS}</style><div class="veil"></div><div class="glow"></div>${one
+    ? `${medal(b)}<div class="name">${b.name}</div><div class="why">${b.rule.replace(/\.$/, '')} &middot; ${dayOf(b.won)}</div>`
+    : `<div class="row">${now.map((x) => `<figure>${medal(x)}<figcaption>${x.name}</figcaption></figure>`).join('')}</div><div class="name">${WORDS[now.length]} badges</div>`}<div class="fresh"><em>New on your stats</em></div>`;
   document.body.appendChild(el);
   setTimeout(() => { el.remove(); next(); }, 7100);
 }
