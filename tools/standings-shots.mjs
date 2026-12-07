@@ -35,7 +35,7 @@ try {
   const settled = async () => { await p.waitForFunction(() => !/Reading/.test(document.querySelector('#standings .view')?.textContent ?? 'Reading'), null, { timeout: 15000 }); await sleep(1200); };
   const tab = (name) => p.evaluate((n) => [...document.querySelectorAll('#standings button.t')].find((b) => b.textContent.trim() === n)?.click(), name);
   await settled(); await p.screenshot({ path: resolve(out, '1-you.png') });
-  for (const [file, clicks] of [['2-ranked', ['Ranked']], ['3-wins', ['Wins']], ['4-wins-week', ['This week']], ['5-boss-today', ['Hyperion', 'Easy', 'Today']], ['6-boss-week', ['This week']], ['7-boss-all', ['All time']], ['8-boss-normal', ['Normal']], ['9-boss-hard', ['Hard']]]) {
+  for (const [file, clicks] of [['1b-badges', ['Badges']], ['2-ranked', ['Ranked']], ['3-wins', ['Wins']], ['4-wins-week', ['This week']], ['5-boss-today', ['Hyperion', 'Easy', 'Today']], ['6-boss-week', ['This week']], ['7-boss-all', ['All time']], ['8-boss-normal', ['Normal']], ['9-boss-hard', ['Hard']]]) {
     for (const c of clicks) await tab(c);
     await settled(); await p.screenshot({ path: resolve(out, `${file}.png`) });
     console.log(file, (await p.evaluate(() => document.querySelector('#standings .view').innerText.replace(/\s+/g, ' '))).slice(0, 140));

@@ -64,7 +64,8 @@ import { createVermilion } from './vermilion.js';
 import { createNet } from './net.js';
 import { createMenu } from './menu.js';
 import { createBossSelect } from './boss-select.js';
-import { createStandings, timeOf } from './standings.js';
+import { createStandings, timeOf, rankMoved } from './standings.js';
+import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
 import { glyph, kindOf, padNow, KINDS } from './pads.js';
@@ -674,17 +675,17 @@ function keepTime(l, t) {
   if (!p?.score || !(v > 0)) return;
   Promise.all(['', '-week', '-day'].map((w) => p.score(`boss-${l}${w}`, v)))
     .then(async ([best]) => {
-      onTimeKept?.();
+      onTimeKept?.(WON.time + 3.5);
       // (what is written under the time, once Patch has it: a best of all yours, or your best, and where today's board
       // has this one. A board's page can be some seconds old, so the place is counted from it, leaving you out of it)
       const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
       const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
       if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
-      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>`;
+      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Crown held until someone beats it</span></span>` : ''}`;
     })
     .catch(() => { /* a guest, or Patch away: what the device keeps is said */ });
 }
-/** Told when a time has been kept by Patch, so that the Stats page reads again. */
+/** Told when a time has been kept by Patch (with how long until its end has had its say), so the Stats page reads again. */
 let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -1442,9 +1443,14 @@ if (!capture) {
   // shows has changed. The scorekeeper's word that a match was kept also says your rating as it moved, said under who won.
   let standings = null;
   onKept = (m, room) => {
-    lab.kept = m; standings?.stale();
+    lab.kept = m;
     const mine = m?.rated?.[room?.me?.id];
-    if (mine && duel && ['over', 'done'].includes(duel.game.phase)) duel.game.rated = { value: mine[0], change: mine[1] };
+    if (mine && duel && ['over', 'done'].includes(duel.game.phase)) {
+      const game = duel.game, rated = game.rated = { value: mine[0], change: mine[1] };
+      rankMoved(mine[0] - mine[1], mine[0]).then((k) => { if (k && game.rated === rated) game.ranked = k; });
+    }
+    // (and any badge the match won lights over its end, once the rating has had its say)
+    standings?.check(mine ? 4.2 : 1);
   };
   const pages = {
     // (the bosses: a page of cards, that draws itself)
@@ -1578,7 +1584,7 @@ if (!capture) {
   if (menu) bossSelect = createBossSelect({ root: lobby, bosses: BOSSES, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, fight: (b, l = level) => { try { localStorage.setItem(LEVEL_KEPT, l); } catch { /* nowhere to keep it */ } track('mode_chosen', { mode: 'boss' }); location.search = `?sandbox&boss&level=${l}`; }, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what === 'no' ? 'back' : what }) });
   lab.bossSelect = bossSelect;
   if (menu) standings = createStandings({ root: lobby, boss: BOSS.name, levels: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, back: () => page('main'), hear: (what) => sound?.cue('menu', { set: SET.menu, what: what === 'choose' ? 'start' : what }) });
-  lab.standings = standings; onTimeKept = () => standings?.stale();
+  lab.standings = standings; onTimeKept = (wait) => standings?.check(wait);
   showDevice();
   // (what the menu shows follows what is going on with the other player)
   const draw = () => {

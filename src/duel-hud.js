@@ -122,6 +122,11 @@ const CSS = `
   #duel .rated small { font-size: clamp(11px, 1.6vh, 18px); letter-spacing: .34em; text-transform: uppercase; color: #f1d9a4; opacity: .75; }
   #duel .rated b { font-weight: 400; font-size: clamp(30px, 5.6vh, 66px); font-variant-numeric: tabular-nums; background: linear-gradient(180deg, #fff8dc 0%, #f3d58c 40%, #c99a45 78%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 8px rgba(6,4,16,.8)); }
   #duel .rated em { font-style: normal; font-size: clamp(18px, 3vh, 36px); font-variant-numeric: tabular-nums; color: #8fe39a; text-shadow: 0 0 18px rgba(120,230,140,.45), 0 2px 10px rgba(6,4,16,.9); }
+  /* (and under it, once it has counted: where that puts you on the Ranked board, and how many places it moved you) */
+  #duel .rated.ranked { top: calc(27% + clamp(28px, 5.4vh, 64px) * 3.1); }
+  #duel .rated.ranked b { font-size: clamp(22px, 4.1vh, 48px); }
+  #duel .rated.ranked em { font-size: clamp(14px, 2.3vh, 28px); opacity: 0; transition: opacity .4s ease .7s; }
+  #duel .rated.ranked.on em { opacity: 1; }
   #duel .rated em.down { color: #ff8f7a; text-shadow: 0 0 18px rgba(255,120,100,.4), 0 2px 10px rgba(6,4,16,.9); }
   body.shot #duel { display: none; }
   #duel .aim { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -224,11 +229,12 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
   <div class="said"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
+  <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
   <div class="aim"><svg viewBox="0 0 96 96">${[45, 135, 225, 315].map(tick).join('')}<circle cx="48" cy="48" r="20"/></svg><div class="dot"></div></div>
   <div class="soon">${LIST.map(nearOf).join('')}</div>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
-  const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
+  const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
   const rated = { of: null, t: 0 };
 
   // --- the spells ---
@@ -477,6 +483,9 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       if (r && rated.of !== r) { rated.of = r; rated.t = 0; el.ratedBy.textContent = `${r.change >= 0 ? '+' : '−'}${Math.abs(Math.round(r.change))}`; el.ratedBy.classList.toggle('down', r.change < 0); }
       if (r) { rated.t = Math.min(1, rated.t + dt / 1.1); const e = 1 - (1 - rated.t) ** 3; el.ratedN.textContent = Math.round(r.value - r.change * (1 - e)).toLocaleString('en'); }
       el.rated.classList.toggle('on', Boolean(r));
+      const k = r && rated.t >= 1 && game.ranked ? game.ranked : null;
+      if (k && el.ranked.dataset.of !== `${k.rank}:${k.by}`) { el.ranked.dataset.of = `${k.rank}:${k.by}`; el.rankedN.textContent = `#${k.rank.toLocaleString('en')}`; el.rankedBy.textContent = k.by > 0 ? `up ${k.by}` : k.by < 0 ? `down ${-k.by}` : ''; el.rankedBy.classList.toggle('down', k.by < 0); }
+      el.ranked.classList.toggle('on', Boolean(k));
       el.struck.style.opacity = game.hurt * 0.8; el.chill.style.opacity = you.chilled > 0 ? 0.7 : 0;
       drawSpells(dt, you);
       drawMark(dt, biting);

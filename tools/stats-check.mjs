@@ -91,7 +91,7 @@ try {
   const ra = rated.all.find((r) => r[1] > 0), rb = rated.all.find((r) => r[1] < 0);
   check("A's rating went up as much as B's went down", Boolean(ra && rb && ra[1] === -rb[1] && rated.mine?.[1] === ra[1]), JSON.stringify(rated.all));
   check('the match end shows the rating, and how far it moved', await until(A, () => document.querySelector('#duel .rated.on em')?.textContent.startsWith('+'), 8000), await A.f.evaluate(() => document.querySelector('#duel .rated')?.textContent ?? ''));
-  if (await until(A, () => window.lab.duel.game.phase === 'done', 6000)) { await sleep(1400); await A.p.screenshot({ path: resolve(out, 'rated.png') }); }
+  if (await until(A, () => window.lab.duel.game.phase === 'done', 6000)) { await sleep(2600); await A.p.screenshot({ path: resolve(out, 'rated.png') }); }
   // (a board can be 15 seconds behind)
   let after = before;
   for (let k = 0; k < 10 && after.matches === before.matches; k++) {
@@ -128,7 +128,7 @@ try {
   for (let k = 0; k < 10 && !times['boss-easy-day']; k++) { await sleep(800); times = await D.f.evaluate(async () => window.patch.stats()); }
   check('the time is kept for today, this week and all time', times['boss-easy'] <= 83.4 && times['boss-easy-week'] <= 83.4 && times['boss-easy-day'] <= 83.4, JSON.stringify(Object.fromEntries(Object.entries(times).filter(([k]) => k.startsWith('boss')))));
   check("the win says what Patch made of it: a best, and today's place", await until(D, () => /#\d+ today/.test(document.querySelector('#duel .took')?.textContent ?? ''), 25000), await D.f.evaluate(() => document.querySelector('#duel .took')?.textContent ?? ''));
-  await sleep(800); await D.p.screenshot({ path: resolve(out, 'boss-win.png') });
+  await sleep(2800); await D.p.screenshot({ path: resolve(out, 'boss-win.png') });
   await D.p.context().close();
   // ...and on the boss's boards, at the title
   const E = await open(T1);

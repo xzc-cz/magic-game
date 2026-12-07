@@ -2,6 +2,7 @@
 
 - The Gaze's medallion (`ui/gaze.webp`) and Zeus's Spear's (`ui/smite.webp`): painted with an image model (Nano Banana Pro) from three of the others.
 - Constellation's medallion (`ui/constellation.webp`) and Vermilion's (`ui/vermilion.webp`): painted with an image model (GPT Image 2.6) from three of the others.
+- The plain medallion of the badges (`ui/medal.webp`): the ninth medallion's rim, with its middle painted over in code; the numerals and emblems on it are drawn in code by Patch.
 
 Code MIT. The world and everything in it is made in code by Patch.
 
