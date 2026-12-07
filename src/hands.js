@@ -44,7 +44,9 @@ export function read(lm, was, shape = lm, keep = 0.6) {
   // (how it is tilted, by the line from its wrist to its middle knuckle: leaned to a side as the mirror shows it,
   // and tipped forward, toward the camera. In radians; upright is neither)
   const ux = shape[9].x - shape[0].x, uy = shape[9].y - shape[0].y, uz = (shape[9].z ?? 0) - (shape[0].z ?? 0);
-  return { doing, nip, gap, straight, mid: far(shape[4], shape[12]) / size, lean: Math.atan2(-ux, -uy), tip: Math.atan2(-uz, Math.hypot(ux, uy)), span: Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y), at: [1 - tx, ty], palm: [1 - palm[0], palm[1]] };
+  // (two fingers: the first and the middle held out straight, the other two folded away. One finger is pointing, three an open hand)
+  const two = out[0] && out[1] && folded[2] && folded[3] && !pinch;
+  return { doing, two, nip, gap, straight, mid: far(shape[4], shape[12]) / size, lean: Math.atan2(-ux, -uy), tip: Math.atan2(-uz, Math.hypot(ux, uy)), span: Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y), at: [1 - tx, ty], palm: [1 - palm[0], palm[1]] };
 }
 
 // ---- the tracker, made ready before it is needed ----
@@ -83,7 +85,7 @@ export function warmHands(base = './hands/', cpu = false) {
   return mine;
 }
 
-export async function createHands({ camera, spells, cleave, scene = null, air = null, first = null, limb = null, base = './hands/', fake = false, cpu = false, cam = '', cleaveAt = 8, smiteAt = -1, blastAt = -1, sunAt = -1, redAt = -1, log = false }) {
+export async function createHands({ camera, spells, cleave, scene = null, air = null, first = null, limb = null, base = './hands/', fake = false, cpu = false, cam = '', cleaveAt = 8, smiteAt = -1, blastAt = -1, sunAt = -1, redAt = -1, gazeAt = -1, gaze = null, walker = null, ground = null, behind = null, log = false }) {
   // ---- the picture in the corner: what the camera sees, mirrored, with the hand drawn on it ----
   // It is large, for someone watching to see whose hand does what: over a third of the screen's width, in the bottom
   // left, where the wizard's right arm does not come up. `cam` can say `small` (a corner picture, with what the
@@ -112,10 +114,10 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   let tracker = null, video = null, finder = null, stream = null, gpu = null;
   // (for the game's numbers, said by main.js when the hands are put away: what was cast by hand, how many begun were
   // put away instead, and how long they were on (s, while the game ran: a hidden page's time is not in it))
-  const tally = { cleave: 0, smite: 0, explosion: 0, zenith: 0, vermilion: 0, put_away: 0 };
+  const tally = { cleave: 0, smite: 0, explosion: 0, zenith: 0, vermilion: 0, gaze: 0, put_away: 0 };
   let onFor = 0, ranAt = 0;
   // (under each spell on the bar, the move that begins it)
-  const MOVES = { [cleaveAt]: 'Point', [smiteAt]: 'Fist up', [blastAt]: 'Fist low', [sunAt]: 'Open hand up', [redAt]: 'Flick' };
+  const MOVES = { [cleaveAt]: 'Point', [smiteAt]: 'Fist up', [blastAt]: 'Fist low', [sunAt]: 'Open hand up', [redAt]: 'Flick', [gazeAt]: 'Two fingers' };
   const moves = (on) => { document.querySelectorAll('#spells .row .spell').forEach((it, slot) => { const m = on ? MOVES[spells.bar?.[slot]] : null; if (m) it.dataset.move = m; else delete it.dataset.move; }); };
   moves(true);
   const gone = () => { view.remove(); word.remove(); hush.remove(); moves(false); };
@@ -192,7 +194,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     // (and how fast it is going down the picture, of that: a throw goes down it, a fist raised goes up)
     hand.fall = hand.quick > 0 ? (r.palm[1] - rawPalm[1]) / (body?.h ?? 0.2) / since : 0; hand.takes = (hand.takes ?? 0) + 1;
     rawPalm = [r.palm[0], r.palm[1]]; hand.span = r.span ?? hand.span ?? 0; hand.raw = r.doing;
-    hand.lean = r.lean ?? 0; hand.tip = r.tip ?? 0;
+    hand.lean = r.lean ?? 0; hand.tip = r.tip ?? 0; hand.two = Boolean(r.two);
     // (a flick: the middle finger curled, its tip by the thumb's, and two of the other three fingers not folded
     // away, is one drawn back; seen so twice, and the finger then straight and well off the thumb within a third
     // of a second, it is flicked)
@@ -334,7 +336,8 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
       gripped = true;
     }
     if (!scene) return;
-    if (!shape || !hand.seen) { rig.visible = false; shown = false; limb?.hide(); return; }
+    // (the Gaze is cast from behind him, well up in the air: no hand of theirs is before the eye then)
+    if (!shape || !hand.seen || stare.step !== 'idle' || stare.falling) { rig.visible = false; shown = false; limb?.hide(); return; }
     camera.updateMatrixWorld(); rig.matrix.copy(camera.matrixWorld); rig.matrixWorldNeedsUpdate = true;
     // (where the brush is on the view: the fingertip, or between finger and thumb as they close, is put on that line of sight)
     const half = (camera.fov * Math.PI) / 360, wide = Math.atan(Math.tan(half) * camera.aspect), k = 0.5 * hand.nip;
@@ -419,6 +422,71 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     say(c >= 1 ? 'Open your hand' : 'Hold, then open your hand');
   };
 
+  // ---- the Gaze: two fingers held up lift him, the hand moved aims it, a fist bears down ----
+  // Two fingers held up a moment (the first and the middle, as one says "I am watching you"): he rises and hangs in
+  // the air, seen from behind, the Gaze's mark out on the ground before him. The hand moved, two fingers or open,
+  // moves the mark: to a side with it, further off as it is raised and nearer as it is lowered, from where the hand
+  // was when it began. Closed to a fist, the eyes open over the mark and bear down for as long as the fist is held.
+  // Opened again they shut, and he hangs there still, to aim again. The hand let down, or gone from the picture,
+  // and he comes down. No other spell begins with two fingers, so it is told from them by the hand's shape alone.
+  // `wait`: two fingers held so long, before it begins (s). `leap`, `rise`: how high over where he stood he hangs
+  // (m), and how long he takes to get there (s). `tip`: how far the view is tipped down at the ground as he rises
+  // (rad). `side`, `near`, `far`: where the mark can lie before him (m). `reach`: how much of the hand's room,
+  // across and up, takes the mark all the way. `back`: the mark stays where it was this long before the hand began
+  // to close (ms), the closing being what moves the middle of it. `none`: a hand that is neither held out nor a
+  // fist for so long is let down (s).
+  const GAZE = { wait: 0.4, leap: 14, rise: 0.7, tip: 0.4, side: 26, near: 14, far: 50, reach: [0.42, 0.31], back: 200, none: 1.2 };
+  const stare = { step: 'idle', t: 0, up: 0, from: 0, k: 0, over: 0, view: 0, zero: null, kept: false, tu: 0, tv: 0, u: 0, v: 0, slack: 0, none: 0, pitch: 0, spell: null, falling: false, cast: false, why: '', was: [] };
+  const gF = new THREE.Vector3(), gR = new THREE.Vector3(), gTo = new THREE.Vector3();
+  const hang = () => { walker.aloft = stare.from + GAZE.leap * (1 - (1 - stare.k) ** 3) + stare.over + 0.07 * Math.sin(performance.now() / 770); };
+  const letDown = (why) => {
+    if (stare.step === 'crush') spells.release();
+    if (!stare.cast) tally.put_away++;
+    spells.aimAt(null); walker.aloft = null; walker.pitch = stare.pitch; stare.step = 'idle';
+    // (and the spell that was in hand before it is in hand again: the Gaze's mark does not lie about the meadow after)
+    if (spells.selected === gazeAt && stare.spell != null && stare.spell !== gazeAt) spells.select(stare.spell); stare.falling = true; stare.why = why; say('Put away');
+  };
+  const gazing = (dt) => {
+    // (held out: two fingers, or the whole hand open; either aims it)
+    const now = performance.now(), g = hand.seen ? hand.doing : 'none', fist = g === 'fist', open = hand.seen && !fist && (g === 'open' || hand.two);
+    stare.t += dt; stare.none = open || fist ? 0 : stare.none + dt;
+    if (stare.step === 'aim') {
+      // (where the hand held out is, from where it was when it began; taken up again after a fist, from where the mark is)
+      if (open) {
+        if (!stare.zero || stare.kept) { stare.zero = [hand.pu - stare.tu * GAZE.reach[0], hand.pv - stare.tv * GAZE.reach[1]]; stare.kept = false; stare.was.length = 0; }
+        stare.tu = THREE.MathUtils.clamp((hand.pu - stare.zero[0]) / GAZE.reach[0], -1, 1); stare.tv = THREE.MathUtils.clamp((hand.pv - stare.zero[1]) / GAZE.reach[1], -1, 1);
+        stare.was.push([now, stare.tu, stare.tv]); while (stare.was.length > 1 && now - stare.was[0][0] > 400) stare.was.shift();
+      } else if (!stare.kept) {
+        let w = stare.was[0]; for (const q of stare.was) if (now - q[0] >= GAZE.back) w = q;
+        if (w) { stare.tu = w[1]; stare.tv = w[2]; }
+        stare.kept = true;
+      }
+      // (heavy on a hand held still, light on one that is moving)
+      { const d = Math.hypot(stare.tu - stare.u, stare.tv - stare.v), k = Math.min(1, dt * (2.2 + 22 * Math.min(1, d * 2.2) ** 1.5)); stare.u += (stare.tu - stare.u) * k; stare.v += (stare.tv - stare.v) * k; }
+      // (he rises, and the view tips down at the ground as he does; after that it is turned as they turn it)
+      if (stare.k < 1) walker.pitch += (GAZE.tip - walker.pitch) * Math.min(1, dt * 5);
+      stare.k = Math.min(1, stare.k + dt / GAZE.rise); stare.over *= Math.exp(-dt * 3); hang();
+      if (!hand.seen || stare.none > GAZE.none) { letDown('let down'); return; }
+      if (spells.selected !== gazeAt) spells.select(gazeAt);
+      // (a place on the ground before him, and the staff pointed at it from where the eye is)
+      camera.updateMatrixWorld(); camera.getWorldDirection(gF); gF.y = 0; gF.normalize(); gR.crossVectors(gF, camera.up).normalize();
+      const w = walker.feet, side = GAZE.side * stare.u, dist = (GAZE.near + GAZE.far) / 2 + ((GAZE.far - GAZE.near) / 2) * stare.v, x = w.x + gF.x * dist + gR.x * side, z = w.z + gF.z * dist + gR.z * side;
+      spells.aimAt(gTo.set(x, ground ? ground(x, z) : w.y, z).sub(camera.position).normalize());
+      if (fist && gaze.marking && stare.t > 0.6) { tally.gaze++; stare.cast = true; spells.press(); stare.step = 'crush'; stare.t = 0; stare.slack = 0; say('Open your hand to stop'); }
+      else say('Move your hand to aim, then make a fist');
+    } else if (stare.step === 'crush') {
+      // (for as long as the fist is held, which can only be so long: the game shuts them itself then)
+      stare.slack = fist ? 0 : stare.slack + dt;
+      if (stare.slack > 0.2 || (stare.t > 0.4 && gaze.phase !== 'open')) { spells.release(); stare.over = walker.feet.y - (stare.from + GAZE.leap); stare.step = 'after'; stare.t = 0; }
+    } else {
+      // (let go: he hangs where he is. The hand open, and it is aimed again from the air; let down, and he comes down)
+      stare.over *= Math.exp(-dt * 3); hang();
+      if (open) { stare.step = 'aim'; stare.t = 0; }
+      else if (!fist && stare.t > 0.5 && (!hand.seen || stare.none > 0.3)) letDown('let down');
+      else say('Open your hand to aim again, or lower it');
+    }
+  };
+
   // ---- what the hand does to the game: the Cleave, the Spear and the Explosion ----
   let tap = 0, away = 0, spent = false, cutNext = false, fistSpent = false, sunSpent = false, sunUp = 0, flicked = 0, shownAt = -1e9;
   const drive = (dt) => {
@@ -428,6 +496,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     // (a thrown Spear has left: what is aimed is where they look again)
     if (spear.aiming && !spear.held && performance.now() - spear.letAt > 150) { spells.aimAt(null); spear.aiming = false; }
     // (a tap, as the Cleave's brush is taken out by one: pressed, and let go two frames on)
+    if (stare.step !== 'idle') { gazing(dt); return; }
     if (tap > 0) { tap--; if (tap === 0) spells.release(); return; }
     if (spear.held) { throwing(dt); return; }
     if (burst.held) { gathering(dt); return; }
@@ -461,6 +530,12 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
       if (sunUp > 0.4) { if (spells.selected !== sunAt) spells.select(sunAt); spells.press(); spear.held = true; spear.sun = true; sunUp = 0; spear.falls = 0; spear.was.length = 0; spear.base = hand.span || 0; spear.top = hand.pv; spear.slack = 0; spear.fastAt = -1e9; spear.why = ''; say('Look where it goes, then throw'); }
       return;
     }
+    // (the Gaze: two fingers held up a moment, with nothing else in hand)
+    if (hand.seen && hand.two && g !== 'point' && g !== 'pinch' && gazeAt >= 0 && gaze && walker && !gaze.busy) {
+      stare.up += dt;
+      if (stare.up > GAZE.wait) { Object.assign(stare, { step: 'aim', t: 0, up: 0, from: walker.feet.y, k: 0, over: 0, zero: null, kept: false, tu: 0, tv: 0, u: 0, v: 0, slack: 0, none: 0, pitch: walker.pitch, spell: spells.selected, falling: false, cast: false, why: '' }); if (spells.selected !== gazeAt) spells.select(gazeAt); stare.was.length = 0; say('Move your hand to aim, then make a fist'); }
+      return;
+    } else stare.up = 0;
     // (the Explosion: a fist held still before the chest a moment. After any fist's spell, not until the fist has been undone)
     if (g !== 'fist') fistSpent = false;
     if (g === 'fist' && hand.pv < BLAST.low && !fistSpent && blastAt >= 0 && (hand.quick ?? 0) < BLAST.still) {
@@ -471,11 +546,11 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     // (after a cut the brush does not come out again until the hand has stopped pointing: or time would stop again at once)
     if (g !== 'point' && g !== 'pinch') spent = false;
     if (g === 'point' && !spent && !hand.cocked) { if (spells.selected !== cleaveAt) spells.select(cleaveAt); spells.press(); tap = 2; away = 0; }
-    else say(g === 'none' ? 'Hold a hand up' : hand.cocked && redAt >= 0 ? 'Flick' : redAt >= 0 ? 'Point, fist, open hand or flick' : sunAt >= 0 ? 'Point: cut. Fist up: spear. Fist low: explosion. Open hand up: sun' : blastAt >= 0 ? 'Point: cut. Fist up: spear. Fist low: explosion' : smiteAt >= 0 ? 'Point to cut. Raise a fist for the spear' : 'Point to bring out the cut');
+    else say(g === 'none' ? 'Hold a hand up' : hand.cocked && redAt >= 0 ? 'Flick' : redAt >= 0 ? (gazeAt >= 0 ? 'Point, two fingers, fist, open hand or flick' : 'Point, fist, open hand or flick') : sunAt >= 0 ? 'Point: cut. Fist up: spear. Fist low: explosion. Open hand up: sun' : blastAt >= 0 ? 'Point: cut. Fist up: spear. Fist low: explosion' : smiteAt >= 0 ? 'Point to cut. Raise a fist for the spear' : 'Point to bring out the cut');
   };
 
   return {
-    hand, limb, spear, burst, tally,
+    hand, limb, spear, burst, stare, tally,
     /** Whether the tracker runs on the graphics card (null with no camera, as ?hands=fake has it). */
     gpu,
     /** How long the hands have been on (s). */
@@ -502,14 +577,18 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
       { const gone = performance.now() - lastTake; if (hand.seen && !forced && !held && cleave?.phase === 'draw' && gone > 60 && gone < 220) { goal.u = THREE.MathUtils.clamp(goal.u + vel[0] * dt, -1, 1); goal.v = THREE.MathUtils.clamp(goal.v + vel[1] * dt, -1, 1); } }
       if (hand.seen) for (const k of ['u', 'v', 'pu', 'pv']) { const d = goal[k] - hand[k]; hand[k] += d * (1 - Math.exp(-dt * 32 * (1 + 6 * Math.abs(d)))); }
       // (this is played through their own eyes only, with their own hand where the staff was)
-      first?.();
+      // (but for the Gaze, which is cast from behind him, up in the air, and until he has come down from it)
+      if (stare.falling && (walker?.grounded ?? true)) stare.falling = false;
+      if (stare.step !== 'idle' || stare.falling) behind?.(); else first?.();
       drive(dt);
-      if (spear.held || burst.held || tap > 0 || (cleave?.phase ?? 'idle') !== 'idle') shownAt = performance.now();
+      // (while it is aimed, the Gaze's own view: the eye drawn back behind him and a little up)
+      { const want = stare.step === 'aim' || stare.step === 'after' ? 1 : 0; stare.view += (want - stare.view) * Math.min(1, dt * (want > stare.view ? 3.2 : 1.6)); if (gaze && stare.view > 0.01) gaze.view.k = Math.max(gaze.view.k, stare.view); }
+      if (spear.held || burst.held || tap > 0 || stare.step !== 'idle' || (cleave?.phase ?? 'idle') !== 'idle') shownAt = performance.now();
       draw();
     },
     /** Their hand put where it is for this frame's eye: called when the eye has been placed, just before the picture is made. */
     late() { pose(); },
     /** Put away: the camera let go, and nothing of it left on the page or in the meadow. */
-    stop() { spells.byHand = false; if (burst.held) { spells.broken(0); burst.held = false; } if (spear.aiming) { spells.aimAt(null); spear.aiming = false; } if (spear.held) { spells.broken(0); spear.held = false; } if (cleave?.phase === 'aim' || cleave?.phase === 'draw') cleave.cancel(); stream?.getTracks().forEach((t) => t.stop()); if (video) video.srcObject = null; try { tracker?.close(); finder?.close(); } catch { /* gone already */ } gone(); rig.removeFromParent(); limb?.hide(); },
+    stop() { spells.byHand = false; if (stare.step !== 'idle') { letDown('stopped'); stare.falling = false; } if (burst.held) { spells.broken(0); burst.held = false; } if (spear.aiming) { spells.aimAt(null); spear.aiming = false; } if (spear.held) { spells.broken(0); spear.held = false; } if (cleave?.phase === 'aim' || cleave?.phase === 'draw') cleave.cancel(); stream?.getTracks().forEach((t) => t.stop()); if (video) video.srcObject = null; try { tracker?.close(); finder?.close(); } catch { /* gone already */ } gone(); rig.removeFromParent(); limb?.hide(); },
   };
 }

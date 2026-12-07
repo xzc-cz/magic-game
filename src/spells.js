@@ -32,9 +32,9 @@ export const BOSS = new URLSearchParams(location.search).has('boss');
 export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 /** The spells of the boss fight: there are no others there, and the book of spells is for which key each is on. */
 /** Hands (the title's own mode, ?sandbox&hands): the spells a hand held up to the camera can cast (hands.js). */
-export const HAND_SPELLS = ['cleave', 'smite', 'explosion', 'zenith', 'vermilion'];
+export const HAND_SPELLS = ['cleave', 'smite', 'explosion', 'zenith', 'vermilion', 'gaze'];
 /** The move of the hand that begins each of them. */
-export const HAND_MOVES = { cleave: 'Point', smite: 'Fist up', explosion: 'Fist low', zenith: 'Open hand up', vermilion: 'Flick' };
+export const HAND_MOVES = { cleave: 'Point', smite: 'Fist up', explosion: 'Fist low', zenith: 'Open hand up', vermilion: 'Flick', gaze: 'Two fingers' };
 export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
 // The bank: every spell there is. The staff carries as many of them as there are keys, one to a key (the bar); when
 // there are more spells than keys, which are carried is the player's to choose, in the book of spells (book.js), and
