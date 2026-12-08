@@ -118,19 +118,18 @@ const CSS = `
   #duel .ended { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: radial-gradient(ellipse at 50% 36%, rgba(10,7,22,.66), rgba(10,7,22,.92) 76%); -webkit-backdrop-filter: blur(7px) saturate(.75); backdrop-filter: blur(7px) saturate(.75); }
   #duel .ended.on { opacity: 1; }
   #duel .ended.on ~ .aim { opacity: 0; }
-  /* what is said over the fight, in the game's display face (Cinzel Decorative, public/fonts): cut in gold, with a dark
-     edge, a little depth under it and a glow, so that it stands off the meadow and off the dark at a match's end */
-  @font-face { font-family: 'Small Magic Display'; src: url(fonts/CinzelDecorative-Bold.ttf) format('truetype'); font-weight: 700; font-display: block; }
-  #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font: 700 clamp(28px, 5.6vh, 66px)/1.1 'Small Magic Display', 'Palatino Linotype', Georgia, serif; letter-spacing: .08em; color: transparent; opacity: 0; transition: opacity .25s;
+  /* what is said over the fight: cut in gold, with a dark edge, a little depth under it and a glow, so that it stands
+     off the meadow and off the dark at a match's end */
+  #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font-size: clamp(28px, 5.4vh, 64px); line-height: 1.1; letter-spacing: .2em; text-transform: uppercase; color: transparent; opacity: 0; transition: opacity .25s;
     --deep: #3b2307; --glow: rgba(255,196,96,.38);
     background: linear-gradient(180deg, #fffaf0 0%, #ffe39a 34%, #e0a646 62%, #a96a1e 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1px rgba(40,22,4,.55);
     text-shadow: none; filter: drop-shadow(0 .06em 0 var(--deep)) drop-shadow(0 .06em .22em rgba(6,4,16,.85)) drop-shadow(0 0 .5em var(--glow)); }
   #duel .said.on { opacity: 1; }
   /* a match's end: Victory or Defeat, large over the darkened fight, settling into place */
-  #duel .said.end { top: 15%; font-size: clamp(54px, 11.5vh, 140px); letter-spacing: .05em; animation: said-end 1.1s cubic-bezier(.2,.7,.2,1) both; }
+  #duel .said.end { top: 17%; font-size: clamp(44px, 9vh, 108px); letter-spacing: .16em; animation: said-end 1.1s cubic-bezier(.2,.7,.2,1) both; }
   #duel .said.win { --deep: #4a2604; --glow: rgba(255,186,72,.55); background-image: linear-gradient(180deg, #fffbea 0%, #ffe08a 30%, #f2a93a 58%, #b8621a 82%, #7d3c0c 100%); }
   #duel .said.lose { --deep: #2a060c; --glow: rgba(214,48,64,.5); background-image: linear-gradient(180deg, #ffe6e2 0%, #f29a90 28%, #d2423f 56%, #8e1a26 82%, #4e0a16 100%); -webkit-text-stroke-color: rgba(30,4,8,.6); }
-  @keyframes said-end { from { opacity: 0; transform: scale(1.12); letter-spacing: .22em; } to { opacity: 1; transform: none; letter-spacing: .05em; } }
+  @keyframes said-end { from { opacity: 0; transform: scale(1.08); letter-spacing: .3em; } to { opacity: 1; transform: none; letter-spacing: .16em; } }
   /* (under who won a match against another player: your rating, counting from where it was to where it is, and by how much) */
   #duel .rated { position: absolute; top: calc(27% + clamp(28px, 5.4vh, 64px) * 1.7); left: 0; right: 0; display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 14); opacity: 0; translate: 0 calc(var(--u) * 10); transition: opacity .5s ease, translate .6s cubic-bezier(.2,.7,.2,1); pointer-events: none; text-shadow: 0 2px 14px rgba(6,4,16,.9); }
   #duel .rated.on { opacity: 1; translate: 0; }
