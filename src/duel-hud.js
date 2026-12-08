@@ -114,6 +114,10 @@ const CSS = `
   #duel .round b { position: absolute; left: 0; right: 0; top: calc(var(--u) * 24); font-size: calc(var(--u) * 26); line-height: 1; font-weight: 700; letter-spacing: .04em; }
   #duel .round small { display: block; margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 10.5); letter-spacing: .26em; text-transform: uppercase; opacity: .85; }
   #duel .round em { display: block; margin-top: calc(var(--u) * 5); margin-left: -100%; margin-right: -100%; font-style: normal; font-size: calc(var(--u) * 12.5); letter-spacing: .2em; text-transform: uppercase; color: #fff3cf; white-space: nowrap; }
+  /* (a match's end: the fight is put out of focus and darkened behind who won, so it reads as the game's own page) */
+  #duel .ended { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; background: radial-gradient(ellipse at 50% 36%, rgba(10,7,22,.66), rgba(10,7,22,.92) 76%); -webkit-backdrop-filter: blur(7px) saturate(.75); backdrop-filter: blur(7px) saturate(.75); }
+  #duel .ended.on { opacity: 1; }
+  #duel .ended.on ~ .aim { opacity: 0; }
   #duel .said { position: absolute; top: 27%; left: 0; right: 0; transform: none; white-space: normal; text-align: center; font-size: clamp(28px, 5.4vh, 64px); letter-spacing: .2em; text-transform: uppercase; color: #f1d9a4; opacity: 0; transition: opacity .25s; text-shadow: 0 2px 14px rgba(6,4,16,.85); }
   #duel .said.on { opacity: 1; }
   /* (under who won a match against another player: your rating, counting from where it was to where it is, and by how much) */
@@ -227,6 +231,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="chill"></div><div class="struck"></div>
   ${lifeOf('you', 'You')}${lifeOf('foe', 'Rival')}
   <div class="round"><svg viewBox="0 0 80 80"><defs><linearGradient id="duel-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8dc"/><stop offset=".3" stop-color="#f3d58c"/><stop offset=".62" stop-color="#c99a45"/><stop offset="1" stop-color="#7d5a22"/></linearGradient></defs><circle cx="40" cy="40" r="35" fill="rgba(17,12,34,.86)"/><circle cx="40" cy="40" r="35" fill="none" stroke="url(#duel-gold)" stroke-width="2.6"/><circle cx="40" cy="40" r="30" fill="none" stroke="#fff3cf" stroke-width=".9" opacity=".75"/>${[0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 40 40)" d="M40 1 l4 4 l-4 4 l-4 -4 Z" fill="url(#duel-gold)" stroke="#130d26" stroke-width=".7"/>`).join('')}</svg><b></b><small>Round</small><em></em></div>
+  <div class="ended"></div>
   <div class="said"></div>
   <div class="rated"><small>Rating</small><b></b><em></em></div>
   <div class="rated ranked"><small>Ranked</small><b></b><em></em></div>
@@ -234,7 +239,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
   <div class="soon">${LIST.map(nearOf).join('')}</div>`;
   document.body.appendChild(hud);
   const q = (s) => hud.querySelector(s);
-  const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
+  const el = { name: q('.foe .name'), round: q('.round b'), rules: q('.round em'), said: q('.said'), ended: q('.ended'), rated: q('.rated'), ratedN: q('.rated b'), ratedBy: q('.rated em'), ranked: q('.ranked'), rankedN: q('.ranked b'), rankedBy: q('.ranked em'), struck: q('.struck'), chill: q('.chill'), mark: q('.aim svg'), markRing: q('.aim circle') };
   const rated = { of: null, t: 0 };
 
   // --- the spells ---
@@ -478,6 +483,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       const said = game.say !== undefined ? game.say : game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
+      el.ended.classList.toggle('on', game.phase === 'done' && game.say === undefined);
       // (the rating, once Patch has kept the match: it comes in under who won, and counts its way there)
       const r = game.phase === 'done' && game.rated && game.say === undefined ? game.rated : null;
       if (r && rated.of !== r) { rated.of = r; rated.t = 0; el.ratedBy.textContent = `${r.change >= 0 ? '+' : '−'}${Math.abs(Math.round(r.change))}`; el.ratedBy.classList.toggle('down', r.change < 0); }
