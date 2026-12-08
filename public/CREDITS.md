@@ -38,6 +38,10 @@ Code MIT. The world and everything in it is made in code by Patch.
 - The wizard and his recorded moves: Mixamo (Adobe), under its terms: free to use in a game, not to pass on as
   files. They are not part of this game's open licence, and are not in its repo. His staff is made in code by Patch.
 
+## Type
+
+- The words over a duel (Victory, Defeat, the rounds): Cinzel Decorative by Natanael Gama, `fonts/CinzelDecorative-Bold.ttf`, SIL Open Font License 1.1 (`fonts/CinzelDecorative-OFL.txt`).
+
 ## Sound
 
 - The sound of every spell, of fire, of footsteps and of the place is built in code (`src/sound.js`, MIT).
