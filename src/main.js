@@ -620,7 +620,7 @@ if (titanFight && zenith && !versus) { zenith.frees = true; zenith.onFreed = (w)
 // The duel: you and the other wizard, by the same rules.
 const duel = duelling && me && other ? createDuel({ world, air, fx, scene, camera, walker, staff, me, other, sound, dom: capture ? null : renderer.domElement, view: () => third, skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 0.2, calm: q.has('calm') || testing, asleep: q.has('asleep'), dev, set: q.get('rules') ?? 'duel' }) : null;
 // Another player to fight, where the game is played on Patch (net.js); what the page does about it is said further down.
-let onNet = null, onKept = null;
+let onNet = null, onKept = null, afterDuel = null;
 const net = duel ? createNet({ duel, onChange: (s) => onNet?.(s), onKept: (m, room) => onKept?.(m, room) }) : null;
 if (duel) { document.getElementById('spells').hidden = true; const h = document.getElementById('hint'); if (h) h.innerHTML = `WASD move &middot; Space jumps, again in the air &middot; Shift dashes, upward with Space<br>Left button throws fire, hold for more &middot; Right button wards &middot; F raises a wall &middot; Q or the wheel sets an explosion &middot; hold E for frost${dev ? ' &middot; T calms or stills the rival' : ''} &middot; V changes the view &middot; P pauses &middot; H hides this${dev ? '<br>5 6 7 8 9 0 change the rules' : ''}`; }
 
@@ -1145,6 +1145,7 @@ function tick(dt) {
   { const cp = cleave?.pace ?? 1; fx.update(dt * pace - time.went, cp > 0.02 ? (dt * pace) / cp - time.went : dt * pace - time.went); }
   time.after(dt * pace);
   duel?.update(dt * pace);
+  afterDuel?.();
   sound?.update(dt, { blast, hole, twister, time, ruin, camera, fire, cast: duel ? duel.cast : spells?.cast, theirs: duel?.theirs, world, walker, gather, zenith, nadir, gaze, titanSun: hisEnd > 1.8 ? null : titanFight?.voice ?? null, titanBody: titanSkin && (!bossHud || bossHud.boss > 0) ? titanSkin.voice : null });
   hymn?.drive(gather, sound ? sound.quiet : true, dt);
   if (domain) chant?.drive(domain, sound ? sound.quiet : true, dt);
@@ -1412,7 +1413,7 @@ if (!capture) {
   const titleOn = Boolean(duel) && !testing, online = Boolean(net?.available);
   const toTitle = (page = 'main') => {
     titled = true; free = titleEye; titleT = 0;
-    document.body.classList.add('titled'); document.body.classList.remove('menued'); document.body.classList.toggle('blurred', page !== 'main');
+    document.body.classList.add('titled'); document.body.classList.remove('menued', 'ending'); document.body.classList.toggle('blurred', page !== 'main');
     duel.held = true; duel.again(rulesKey);
     menuUp = true; deaf = true; duel.deaf = true; if (music) music.on = true; menu.show(page); run();
   };
@@ -1558,6 +1559,10 @@ if (!capture) {
     ? [[G('ls'), 'Move'], [G('rs'), 'Look'], [G('south'), 'Jump'], [G('east'), 'Dash'], [G('l3'), 'Sprint; in the air, drop'], [G('start'), 'Pause']]
     : [['W A S D', 'Move'], ['Mouse', 'Look'], ['Space', 'Jump'], ['Shift', 'Dash. Held on, sprint'], ['Q', 'Drop, in the air'], ['Your hand', 'Cast'], ['R', 'Reset the meadow'], ['P or Esc', 'Pause'], ['M', 'Sound on or off'], ['H', 'Hide the line of controls']]).map(([a, b]) => key(a, b)).join('')}</div>`
     + `<div class="ways">${HAND_SPELLS.map((k) => `<div class="way"><h3>${SPELLS.find((sp) => sp.key === k)?.name ?? k}</h3>${(HAND_WAYS[k] ?? []).map((t, i) => `<figure><img src="./hands/move-${k}-${i + 1}.webp" alt=""><figcaption><b>${i + 1}</b>${t}</figcaption></figure>`).join('')}</div>`).join('')}</div>`;
+  /** A name someone chose, as text. */
+  const plain = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  /** A quick match, which is ranked: at once for someone signed in to Patch; anyone else is asked to sign in first. */
+  const ranked = async (go) => { const me = await window.patch?.getPlayer?.().catch(() => null); if (me) go(); else page('signin'); };
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1583,6 +1588,17 @@ if (!capture) {
     friend: () => ({ title: 'Play a friend', text: `<p>Send your friend the link</p>${copied && !copied.copied ? `<p class="link">${copied.link}</p>` : ''}`, lines: [{ do: 'copy', text: copied?.copied ? 'Link copied' : 'Copy link' }, BACK] }),
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
+    // (a quick match is ranked: its rating is kept, and only for someone signed in)
+    signin: () => ({ title: 'Quick match', text: '<p>Sign in to play ranked</p>', lines: [{ do: 'signin', text: 'Sign in' }, BACK] }),
+    // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
+    ended: () => {
+      const s = net?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
+      const say = s.gone ? '<p><b>Your rival left</b></p>' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '';
+      return {
+        title: '', text: say, esc: 'leave',
+        lines: s.gone ? [s.mode === 'quick' && { do: 'requeue', text: 'Quick match' }, { do: 'leave', text: 'Leave' }] : [{ do: 'rematch', text: 'Rematch', on: a.me }, { do: 'leave', text: 'Leave' }],
+      };
+    },
     quick: () => ({ title: 'Quick match', text: '<p>Looking for a rival</p>', lines: [{ do: 'warmup', text: 'Practise while you wait' }, BACK] }),
     // (you and the boards, as Patch keeps them: a page that draws itself)
     stats: () => ({ own: standings }),
@@ -1627,7 +1643,7 @@ if (!capture) {
     }),
     credits: () => ({
       title: 'Credits',
-      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
+      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles. The announcer is Kenney\'s Voiceover Pack: Fighter (kenney.nl), CC0.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
       lines: [BACK],
     }),
   };
@@ -1636,9 +1652,9 @@ if (!capture) {
   const seek = document.getElementById('seek');
   const seekSay = (text, ms = 0) => { if (!seek) return; clearTimeout(seekT); seek.hidden = !text; seek.textContent = text ?? ''; seek.classList.toggle('here', ms > 0); if (ms) seekT = setTimeout(() => { seek.hidden = true; }, ms); };
   // (a menu over a game puts the book of spells away, with nothing taken)
-  const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); if (begun) { deaf = true; if (duel) duel.deaf = true; spells?.release(); takeUp(book?.drop() ?? -1); } menu.show(to); told(); };
+  const page = (to) => { document.body.classList.toggle('blurred', to !== 'main' && !net?.playing); document.body.classList.toggle('menued', begun); document.body.classList.toggle('ending', to === 'ended'); if (begun) { deaf = true; if (duel) duel.deaf = true; spells?.release(); takeUp(book?.drop() ?? -1); } menu.show(to); told(); };
   // (the menu taken off a game that goes on: the keys are the wizard's again, and nothing typed meanwhile is cast)
-  const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
+  const shut = () => { menu.hide(); document.body.classList.remove('blurred', 'menued', 'ending'); deaf = false; input.hush = true; if (duel) { duel.deaf = false; duel.forget(); } told(); };
   // Out of a game, back to the title. (The sandbox is a different loading of the page: it is left by loading the other.)
   const leave = () => {
     if (!duel) { boutEnds('left'); handsSaid('left'); const u = new URL(location.href); for (const k of ['sandbox', 'boss', 'level', 'life', 'heat', 'far']) u.searchParams.delete(k); location.href = u.toString(); return; }
@@ -1660,7 +1676,10 @@ if (!capture) {
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
       else if (act === 'friend') { copied = null; net.friend(); }
-      else if (act === 'quick') net.quick();
+      else if (act === 'quick') ranked(() => net.quick());
+      else if (act === 'signin') window.patch?.getPlayer?.({ signIn: true }).then((p) => { if (p) { page('main'); net.quick(); } }, () => {});
+      else if (act === 'rematch') { net.rematch(); menu.draw(); }
+      else if (act === 'requeue') { leave(); ranked(() => net.quick()); }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'fight') { location.search = '?sandbox&versus'; }
@@ -1741,6 +1760,15 @@ if (!capture) {
       if (titleOn) toTitle('main'); else { title.hidden = false; title.classList.remove('gone'); run(); }
     }
     draw(); told();
+    if (menu?.page === 'ended') menu.draw();
+  };
+  // A match against another player decided: once who won has been said, the mouse is let go and its end offers a
+  // rematch, or away; the next match begun (both asked) takes it off again, and the mouse is taken up if it can be.
+  afterDuel = () => {
+    if (!menu || !duel || !net?.playing || !begun) return;
+    const ended = duel.game.phase === 'done';
+    if (ended && duel.game.t > 1.6 && menu.page !== 'ended' && !['controls', 'settings'].includes(menu.page)) { page('ended'); document.exitPointerLock?.(); }
+    else if (!ended && menu.page === 'ended') { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); }
   };
   addEventListener('blur', () => setPaused(true));
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (music) music.hidden = document.hidden; if (document.hidden) setPaused(true); else run(); });
@@ -1748,7 +1776,7 @@ if (!capture) {
     const now = document.pointerLockElement === dom;
     if (locked && !now && !byPad) setPaused(true);
     // (against another player nothing stops: the menu is only laid over the fight, and goes when the mouse is taken up)
-    if (menu && begun && net?.playing) { if (locked && !now) page('pause'); else if (now && menu.shown) shut(); }
+    if (menu && begun && net?.playing) { if (locked && !now) { if (menu.page !== 'ended') page('pause'); } else if (now && menu.shown) shut(); }
     locked = now; if (now) byPad = false; told();
   });
   addEventListener('keydown', (e) => {

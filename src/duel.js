@@ -31,7 +31,7 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ramp = THREE.M
 const R = Math.random, rnd = (a = 1) => (R() - 0.5) * 2 * a;
 
 export const RULES = {
-  health: 100, rounds: 3,
+  health: 100, rounds: 2,
   body: { r: 0.42, low: 0.25, high: 1.6 },
   // fire: held `free` seconds for nothing, then `full` more to be as big as it gets; small to big, how fast it flies,
   // how wide it bursts and what it takes at the middle of that (at the edge, `edge` of it; of whoever threw it, `self`)
@@ -118,6 +118,7 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
   const pour = { you: { on: false, hit: false }, foe: { on: false, hit: false } };
   // (`game.rated`: { value, change }, how the match just won or lost moved your rating, once Patch has kept it: shown under who won;
   // `game.ranked`: { rank, by }, where that puts you on the Ranked board, and how many places it moved you, under that)
+  let called = '';
   const newMatch = () => { tally = { me: side0(), took: side0() }; matchN++; game.rated = null; game.ranked = null; };
   /** How the match stands, said to the room as a round ends: both pages say it, and what they agree on is kept. */
   const report = () => net?.report?.({ k: 'R', id: matchN, n: game.round, done: Math.max(game.won.you, game.won.foe) >= Rl.rounds ? 1 : 0, set: game.set, won: [game.won.you, game.won.foe],
@@ -820,14 +821,24 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
         const now = net.now(), next = net.overAt + 2800;
         if (game.phase === 'ready' && now >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
         else if (game.phase === 'over' && now >= next) {
-          if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; net.done?.(next + 5400); } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
-        } else if (game.phase === 'done' && now >= next + 4000) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; net.fightAt = next + 5400; newMatch(); stand(); }
+          if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; net.done?.(); } else { game.round++; game.phase = 'ready'; game.t = 0; net.fightAt = next + 1400; stand(); }
+        }
+        // (a match decided stays so: another begins only when both ask for it, net.js `rematch`, by `again`)
         biting = clock < bitUntil;
       } else
       if (game.phase === 'ready' && game.t > 1.4) { game.phase = 'fight'; game.t = 0; }
       else if (game.phase === 'over' && game.t > 2.8) {
         if (Math.max(game.won.you, game.won.foe) >= Rl.rounds) { game.phase = 'done'; game.t = 0; } else { game.round++; game.phase = 'ready'; game.t = 0; stand(); }
       } else if (game.phase === 'done' && game.t > 4) { game.won.you = game.won.foe = 0; game.round = 1; game.phase = 'ready'; game.t = 0; stand(); }
+
+      // (the announcer: the round as it is made ready, the call as it begins, and who won as the match is decided)
+      const call = game.held ? '' : game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
+      if (call !== called) {
+        called = call;
+        const last = game.won.you === Rl.rounds - 1 && game.won.foe === Rl.rounds - 1;
+        const say = !call ? null : game.phase === 'ready' ? (last && game.round > 1 ? 'final-round' : game.round <= 3 ? `round-${game.round}` : null) : game.phase === 'fight' ? 'fight' : game.phase === 'done' ? (game.won.you > game.won.foe ? 'you-win' : 'you-lose') : null;
+        if (say) sound?.cue('announce', { say });
+      }
 
       // you: where the walker has put you; your dash is added to it
       if (you.dash > 0) { const sp = gust(you); walker.feet.x += you.dashWay[0] * sp * dt; walker.feet.z += you.dashWay[1] * sp * dt; walker.feet.y += you.dashUp * sp * dt; walker.hang = true; if (you.dashUp > 0) walker.grounded = false; }

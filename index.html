@@ -97,6 +97,13 @@
       body.titled #duel, body.titled #hint, body.titled #aim, body.titled #grab { display: none; }
       /* (nor while the menu is over a game) */
       body.menued #duel, body.menued #hint, body.menued #aim, body.menued #spells { visibility: hidden; }
+      /* a match's end: who won and the rating stay in view, and its choices stand under them, in the middle */
+      body.menued.ending #duel { visibility: visible; }
+      body.ending #lobby h1, body.ending #lobby .under, body.ending #lobby .page { display: none; }
+      body.ending #lobby .col { left: 50%; top: 58vh; width: auto; translate: -50% 0; }
+      body.ending #lobby .body { margin-top: 0; display: flex; flex-direction: column; align-items: center; }
+      body.ending #lobby .list { align-items: center; }
+      body.ending #lobby p { margin: 0 0 1.6vh; text-align: center; white-space: nowrap; }
       #view canvas { transition: filter 0.45s ease; }
       body.blurred #view canvas { filter: blur(1.1vh) brightness(0.72) saturate(0.9); }
       /* (fighting another player, the page goes on when the mouse is let go: they are told how to take it up again) */

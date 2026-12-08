@@ -221,7 +221,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     <img class="frame" src="ui/life-bar.webp" alt="" draggable="false">
     ${mine ? '<canvas class="sockets"></canvas>' : ''}
     <svg viewBox="0 0 ${FRAME.w} ${FRAME.h}"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8e0a0"/><stop offset=".45" stop-color="#c8963f"/><stop offset="1" stop-color="#7a5320"/></linearGradient></defs>
-      <g class="gems" transform="translate(${GEMS(LIST.length)} ${FRAME.border.foot + 50})">${[0, 1, 2].map((k) => jewel(148 - k * 60, 0, 25)).join('')}</g>
+      <g class="gems" transform="translate(${GEMS(LIST.length)} ${FRAME.border.foot + 50})">${Array.from({ length: rules.rounds ?? 3 }, (_, k) => jewel(148 - k * 60, 0, 25)).join('')}</g>
     </svg>
     ${mine ? '<div class="set over"></div>' : ''}
     </div><div class="name">${name}</div><div class="hp"></div></div>`;
@@ -480,7 +480,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;
-      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? `Round ${game.round}` : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
+      const said = game.say !== undefined ? game.say : game.phase === 'ready' ? (game.round > 1 && game.won.you === (rules.rounds ?? 3) - 1 && game.won.foe === (rules.rounds ?? 3) - 1 ? 'Final round' : `Round ${game.round}`) : game.phase === 'over' ? (foe.dead ? 'Round won' : 'Round lost') : game.phase === 'done' ? (game.won.you > game.won.foe ? 'You win' : 'You lose') : '';
       if (said) el.said.textContent = said;
       el.said.classList.toggle('on', Boolean(said));
       el.ended.classList.toggle('on', game.phase === 'done' && game.say === undefined);

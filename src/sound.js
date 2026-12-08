@@ -122,7 +122,8 @@ export function createSound({ offline = 0 } = {}) {
 
   // ---- recordings
   const buffers = {};
-  let loaded = false;
+  let loaded = false, announcing = null;
+  const ANNOUNCED = ['round-1', 'round-2', 'round-3', 'final-round', 'fight', 'you-win', 'you-lose'];
   const ready = (async () => {
     let names = [];
     // (?bare: as a copy of the repo sounds, with no recordings)
@@ -132,6 +133,8 @@ export function createSound({ offline = 0 } = {}) {
     }));
     // (Doom's spoken lines, public/voice: made for this game with a voice model, so they are its own and in its repo)
     await Promise.all(['doomword', 'doomsay-1', 'doomsay-2', 'doomsay-3', 'doomsay-5', 'doomsay-7', 'doomsay-8', ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `doomyell-${k}`)].map(async (name) => { try { const r = await fetch(`voice/${name}.ogg`); if (r.ok) buffers[name] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* that line is not heard */ } }));
+    // (the duel's announcer, public/voice: Kenney's Voiceover Pack: Fighter, CC0)
+    await Promise.all(ANNOUNCED.map(async (name) => { try { const r = await fetch(`voice/announce-${name}.ogg`); if (r.ok) buffers[`announce-${name}`] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* that line is not heard */ } }));
     await Promise.all([1, 2, 3, 4, 5].map(async (i) => { try { const r = await fetch(`sfx/step${i}.ogg`); if (r.ok) buffers[`free${i}`] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* none */ } }));
     // (turned round now, not in the middle of a spell)
     // (said once, where an agent or a person looking will see it; not an error)
@@ -1923,6 +1926,8 @@ export function createSound({ offline = 0 } = {}) {
     else if (what === 'doomIn') { doomHush(0.07); duck(at, 0.02, 4.6); play('deep', { at: at + 0.05, gain: 0.5, rate: 0.3, low: 260, to: head, shape: [[0, 1], [1.2, 0.3], [2.2, 0.001]] })?.stop(at + 2.3); }
   }
   function cue(what, o) {
+    // (the duel's announcer: who is in which round, the call to fight, and who won. One line at a time: a new one cuts the last)
+    if (what === 'announce') { const at = t(); announcing?.stop(at + 0.04); announcing = play(`announce-${o.say}`, { at, gain: 0.85, to: head }); return; }
     if (what.startsWith('doom')) { doomCue(what, o); return; }
     if (what.startsWith('gather')) { moonCue(what, o); return; }
     // (his last's are his sun's too: 'novaStage', 'novaBurst'. They were never sent on, and so never heard, until 4 December)

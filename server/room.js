@@ -12,7 +12,7 @@
 /** The spells, in the order a page counts them (duel.js, SPELLS): three numbers each, thrown, landed, damage. */
 const SPELLS = ['fire', 'spark', 'blast', 'frost'], PARTS = ['thrown', 'hits', 'damage'];
 /** The most a match can honestly hold: rounds to win it, a wizard's life, and so the most of any one number. */
-const ROUNDS = 3, LIFE = 100, MOST_ROUNDS = ROUNDS * 2 - 1, MOST = [2000, 400, LIFE * MOST_ROUNDS * 2];
+const ROUNDS = 2, LIFE = 100, MOST_ROUNDS = ROUNDS * 2 - 1, MOST = [2000, 400, LIFE * MOST_ROUNDS * 2];
 const whole = (v, most) => Math.min(most, Math.max(0, Math.round(Number(v) || 0)));
 const counts = (list) => Array.from({ length: SPELLS.length * 3 }, (_, i) => whole(list?.[i], MOST[i % 3]));
 /** What a page said, kept to what could be so. */
