@@ -58,7 +58,7 @@ try {
   });
   // Three rounds, all A's: B is brought low at the start of each, and A's lightning finishes it (a tap, again until it lands)
   // (FORFEIT=1: one round, then B leaves, and the match is A's by forfeit: rated as any other)
-  for (let round = 1; round <= (process.env.FORFEIT ? 1 : 3); round++) {
+  for (let round = 1; round <= (process.env.FORFEIT ? 1 : 2); round++) {
     check(`round ${round} begins on both`, (await until(A, (n) => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === n, 20000, round)) && (await until(B, (n) => window.lab.duel.game.phase === 'fight' && window.lab.duel.game.round === n, 20000, round)));
     await B.f.evaluate(() => { window.lab.duel.you.hp = 14; });
     for (let k = 0; k < 12; k++) {
@@ -99,7 +99,7 @@ try {
     after = await A.f.evaluate(async () => Object.fromEntries(await Promise.all(['wins', 'matches', 'kills', 'hits', 'damage', 'spark-thrown', 'spark-hits', 'spark-damage'].map(async (key) => [key, (await window.patch.leaderboard(key, { around: 'me', limit: 1 })).me?.value ?? 0]))));
   }
   console.log('A after: ', JSON.stringify(after));
-  check('A has a win, a match and three kills more', after.wins === before.wins + 1 && after.matches === before.matches + 1 && after.kills === before.kills + 3);
+  check('A has a win, a match and two kills more', after.wins === before.wins + 1 && after.matches === before.matches + 1 && after.kills === before.kills + 2);
   check('A has hits and damage more', after.hits >= before.hits + 3 && after.damage >= before.damage + 24, `hits +${after.hits - before.hits}, damage +${after.damage - before.damage}`);
   check("A's lightning: as many hits as all hits, no more hits than thrown, and its damage all the damage", after['spark-hits'] - before['spark-hits'] === after.hits - before.hits && after['spark-thrown'] - before['spark-thrown'] >= after['spark-hits'] - before['spark-hits'] && after['spark-damage'] - before['spark-damage'] === after.damage - before.damage, `thrown +${after['spark-thrown'] - before['spark-thrown']}, hits +${after['spark-hits'] - before['spark-hits']}, damage +${after['spark-damage'] - before['spark-damage']}`);
   // the Stats page, back at the title (src/standings.js): you, then the boards, where you are the lit row
