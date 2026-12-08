@@ -9,7 +9,7 @@
 //   boss_ended       { boss, level, practice, result, ... }   it ends: won, fell or left (main.js, `bout`)
 //   hands_started    { result, seconds, gpu }          Hand casting asks for the camera: on, or why not (refused, none,
 //                                                      busy, tracker, failed); gpu: whether its tracker runs on the card
-//   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, put_away, top_spells, why }
+//   hands_ended      { seconds, cleave, smite, explosion, zenith, vermilion, gaze, put_away, top_spells, why }
 //                                                      how many of each were cast by hand, and how many begun were put
 //                                                      away instead, since the last one. Said as it goes (why: still)
 //                                                      after each minute of the hands on with something cast or put away
