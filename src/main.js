@@ -1561,8 +1561,9 @@ if (!capture) {
     + `<div class="ways">${HAND_SPELLS.map((k) => `<div class="way"><h3>${SPELLS.find((sp) => sp.key === k)?.name ?? k}</h3>${(HAND_WAYS[k] ?? []).map((t, i) => `<figure><img src="./hands/move-${k}-${i + 1}.webp" alt=""><figcaption><b>${i + 1}</b>${t}</figcaption></figure>`).join('')}</div>`).join('')}</div>`;
   /** A name someone chose, as text. */
   const plain = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  /** A quick match, which is ranked: at once for someone signed in to Patch; anyone else is asked to sign in first. */
-  const ranked = async (go) => { const me = await window.patch?.getPlayer?.().catch(() => null); if (me) go(); else page('signin'); };
+  /** Whether this player is signed in to Patch (null until Patch says): a guest plays every duel, and none moves a rating. */
+  let signedIn = null;
+  Promise.resolve(window.patch?.getPlayer?.()).then((p) => { signedIn = window.patch ? Boolean(p) : null; }, () => { signedIn = false; });
   const pages = {
     // (the bosses: a page of cards, that draws itself)
     bosses: () => ({ own: bossSelect }),
@@ -1588,12 +1589,11 @@ if (!capture) {
     friend: () => ({ title: 'Play a friend', text: `<p>Send your friend the link</p>${copied && !copied.copied ? `<p class="link">${copied.link}</p>` : ''}`, lines: [{ do: 'copy', text: copied?.copied ? 'Link copied' : 'Copy link' }, BACK] }),
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
-    // (a quick match is ranked: its rating is kept, and only for someone signed in)
-    signin: () => ({ title: 'Quick match', text: '<p>Sign in to play ranked</p>', lines: [{ do: 'signin', text: 'Sign in' }, BACK] }),
     // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
     ended: () => {
       const s = net?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
-      const say = s.gone ? '<p><b>Your rival left</b></p>' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '';
+      // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
+      const say = (s.gone ? '<p><b>Your rival left</b></p>' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
       return {
         title: '', text: say, esc: 'leave',
         lines: s.gone ? [s.mode === 'quick' && { do: 'requeue', text: 'Quick match' }, { do: 'leave', text: 'Leave' }] : [{ do: 'rematch', text: 'Rematch', on: a.me }, { do: 'leave', text: 'Leave' }],
@@ -1676,10 +1676,9 @@ if (!capture) {
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
       else if (act === 'friend') { copied = null; net.friend(); }
-      else if (act === 'quick') ranked(() => net.quick());
-      else if (act === 'signin') window.patch?.getPlayer?.({ signIn: true }).then((p) => { if (p) { page('main'); net.quick(); } }, () => {});
+      else if (act === 'quick') net.quick();
       else if (act === 'rematch') { net.rematch(); menu.draw(); }
-      else if (act === 'requeue') { leave(); ranked(() => net.quick()); }
+      else if (act === 'requeue') { leave(); net.quick(); }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
       else if (act === 'fight') { location.search = '?sandbox&versus'; }
