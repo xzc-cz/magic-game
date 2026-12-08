@@ -44,8 +44,18 @@ export function createMenu({ root, name, under = '', pages, act, hear = () => {}
     if (sig === drawn) el.body.querySelectorAll('button').forEach((b, i) => { const l = lines[i]; if (had[i] !== htmls[i]) b.innerHTML = htmls[i]; b.disabled = Boolean(l.off || l.soon); b.classList.toggle('on', Boolean(l.on)); });
     else el.body.innerHTML = `${p.text ?? ''}<div class="list${lines.length > 11 ? ' many' : ''}">${lines.map((l, i) => `<button data-i="${i}"${l.do ? ` data-do="${l.do}"` : ''}${l.rules ? ` data-rules="${l.rules}"` : ''}${l.off || l.soon ? ' disabled' : ''} class="${l.on ? 'on' : ''}${l.slide !== undefined ? ' slider' : ''}${l.soon ? ' soon' : ''}">${htmls[i]}</button>`).join('')}</div>${p.after ?? ''}`;
     drawn = sig; had = htmls;
-    mark();
+    mark(); fit();
   }
+  // (a page that would run down into the words at the foot, a note over the title's choices say: its lines closer, and
+  // then smaller, until it is clear of them)
+  function fit() {
+    const list = el.body.querySelector('.list');
+    if (!list || root.hidden || lines.length > 11) return;
+    list.classList.remove('snug', 'many');
+    const clear = () => el.body.getBoundingClientRect().bottom <= el.foot.getBoundingClientRect().top - innerHeight * 0.015;
+    for (const c of ['snug', 'many']) { if (clear()) return; list.classList.add(c); }
+  }
+  addEventListener('resize', () => { if (page !== null && !own) fit(); });
   function go(to) { if (to === at || !can(to)) return; at = to; kept[page] = at; mark(); hear('move'); }
   // (a page with more written on it than the screen is tall, and one line under it: up and down move what is written)
   const long = () => { const k = el.body.querySelector('.keys'); return k && k.scrollHeight > k.clientHeight + 2 ? k : null; };
