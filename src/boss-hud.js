@@ -63,7 +63,7 @@ const CSS = `
   #duel.boss .took { position: absolute; top: 27%; left: 0; right: 0; text-align: center; line-height: 1; font-size: clamp(28px, 5.4vh, 64px); font-weight: 400; letter-spacing: .14em; text-indent: .14em; color: #f1d9a4; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 1.6s ease; text-shadow: 0 2px 14px rgba(6,4,16,.9), 0 0 30px rgba(6,4,16,.6); }
   #duel.boss .took.on { opacity: 1; }
   #duel.boss .took small { display: block; margin-top: .9em; font-size: 30%; letter-spacing: .34em; text-indent: .34em; text-transform: uppercase; opacity: .8; }
-  /* (first today: the day's crown, held until someone beats it, comes up under the time and breathes) */
+  /* (first today: the day's crown comes up under the time and breathes) */
   #duel.boss .took .crown { display: flex; align-items: center; justify-content: center; gap: .9em; margin-top: 1.1em; font-size: 26%; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; opacity: 0; translate: 0 .8em; }
   #duel.boss .took.on .crown { animation: took-crown .7s cubic-bezier(.2,.7,.2,1) 1.2s forwards, took-breathe 3.2s ease-in-out 1.9s infinite; }
   #duel.boss .took .crown svg { width: 2.2em; height: 2.2em; overflow: visible; filter: drop-shadow(0 0 6px rgba(255,200,110,.6)); }

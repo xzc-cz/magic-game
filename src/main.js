@@ -685,7 +685,7 @@ function keepTime(l, t) {
       const day = await p.leaderboard(`boss-${l}-day`, { limit: 100 }).catch(() => null), me = await p.getPlayer().catch(() => null);
       const ahead = (day?.entries ?? []).filter((e) => e.player?.id !== me?.id && e.value < v).length;
       if (wonIn < 0 || Math.round(wonIn * 10) / 10 !== v) return;
-      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Crown held until someone beats it</span></span>` : ''}`;
+      wonSay = `${timeOf(v)}<small>${best >= v ? 'New best' : `Best ${timeOf(best)}`} &middot; #${ahead + 1} today</small>${ahead === 0 ? `<span class="crown">${emblem('dayCrown')}<span>Today's crown is yours</span></span>` : ''}`;
     })
     .catch(() => { /* a guest, or Patch away: what the device keeps is said */ });
 }
