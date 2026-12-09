@@ -3,6 +3,8 @@ kind: game
 engine: three.js
 ---
 
+[English](README.md) · [简体中文](README.zh-CN.md)
+
 # Small Magic
 
 Staff magic in a painted meadow, with duels, sandbox spells and a timed target trial.
