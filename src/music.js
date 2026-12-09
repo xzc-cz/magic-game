@@ -13,24 +13,23 @@ export const PIECES = [
 export function createMusic({ base = 'music/' } = {}) {
   const a = new Audio();
   a.loop = true; a.preload = 'none'; a.volume = 0;
-  let piece = PIECES[0], want = false, off = false, quiet = false, hidden = false, waiting = false, master = 1, last = performance.now();
+  let piece = PIECES[0], want = false, off = false, quiet = false, hidden = false, waiting = false, unlocked = false, master = 1, last = performance.now();
   const should = () => want && !off && !quiet && !hidden;
-  const begin = () => { waiting = false; a.play().catch(() => { waiting = true; }); };
+  const begin = () => { if (!unlocked) return; if (!a.getAttribute('src')) load(); waiting = false; a.play().catch(() => { waiting = true; }); };
   // (in and out over a second or two, never cut; stopped once it is silent)
   setInterval(() => {
     const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now;
-    const to = should() ? piece.level * master : 0, v = a.volume;
+    const to = unlocked && should() ? piece.level * master : 0, v = a.volume;
     if (to > v) { if (a.paused && !waiting) begin(); a.volume = Math.min(to, v + dt / 1.6 * piece.level); }
     else if (to < v) a.volume = Math.max(to, v - dt / 1.1 * piece.level);
     else if (to === 0 && !a.paused) a.pause();
   }, 40);
   const load = () => { a.src = base + piece.file; a.currentTime = 0; };
-  load();
   return {
     pieces: PIECES,
     get piece() { return piece.id; },
     /** Which piece: it begins again from its beginning. */
-    set piece(id) { const p = PIECES.find((x) => x.id === id) ?? PIECES[0]; if (p === piece) return; piece = p; a.pause(); a.volume = 0; load(); },
+    set piece(id) { const p = PIECES.find((x) => x.id === id) ?? PIECES[0]; if (p === piece) return; piece = p; a.pause(); a.volume = 0; if (a.getAttribute('src')) load(); },
     /** Whether it should be playing (the title is up). */
     get on() { return want; }, set on(v) { want = Boolean(v); },
     /** Turned off in the settings; and silenced with all other sound. */
@@ -39,7 +38,7 @@ export function createMusic({ base = 'music/' } = {}) {
     /** How loud, of how loud it was made (0 to 1): the player's own setting. Heard at once, not faded to. */
     set master(v) { const k = Math.min(1, Math.max(0, Number(v) || 0)); if (master > 0 && a.volume > 0) a.volume = Math.min(1, a.volume * k / master); master = k; },
     /** A key or a click has been made: a page may now make sound. */
-    wake() { if (waiting && should()) begin(); },
+    wake() { unlocked = true; if (should() && a.paused) begin(); },
     get playing() { return !a.paused; },
     /** For the checks: what is playing, how far in, and how loud. */
     get state() { return { file: a.src.split('/').pop(), at: a.currentTime, volume: a.volume, paused: a.paused }; },

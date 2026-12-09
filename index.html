@@ -326,6 +326,12 @@
       #book .mark { position: absolute; left: 0; top: 0; width: 1.1vh; height: 1.1vh; margin: -0.55vh 0 0 -0.55vh; border-radius: 50%; background: #fff6dc; box-shadow: 0 0 1.5vh 0.45vh rgba(255, 205, 130, 0.9), 0 0 0.25vh 0.12vh rgba(8, 5, 20, 0.6); will-change: transform; }
       /* how it is chosen from: said small, in a corner */
       #book .tip { position: absolute; right: 3vh; bottom: 1.8vh; max-width: calc(50vw - var(--u) * 39 - 4vh); font-size: 1.3vh; line-height: 1.7; letter-spacing: 0.22em; text-transform: uppercase; text-align: right; text-wrap: balance; color: #f1d9a4; text-shadow: 0 0 0.8vh #110c22, 0 0.1vh 0.3vh #110c22; opacity: 0.8; }
+      html[lang="zh-CN"] #book { --hand: 'Kaiti SC', 'STKaiti', 'KaiTi', serif; }
+      html[lang="zh-CN"] #book .note span { letter-spacing: 0; }
+      html[lang="zh-CN"] #book .says { font-style: normal; }
+      html[lang="zh-CN"] #lobby, html[lang="zh-CN"] #hint, html[lang="zh-CN"] #duel { font-family: 'Noto Serif CJK SC', 'Songti SC', 'SimSun', Georgia, serif; }
+      html[lang="zh-CN"] #lobby button, html[lang="zh-CN"] #lobby .page, html[lang="zh-CN"] #hint { letter-spacing: 0.08em; }
+      html[lang="zh-CN"] #standings li.me .who::after { content: '你'; }
       /* (while it is up, nothing else is written over the picture) */
       body.booked #spells, body.booked #hint, body.booked #aim, body.booked #reset-tip, body.booked #cut-tip, body.booked #dive-tip { visibility: hidden; }
       body.shot #book { display: none; }

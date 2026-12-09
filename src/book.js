@@ -31,6 +31,8 @@ import { SIGIL } from './sigil.js';
 import { medallion } from './hud.js';
 import { rng } from './noise.js';
 import { NOTES, FEET } from './notes.js';
+import { NOTES_ZH, FEET_ZH } from './notes.zh.js';
+import { currentLanguage, translate } from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** The book is 157 of its own measure across (--u in the page's styles: a hundredth of the window's height, where the window is wide enough for that). Its pages, in that measure. */
@@ -55,14 +57,14 @@ ${SIGIL}
 void main() { float a = min(1.0, min(sigil(vC, uSides, uTurn, uWritten, uPx), 1.4) * 0.84); gl_FragColor = vec4(uInk * a, a); }
 `;
 
-const el = (tag, cls, to, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; to?.appendChild(e); return e; };
+const el = (tag, cls, to, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = translate(text); to?.appendChild(e); return e; };
 const put = (e, x, y, { w, rot = 0 } = {}) => { e.style.left = `calc(var(--u) * ${x.toFixed(2)})`; e.style.top = `calc(var(--u) * ${y.toFixed(2)})`; if (w) e.style.width = `calc(var(--u) * ${w})`; if (rot) e.style.transform = `rotate(${rot.toFixed(1)}deg)`; return e; };
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'], TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 /** A number as he would write it (he does not write figures for a count). */
 const words = (n) => (n < 20 ? WORDS[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? `-${WORDS[n % 10]}` : '') : String(n));
 const roman = (n) => [['x', 10], ['ix', 9], ['v', 5], ['iv', 4], ['i', 1]].reduce((out, [r, v]) => { while (n >= v) { out += r; n -= v; } return out; }, '');
 // (how it is cast, a step to a line: where there is a semicolon the steps part there, and otherwise at each comma)
-const steps = (cast) => (cast.includes(';') ? cast.split(/;\s*/) : cast.split(/,\s*/)).map((t) => `${t[0].toUpperCase()}${t.slice(1)}.`);
+const steps = (cast) => { const said = translate(cast); return said !== cast ? [said] : (cast.includes(';') ? cast.split(/;\s*/) : cast.split(/,\s*/)).map((t) => `${t[0].toUpperCase()}${t.slice(1)}.`); };
 
 /**
  * His own letters: the world's runes (its atlas, eight by four), written again as his pen writes them. Each is
@@ -153,6 +155,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
   const where = (e, page) => { const r = e.getBoundingClientRect(), p = page.getBoundingClientRect(), u = unit(); return { x: (r.left - p.left) / u, y: (r.top - p.top) / u, w: r.width / u, h: r.height / u }; };
   // (a scrawl: each word a little off the line, as a hand in a hurry writes)
   const scrawl = (page, text, x, y, { size = 1.95, rot = 0, c = '', w = 0 } = {}) => {
+    text = translate(text);
     const e = put(el('div', `note ${c}${w ? ' wrap' : ''}`, page), x, y, { rot: rot + jit(1.4), w: w || undefined });
     e.style.fontSize = `calc(var(--u) * ${size})`;
     // (His capitals are a flourish apiece, and a row of them cannot be read. So what he shouts is written large
@@ -260,14 +263,15 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
       const m = medallion(s, i, art, key); e.appendChild(m); el('div', 'nm', e, s.name);
       entries.set(i, { el: e, med: m, x, y });
       // (what he has put beside it in the list: a word, a mark)
-      const by = NOTES[s.key]?.by;
+      const by = (currentLanguage() === 'zh-CN' ? NOTES_ZH : NOTES)[s.key]?.by;
       // (with an arrow: it is written above, between this spell and its neighbour, and points down at it)
       if (by?.arrow) { const left = x > 6, e = scrawl(L, by.say, left ? x - 5 : x + 7.5, y - 3.6, { size: 1.7, rot: left ? -3 : 3, c: by.ink ?? '' }), b = where(e, L); arrow(Ls, left ? b.x + b.w * 0.5 : b.x + b.w * 0.3, b.y + b.h + 0.1, x + (left ? 1.6 : 10.6), y + 2.6, { c: by.ink === 'blue' ? BLUE : by.ink === 'red' ? RED : INK2, bend: left ? 0.25 : -0.25 }); }
       else if (by?.say) scrawl(L, by.say, x + (by.big ? 10.6 : 8), y - (by.big ? 0 : 2.9), { size: by.big ? 3.3 : 1.5, rot: by.big ? 9 : -6, c: by.ink ?? '' });
       if (by?.mark === 'star') star(Ls, x + 10.9, y + 0.9, 1.15, by.ink === 'red' ? RED : INK);
     }
     // (at its foot: something of his, turn about; and the leaf's number, with the ways on and back)
-    const foot = FEET[leaf % FEET.length];
+    const feet = currentLanguage() === 'zh-CN' ? FEET_ZH : FEET;
+    const foot = feet[leaf % feet.length];
     if (foot.hand) doodle(L, 'hand', 36.4, 65.5, 5.2, -4);
     doodle(L, foot.doodle, 41.8, 66.3, 4.6, -7);
     lined(Ls, L, scrawl(L, foot.say, 46.9, 66.9, { size: 1.7, rot: -2, c: 'red' }), 1, RED);
@@ -289,7 +293,7 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
   }
   /** His study of a spell: its name, what it does and how it is cast, its circle ruled up, his drawing of it, and his margins. */
   function study(i) {
-    const s = spells[i], N = NOTES[s.key] ?? {}, key = keyOf(i);
+    const s = spells[i], N = (currentLanguage() === 'zh-CN' ? NOTES_ZH : NOTES)[s.key] ?? {}, key = keyOf(i);
     rnd = rng(77 + i * 131);
     canvas.remove(); R.innerHTML = '';
     const svg = inked(R, RIGHT);

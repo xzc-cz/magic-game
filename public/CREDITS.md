@@ -35,8 +35,8 @@ Code MIT. The world and everything in it is made in code by Patch.
 - What the two wizards say in Doom (`voice/`): made for this game with a voice model (ElevenLabs v3, voices from its
   library, none copied from anyone) from Patch's direction. The other wizard's screams are such takes laid over
   Sonniss recordings (see Sound, below), and are not in this game's repo.
-- The wizard and his recorded moves: Mixamo (Adobe), under its terms: free to use in a game, not to pass on as
-  files. They are not part of this game's open licence, and are not in its repo. His staff is made in code by Patch.
+- Remix mage and portrait: "Mage" by Kay Lousberg (KayKit), CC0 1.0. Patch adapted the rig and animations; this remix keeps 12 gameplay clips. The staff is made in code.
+- The optional original wizard and his recorded moves: Mixamo (Adobe), under its terms: free to use in a game, not to pass on as files. They are not part of this repo.
 
 ## Sound
 

@@ -1,16 +1,24 @@
 {
-	"project": "blendi/small-magic",
-	"version": "2.7.0",
-	"channel": "public",
-	"files": "dist",
-	"recipe": {
-		"permissions": [
-			"camera"
-		],
-		"test": {
-			"move_keys": [
-				"KeyW"
-			]
-		}
-	}
+  "project": "zechen-xu/small-magic",
+  "version": "2.7.0",
+  "channel": "public",
+  "files": "dist",
+  "recipe": {
+    "permissions": [
+      "camera"
+    ],
+    "test": {
+      "move_keys": [
+        "KeyW"
+      ]
+    },
+    "credits": [
+      {
+        "files": "**/Mage-play.glb",
+        "license": "CC0-1.0",
+        "source": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "author": "KayKit"
+      }
+    ]
+  }
 }

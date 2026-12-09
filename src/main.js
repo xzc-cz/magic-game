@@ -5,7 +5,7 @@
 //   ?nostaff       the staff is not drawn
 //   ?marks         a burnt patch and a frozen one by the start
 //   ?noruin        no ruin (the thing there is to break), and so no physics
-//   ?sandbox       no duel: the meadow as it was, with all eight spells and the buildings, and a wizard who rehearses
+//   ?sandbox       no duel: the meadow, its spells and buildings, and a wizard who rehearses
 //   ?bot=0..1      how well the other wizard fights (0.2)
 //   ?calm          the other wizard begins calm: he moves and never attacks
 //   ?asleep        he begins still: he stands where he is and does nothing (T goes round: fights, calm, still)
@@ -13,6 +13,7 @@
 //   ?still         the wizard by the start stands still (for stills of him)
 //   ?first         begins seen through your own eyes, not from behind your wizard (V changes the view)
 import * as THREE from 'three';
+import { setLanguage, localize } from './i18n.js';
 import { createAir, SUN } from './air.js';
 import { createWorld } from './meadow/world.js';
 import { createStaff } from './staff.js';
@@ -39,6 +40,8 @@ import { createTime } from './time.js';
 import { spellBar } from './hud.js';
 import { createBook } from './book.js';
 import { loadWizard, rehearse } from './wizard.js';
+import { loadKaykitWizard } from './kaykit-wizard.js';
+import { createChallenge } from './challenge.js';
 import { createDuel, RULES } from './duel.js';
 import { createVersus } from './versus.js';
 import { createSlashes } from './slash.js';
@@ -160,19 +163,22 @@ const staff = q.has('nostaff') ? null : createStaff({ air, atlas: world.atlas })
 if (staff) { staff.resize(innerWidth / innerHeight); fitting.push(() => staff.resize(innerWidth / innerHeight)); }
 // Wizards: the figure every player is seen as. One is your own, seen only when the view is from behind him (V);
 // the other stands for another player, and for now goes through what a player does by himself, a few paces along the way.
-const wizards = q.has('nowizard') ? null : await loadWizard({ air, world, scene }).catch((e) => { console.warn('no wizard:', e?.message ?? e); return null; });
+const wizards = q.has('nowizard') ? null : await (async () => {
+  try { return q.has('mixamo') ? await loadWizard({ air, world, scene }) : await loadKaykitWizard({ air, world, scene }); }
+  catch (e) { console.warn('no wizard:', e?.message ?? e); return null; }
+})();
 // (no wizard in this copy: then there is no duel, and it is the sandbox whole, with its spells and its buildings)
 if (duelling && !wizards) {
   duelling = false;
-  lack('No duel here: the wizard is not in this copy (MISSING_ASSETS.md says how to get him)');
-  console.info('Duel: none, since public/people/wizard.glb is not here. MISSING_ASSETS.md in the repo says what he is and how to get him. The sandbox plays as it is.');
+  lack('No duel here: the wizard model could not load');
+  console.info('Duel: no wizard model could be loaded. The sandbox plays as it is.');
 }
 // (against the boss there is no other wizard: only you and him. With &versus there is, for he is the fight's dummy)
 const other = q.has('boss') && !q.has('versus') ? null : wizards?.make() ?? null, me = wizards?.make() ?? null;
 if (other) { const s = world.start; other.place(s.x + Math.sin(s.yaw) * 7, s.z + Math.cos(s.yaw) * 7, s.yaw + Math.PI); }
 const drill = other && !q.has('still') && !duelling && !q.has('versus') ? rehearse(other, world) : null;
 if (me) me.body.visible = false;
-let third = !q.has('first');
+let third = !q.has('first') && !q.has('challenge');
 // (what the spell in hand is doing, as the staff is told it: your own wizard is told the same)
 const spellNow = { colour: '#58d8ff', power: 1, circle: 0, kick: 0 };
 if (staff) {
@@ -394,6 +400,7 @@ if (drill && (constellation || vermilion)) {
     vermilion.impact = (p, onHim) => { if (onHim) drill.hit(1); };
   }
 }
+const challenge = q.has('challenge') && drill && spells ? createChallenge({ drill, spells, spellIndex: SPELLS.findIndex((s) => s.key === 'vermilion'), track, target: other, scene, world }) : null;
 if (spells) { spellsBar.set(spells.bar); book = createBook({ box: document.getElementById('book'), spells: SPELLS, bar: spells.bar, keys: KEYS, per: Number(q.get('leaf')) || undefined, runes: world.atlas?.image, tie: (slot, i) => spells.carry(slot, i), heard: (what) => sound?.cue('menu', { what: what === 'open' ? 'move' : what, set: bookSounds }) }); }
 spellsBar.select(spells?.selected ?? 0);
 // (?hand=nadir: that spell is in hand from the start, on the key of what was there. For trying one out; not for players.)
@@ -664,6 +671,7 @@ function resetMeadow(asked = false) {
   if (versusNet?.playing && asked !== true) return;
   if (resetTip) { resetTip.classList.add('done'); setTimeout(() => resetTip.classList.remove('done'), 450); }
   spells.reset();
+  if (asked) challenge?.reset();
   versus?.reset();
   time.forget();
   // (the ground first, filled where it was dug: then what stands on it is put back)
@@ -702,7 +710,7 @@ let onTimeKept = null;
 let fought = 0, wonIn = -1, wonSay = '', wonAsk = '<span class="pb pill">R</span><span>Fight again</span><i></i><span class="pb pill">Esc</span><span>Leave</span>';
 const clockOf = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** The meadow is asked for again: over a beaten boss, that is the fight again; while he stands it is not to be had (but with ?dev). */
-function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0) fell.going = 0; } else if (!bossHud || dev) resetMeadow(); }
+function askReset() { if (bossHud && bossHud.boss <= 0) { if (fell.going < 0) fell.going = 0; } else if (!bossHud || dev) resetMeadow(Boolean(challenge)); }
 // A boss fight, for the game's numbers (events.js): said as it begins, and once as it ends, with what it came to. It
 // begins as play does, and again with each fight had again; it ends as he is beaten, as you fall, or as it is left
 // (to the title, or the page shut) with neither.
@@ -883,6 +891,7 @@ addEventListener('pagehide', () => handsSaid('left'));
 const inkFwd = new THREE.Vector3(), inkTo = new THREE.Vector3();
 function tick(dt) {
   dt = Math.min(dt, 1 / 20);
+  challenge?.update(dt, begun && !paused && !menuUp);
   // (a blast all but stops time for the instant it lands)
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
@@ -1270,7 +1279,7 @@ const head = new THREE.Vector3();
 const lab = window.lab = {
   bossTheme,
   titan, titanBody, titanSkin, titanMoves, audition, bossHud, titanFight, titanDev, hop, get fought() { return fought; }, set fought(v) { fought = v; }, get wonIn() { return wonIn; }, get dropping() { return dropping; }, cleave,
-  grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
+  grade, regrade, probes, get bare() { return bare; }, giant, gather, zenith, nadir, doom, gaze, smite, gazeBeats, descent, dirge, chant, hymn, anthem, book, challenge, THREE, camera, input, post, renderer, scene, timings, world, walker, clock, air, fx, fire, flames, spells, ruin, blast, hole, twister, time, wizard: other, me, drill, duel, versus, versusNet, ward, constellation, earth, vermilion, net, set third(v) { third = Boolean(v); }, set heat(v) { heatAt = v; if (v != null) heat = v; }, get heat() { return heat; }, get third() { return third; }, way: world.way, heightAt: world.ground, ground: world.ground, counts: world.counts,
   player: walker,
   follow: { get yaw() { return walker.yaw; }, set yaw(v) { walker.yaw = v; }, get pitch() { return walker.pitch; }, set pitch(v) { walker.pitch = v; }, want: 0, distance: 0, pivot: new THREE.Vector3() },
   doll: { man: { bones: { Head: { getWorldPosition: (v) => v.copy(walker.feet).setY(walker.feet.y + 1.66) } } } },
@@ -1487,7 +1496,7 @@ if (!capture) {
   // (what is kept from one visit to the next)
   // (`volume`: how loud all of it is, 0 to 1 along its slider, 1 as made. `mouse`: how fast the mouse turns the view,
   // as a part of how it was made, 1 as made)
-  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large' };
+  const AS_MADE = { sound: true, music: true, piece: 'achaidh', menu: 'paper', behind: true, look: 2, pad: 'auto', volume: 1, mouse: 1, quality: 'auto', fps: false, shake: 'full', flashes: 'full', camera: 'large', language: 'en' };
   const SET = { ...AS_MADE };
   // (Hands: how wide the camera's picture is)
   const CAMERAS = { large: '36vw', medium: '26vw', small: '18vw' };
@@ -1497,6 +1506,8 @@ if (!capture) {
   const mouseAt = () => { let best = 0; MOUSE.forEach((v, i) => { if (Math.abs(v - SET.mouse * 100) < Math.abs(MOUSE[best] - SET.mouse * 100)) best = i; }); return best; };
   const MENUS = [['paper', 'paper'], ['clicks', 'soft clicks'], ['balafon', 'a balafon'], ['off', 'none']];
   try { Object.assign(SET, JSON.parse(localStorage.getItem('small-magic.settings') ?? '{}')); } catch { /* nothing kept */ }
+  SET.language = SET.language === 'zh-CN' ? 'zh-CN' : 'en';
+  setLanguage(SET.language);
   if (!(SET.volume >= 0 && SET.volume <= 1)) SET.volume = 1;
   if (!(SET.mouse >= 0.1 && SET.mouse <= 3)) SET.mouse = 1;
   const LOOK = [0.6, 0.8, 1, 1.3, 1.7], LOOKS = ['slow', 'gentle', 'as made', 'quick', 'fast'], look0 = input.sensitivity;
@@ -1508,6 +1519,7 @@ if (!capture) {
   const qualityPicked = () => { pickedOwed = true; clearTimeout(pickedT); pickedT = setTimeout(qualitySaid, 3000); };
   addEventListener('pagehide', qualitySaid);
   const settle = () => {
+    setLanguage(SET.language);
     showFps(SET.fps);
     document.documentElement.style.setProperty('--hands-w', CAMERAS[SET.camera] ?? CAMERAS.large);
     if (!q.has('shake')) feel.shake = SHAKES[SET.shake] ?? 1;
@@ -1531,7 +1543,7 @@ if (!capture) {
     if (bossTheme) { bossTheme.off = !SET.music; bossTheme.master = loud; }
     if (descent) { descent.off = !SET.music; descent.master = own; }
     bookSounds = SET.menu;
-    third = Boolean(SET.behind) && Boolean(me) && !q.has('first');
+    third = Boolean(SET.behind) && Boolean(me) && !q.has('first') && !q.has('challenge');
     input.sensitivity = look0 * (LOOK[SET.look] ?? 1) * SET.mouse; input.padLook = LOOK[SET.look] ?? 1;
     try { localStorage.setItem('small-magic.settings', JSON.stringify(SET)); } catch { /* nowhere to keep it */ }
   };
@@ -1583,6 +1595,7 @@ if (!capture) {
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New' },
         { do: 'sandbox', text: 'Sandbox' },
+        { do: 'challenge', text: 'Arcane Trial', fresh: 'New' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
         // (the arena: the old stones, a wide fight against a friend, a stranger or the game's own rival)
         { do: 'arena', text: 'Arena', fresh: 'New' },
@@ -1628,6 +1641,7 @@ if (!capture) {
     settings: () => ({
       title: 'Settings',
       lines: [
+        { do: 'language', text: 'Language', value: SET.language === 'zh-CN' ? '简体中文' : 'English' },
         { do: 'sound', text: 'Sound', value: SET.sound ? 'on' : 'off' },
         { do: 'volume', text: 'Volume', slide: SET.volume, home: 1, value: `${Math.round(SET.volume * 100)}%`, off: !SET.sound },
         dev && { do: 'menus', text: 'Menu sounds', value: MENUS.find(([k]) => k === SET.menu)?.[1] ?? 'paper', off: !SET.sound },
@@ -1655,7 +1669,7 @@ if (!capture) {
     }),
     credits: () => ({
       title: 'Credits',
-      text: '<p><b>Small Magic</b> is made by blendi, with Patch.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>The wizard, his moves and Hyperion\'s are from Mixamo. The recordings are from the Sonniss GDC Game Audio Bundles. The announcer is Kenney\'s Voiceover Pack: Fighter (kenney.nl), CC0.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
+      text: '<p><b>Small Magic</b> is made by blendi, with Patch. This remix is by zechen-xu.</p><p>Music: "Achaidh Cheide", "Enchanted Valley" and "Evening Fall (Harp)" by Kevin MacLeod (incompetech.com), licensed Creative Commons: By Attribution 4.0, creativecommons.org/licenses/by/4.0</p><p>Gather\'s choir: "Agnus Dei X" by Kevin MacLeod, under the same licence. Zenith\'s music: "Fate and Fortune" by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au</p><p>The meadow, the staff, the spells and their circles are made in code. The medallions, the frame of a life and the boss cards are painted with image models. Hyperion\'s body is made with a 3D model, and his music, "The Last Warder", with a music model.</p><p>Remix mage: Kay Lousberg (KayKit), CC0 1.0, adapted by Patch with KayKit Character Animations. The optional original wizard and Hyperion\'s moves are from Mixamo. Optional recordings are from the Sonniss GDC Game Audio Bundles. The announcer is Kenney\'s Voiceover Pack: Fighter (kenney.nl), CC0.</p><p>Built on three.js, and on three-avbd by Steven Bobyn for what breaks.</p>',
       lines: [BACK],
     }),
   };
@@ -1677,14 +1691,14 @@ if (!capture) {
     toTitle('main');
   };
   const menu = !testing ? createMenu({
-    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
+    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eighteen spells', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
       if (act === 'again') { dom.requestPointerLock?.()?.catch?.(() => {}); setPaused(false); if (fell.going < 0) fell.going = 0; return; }
       if (act === 'leave') return leave();
-      if (['practise', 'friend', 'quick', 'sandbox'].includes(act)) track('mode_chosen', { mode: act });
+      if (['practise', 'friend', 'quick', 'sandbox', 'challenge'].includes(act)) track('mode_chosen', { mode: act });
       if (act === 'practise') start(device === 'pad');
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
       else if (act === 'friend') { copied = null; net.friend(); }
@@ -1697,8 +1711,10 @@ if (!capture) {
       else if (act === 'bosses') page('bosses');
       else if (act === 'handmode') { track('mode_chosen', { mode: 'hands' }); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
+      else if (act === 'challenge') location.search = '?sandbox&challenge';
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
+      else if (act === 'language') { SET.language = SET.language === 'zh-CN' ? 'en' : 'zh-CN'; settle(); menu.draw(); localize(); }
       else if (act === 'fps') { SET.fps = !SET.fps; settle(); menu.draw(); }
       else if (act === 'quality') { const all = ['auto', ...CHOICES.slice().reverse()]; SET.quality = all[(all.indexOf(SET.quality) + 1) % all.length]; settle(); menu.draw(); qualityPicked(); }
       else if (act === 'music') { SET.music = !SET.music; settle(); menu.draw(); }
@@ -1708,7 +1724,7 @@ if (!capture) {
       else if (act === 'volume') { const v = Math.min(1, Math.max(0, Math.round((l.to !== undefined ? l.to : SET.volume + 0.05 * l.by) * 20) / 20)); if (v !== SET.volume) { SET.volume = v; settle(); menu.draw(); } }
       else if (act === 'mouse') { const n = MOUSE.length - 1, i = Math.min(n, Math.max(0, l.to !== undefined ? Math.round(l.to * n) : mouseAt() + l.by)); if (MOUSE[i] / 100 !== SET.mouse) { SET.mouse = MOUSE[i] / 100; settle(); menu.draw(); } }
       // (all of Settings as it was made; what only ?dev shows is left as it is)
-      else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); settle(); showDevice(); menu.draw(); }
+      else if (act === 'defaults') { Object.assign(SET, AS_MADE, dev ? { menu: SET.menu, look: SET.look } : null); settle(); showDevice(); menu.draw(); localize(); }
       else if (act === 'menus') { const i = MENUS.findIndex(([k]) => k === SET.menu); SET.menu = MENUS[(i + 1) % MENUS.length][0]; settle(); menu.draw(); setTimeout(() => sound?.cue('menu', { what: 'choose', set: SET.menu }), 260); }
       else if (act === 'piece') { const all = music.pieces, i = all.findIndex((p) => p.id === SET.piece); SET.piece = all[(i + 1) % all.length].id; settle(); menu.draw(); }
       else if (act === 'view') { SET.behind = !SET.behind; settle(); menu.draw(); }

@@ -1,7 +1,7 @@
 // Sound. Every sound here is built from layers at the moment it is wanted. The first spells, footsteps and the place
 // have a part made in code: tones, noise shaped by filters, and the room they are heard in. Over those, where the
 // files are there, go recordings (public/audio, cut by tools/sounds.mjs; a game without them still sounds, thinner).
-// What came later (the Cleave, Gather, a duel's sounds, the menus') is recordings alone: silent without them.
+// Menu and basic duel cues have small generated fallbacks when their recordings are absent.
 //
 // What everything passes through, in order: the world's sounds are mixed, hushed for the instant a blast lands,
 // dulled as ears are after one, pressed so that nothing clips, and let out. Two rooms are sent to: the air round
@@ -122,6 +122,22 @@ export function createSound({ offline = 0 } = {}) {
 
   // ---- recordings
   const buffers = {};
+  // Short cues for a fresh remix. They are intentionally small and local; recorded layers still take priority.
+  function fillFallback(name, duration, pitch, hiss = 0.25, onset = 0) {
+    if (buffers[name]) return;
+    const b = ctx.createBuffer(1, Math.ceil(duration * RATE), RATE), data = b.getChannelData(0);
+    let seed = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 19), low = 0;
+    for (let i = 0; i < data.length; i++) {
+      const s = i / RATE - onset;
+      if (s < 0) continue;
+      const fall = Math.exp(-s * (name === 'leaf' || name === 'glint' ? 7 : 12) / (duration - onset));
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      low += (seed / 2147483648 - 1 - low) * 0.2;
+      const tone = Math.sin(2 * Math.PI * (pitch * s + pitch * 0.16 * s * s));
+      data[i] = (tone * (1 - hiss) + low * hiss) * fall * Math.min(1, s * 250) * 0.35;
+    }
+    buffers[name] = b;
+  }
   let loaded = false, announcing = null;
   const ANNOUNCED = ['round-1', 'round-2', 'round-3', 'final-round', 'fight', 'you-win', 'you-lose'];
   const ready = (async () => {
@@ -136,9 +152,22 @@ export function createSound({ offline = 0 } = {}) {
     // (the duel's announcer, public/voice: Kenney's Voiceover Pack: Fighter, CC0)
     await Promise.all(ANNOUNCED.map(async (name) => { try { const r = await fetch(`voice/announce-${name}.ogg`); if (r.ok) buffers[`announce-${name}`] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* that line is not heard */ } }));
     await Promise.all([1, 2, 3, 4, 5].map(async (i) => { try { const r = await fetch(`sfx/step${i}.ogg`); if (r.ok) buffers[`free${i}`] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch { /* none */ } }));
+    for (const [name, duration, pitch, hiss, onset] of [
+      ['page', .18, 680, .85], ['leaf', .55, 370, .75], ['click', .09, 880, .45],
+      ['bubbles', .38, 560, .3], ['balafon', .62, 392, .05],
+      ['zap', .32, 210, .5], ['crack', .25, 155, .85], ['thunder', 1.1, 62, .9],
+      ['snap', .13, 390, .7], ['hit', .34, 145, .7], ['thump', .5, 78, .7],
+      ['slain', .9, 94, .6], ['struck', .52, 110, .75],
+      ['wardup', .5, 420, .35], ['wardhit', .48, 200, .7], ['wardzap', .38, 320, .55],
+      ['rockup', .75, 95, .85], ['rockhit', .45, 105, .85], ['rockbreak', .85, 88, .9],
+      ['glint', 3.1, 660, .12], ['slash', .55, 350, .8], ['shing', .7, 920, .3],
+      ['clang', .6, 540, .5], ['bladering', 1.6, 720, .25],
+      ['cuthit', 2.6, 85, .78, 1.45], ['swoosh', .75, 180, .9],
+      ['surge', 1.4, 125, .85], ['ice', .8, 750, .65], ['splash', .7, 210, .9],
+    ]) fillFallback(name, duration, pitch, hiss, onset);
     // (turned round now, not in the middle of a spell)
     // (said once, where an agent or a person looking will see it; not an error)
-    if (!names.length) console.info('Sound: playing with no recordings, only what is made in code. MISSING_ASSETS.md in the repo says what the published game adds and how to get it: node tools/sounds.mjs fetch');
+    if (!names.length) console.info('Sound: using generated cues where available. MISSING_ASSETS.md describes optional recorded layers.');
     for (const name of ['slam', 'deep', 'boom', 'far', 'tail']) turned(name);
     loaded = true;
     bedsBegin();

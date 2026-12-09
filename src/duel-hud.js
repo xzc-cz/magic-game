@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import FRAME from './duel-frame.json';
 import { glyph } from './pads.js';
+import { translate } from './i18n.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // THE SPELLS OF A DUEL, in the order they are shown. To add one, take one away or move one: this list, and nothing
@@ -75,7 +76,7 @@ const CSS = `
   #duel .life .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
   #duel .life .sockets { position: absolute; left: ${FX(FRAME.strip.x)}; top: ${FY(FRAME.strip.y)}; height: ${FY(FRAME.strip.h)}; }
   #duel .life .body > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  #duel .life .face { position: absolute; left: ${FX(FRAME.face.cx - FRAME.face.r * 1.05)}; top: ${FY(FRAME.face.cy - FRAME.face.r * 1.05)}; width: ${FX(FRAME.face.r * 2.1)}; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #0b0716 url(people/portrait.webp) center / cover; }
+  #duel .life .face { position: absolute; left: ${FX(FRAME.face.cx - FRAME.face.r * 1.05)}; top: ${FY(FRAME.face.cy - FRAME.face.r * 1.05)}; width: ${FX(FRAME.face.r * 2.1)}; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #0b0716 url(people/portrait.png) center / cover; }
   #duel .life .face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(10,6,20,0) 60%, rgba(10,6,20,.6)); box-shadow: inset 0 0 0 calc(var(--lw) * .0075) var(--side); }
   /* the life itself: under the frame, cut to its window (a little larger than it, to go under the frame's edge) */
   #duel .life .bar { position: absolute; left: ${FX(FRAME.window.x0)}; top: ${FY(FRAME.window.y0)}; width: ${FX(FRAME.window.x1 - FRAME.window.x0)}; height: ${FY(FRAME.window.y1 - FRAME.window.y0)}; -webkit-mask: url(ui/life-window.webp) center / 100% 100% no-repeat; mask: url(ui/life-window.webp) center / 100% 100% no-repeat; }
@@ -486,7 +487,7 @@ export function createDuelHud({ rules, camera, spells: LIST = SPELLS, state = nu
     word,
     update(dt, { you, foe, game, mind, biting }) {
       life('you', you.hp, game.won.you, dt); life('foe', foe.hp, game.won.foe, dt);
-      el.name.textContent = game.rival ?? (mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
+      el.name.textContent = game.rival ?? translate(mind.asleep ? 'Rival · still (T)' : mind.calm ? 'Rival · calm (T)' : 'Rival');
       el.round.textContent = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][game.round - 1] ?? game.round;
       // (which rules are being tried, and what the left button does by them)
       if (el.rules.textContent !== game.rules) el.rules.textContent = game.rules;

@@ -5,12 +5,13 @@ engine: three.js
 
 # Small Magic
 
-Staff magic in a painted meadow, in two ways.
+Staff magic in a painted meadow, with duels, sandbox spells and a timed target trial.
 
 - **The duel:** one wizard against one, with another player on Patch (a friend by a link, or a quick match) or
   against a rival the game makes. Lightning, fire, a ward, a wall of stone, an explosion, frost and a dash; best of
   three rounds.
-- **The sandbox:** alone, with eleven spells, from a fire bolt to a tornado, a black hole, the stopping and winding
+- **The Arcane Trial:** hit the moving practice mage six times in 60 seconds. Press R to restart.
+- **The sandbox:** alone, with 18 spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, and Gather, which stands
   a bead before the sun and draws the meadow up to it into a ball of rock that falls when it is let go, and Zenith,
   which makes a sun over the staff, carries whoever cast it into the sky and is thrown at where they look, and the Gaze, a pair of
@@ -21,10 +22,7 @@ Staff magic in a painted meadow, in two ways.
   that slides away with its grass still on it and breaks into blocks that can be climbed,
   cut again and blasted. R puts it all back.
 
-The world is drawn by code: there are no models or textures in it. What is painted or recorded: the spell
-medallions and the frame of the life bar, the wizard every player is seen as, the music, and recordings laid
-over the sound. **The wizard and the recordings are not in this repo** (below); without the wizard a copy of it is
-the sandbox alone.
+The meadow is drawn by code. This remix includes a CC0 KayKit Mage and its 12 gameplay animations, so local duels work without the original Mixamo files. Optional Sonniss recordings are absent; generated menu and duel cues cover the essentials.
 
 ![The explosion being gathered over the keep](docs/rune-circles.jpg)
 
@@ -58,7 +56,7 @@ The sandbox:
 | Move a spell to another key, the book left open | hold the right button on it: the wheel of keys comes up round it, with what is on each key now. Flick to a key and let go. Or point at it and press that key | hold a trigger on it, push the right stick toward a key, let go of the trigger |
 | Dash (upward with jump held) | Shift | right one of the four |
 | Sprint, jump | Shift held on, Space | press the left stick, bottom button |
-| The Cleave (spell 9) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
+| The Cleave (key 7 as made) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
 | The Gaze (key 1 as made) | its mark lies on the ground where you point; press and hold, and the eyes open over it and stay open, the weight coming on in beats; let go and they shut; a quick press is one blow | right trigger held; let go |
@@ -79,6 +77,8 @@ M turns the sound on and off. Settings (in the title's menu and the pause menu) 
 is and one for how fast the mouse turns the view, both kept from one visit to the next, and puts all of itself back
 as made.
 
+Settings also has **Language**. Choose **简体中文** or **English**; the menu, controls, duel, trial, and spellbook update immediately, and the choice is saved for the next visit.
+
 Settings also has Quality: auto, low, medium or high. It is how much of the meadow a machine is given to draw: the
 picture's size and smoothing, how many of the trees' leaves and the blades of grass, how fine the shadows are and
 how often they are made (`src/quality.js`). High is all of it. At auto, which is how it is made, the game finds the
@@ -92,29 +92,23 @@ it is hidden.
 
 ## For agents: read this before changing or publishing it
 
-**Two things the published game has are not in this repo: the wizard, and recordings laid over the sound.**
-`MISSING_ASSETS.md` has both in full; in short:
+The original game's Mixamo wizard and Sonniss recordings are not in this repo. `MISSING_ASSETS.md` describes both. This remix includes a CC0 KayKit Mage, so the duel and target trial are playable locally.
 
-- **The wizard** (`public/people/`): a figure and 16 recorded moves from Mixamo, free to use in a game but not to
-  pass on as files. **Without him there is no duel:** the page opens as the sandbox and says so at the foot of its
-  first screen. To get him the person must sign in to Mixamo themselves and download 17 files; then
-  `blender -b --factory-startup -P tools/wizard.py -- mixamo/raw public/people` makes the game's file. Never commit
-  `mixamo/` or `public/people/`.
+- **Original wizard, optional:** a figure and 16 recorded moves from Mixamo. To restore that particular rig, follow `MISSING_ASSETS.md`. Never commit `mixamo/` or `public/people/wizard.glb`. The KayKit file in `public/people/kaykit/` is CC0 and is part of this remix.
 
-**The sound has two parts, and only one of them is in this repo.**
+**Sound combines generated cues, included audio and optional recordings.**
 
 - **In the repo:** the sound is built in layers in `src/sound.js`. The first spells, footsteps and the meadow each
   have a part made in code, and five footsteps on grass (`public/sfx`, CC0) are here too, so a fresh copy plays and
-  sounds in those, with nothing added. What came later (the Cleave, Gather's, Zenith's and Doom's effects, a duel's sounds, the menus') is
-  recordings alone, and silent without them. The music (`public/music`, CC BY 4.0) is here.
-- **Not in the repo:** the published game also plays 73 recordings from the Sonniss GDC Game Audio Bundles, which make
+  sounds in those, with nothing added. The remix also generates short menu and basic duel cues. Other later effects still depend on optional recordings. The music (`public/music`, CC BY 4.0) is here.
+- **Not in the repo:** the original game also plays 83 recordings from the Sonniss GDC Game Audio Bundles, which make
   it sound far fuller. Their licence lets a game use them but does not let anyone pass the files on, so they are left
   out, and `.gitignore` keeps them out.
 
-To get them, **ask the person first** (it downloads about 900 MB from Sonniss's official mirror), then:
+To get them, **ask the person first** (it downloads about 1 GB from Sonniss's official mirror), then:
 
 ```sh
-node tools/sounds.mjs fetch    # downloads the 73 recordings and cuts them into public/audio (needs ffmpeg)
+node tools/sounds.mjs fetch    # downloads the 83 recordings and cuts them into public/audio (needs ffmpeg)
 node tools/sounds.mjs check    # lists every sound file as ok or MISSING; exits 0 when all are there
 npm run build
 ```
@@ -130,6 +124,8 @@ npm install
 npm run build      # writes dist/, with the licence files and the list of recordings that are there
 npm run serve      # serves dist/ at http://127.0.0.1:5550/
 ```
+
+Open `http://127.0.0.1:5550/`, choose **Arcane Trial**, or open `http://127.0.0.1:5550/?sandbox&challenge` directly.
 
 Node 20 or later. `dist/` is what is published: `index.html` at its top, every path relative, nothing from other hosts.
 

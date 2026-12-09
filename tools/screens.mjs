@@ -21,40 +21,51 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-gpu', '--enable-unsafe-webgpu'] });
+const angle = process.platform === 'darwin' ? 'metal' : process.platform === 'win32' ? 'd3d11' : 'gl';
+const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', `--use-angle=${angle}`, '--enable-gpu', '--enable-unsafe-webgpu'] });
 const url = `http://127.0.0.1:${server.address().port}/?nopad`;
 const problems = [];
 const watch = (page) => { page.on('console', (m) => { if (m.type() === 'error') problems.push(`error: ${m.text().slice(0, 300)}`); }); page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`)); };
-const state = (page) => page.evaluate(() => ({ title: Boolean(document.getElementById('title')), begin: document.getElementById('begin') && !document.getElementById('begin').hidden, paused: !document.getElementById('pause').hidden, now: window.lab?.air?.uniforms.uNow.value }));
+const state = (page) => page.evaluate(() => ({ title: document.body.classList.contains('titled'), begin: document.getElementById('begin') && !document.getElementById('begin').hidden, paused: !document.getElementById('pause').hidden || document.body.classList.contains('menued'), now: window.lab?.air?.uniforms.uNow.value }));
+const waitReady = async (page) => {
+  await page.waitForFunction(() => window.lab?.ready || document.querySelector('#loading.failed'), null, { timeout: 90000 });
+  const failure = await page.locator('#loading.failed').count() ? await page.locator('#loading.failed').textContent() : null;
+  if (failure) throw new Error(failure);
+};
 try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
   watch(page);
   await page.goto(url);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(out, 'screen-1-loading.png') });
-  await page.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
+  await waitReady(page);
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(out, 'screen-2-title.png') });
   console.log('title', JSON.stringify(await state(page)));
   await page.waitForTimeout(2500);
   await page.screenshot({ path: join(out, 'screen-3-title-later.png') });
-  await page.mouse.click(800, 450); await page.waitForTimeout(1600);
+  if (await page.getByText('Practise', { exact: true }).count()) await page.getByText('Practise', { exact: true }).click();
+  else await page.mouse.click(800, 450);
+  await page.waitForTimeout(1600);
   const a = await state(page); await page.waitForTimeout(700); const b = await state(page);
   await page.screenshot({ path: join(out, 'screen-4-game.png') });
   console.log('begun', JSON.stringify(b), 'clock runs', b.now > a.now);
+  if (b.title || !(b.now > a.now)) throw new Error('The game did not start');
   await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
   const c = await state(page); await page.waitForTimeout(600); const d = await state(page);
   await page.screenshot({ path: join(out, 'screen-5-paused.png') });
   console.log('paused', JSON.stringify(d), 'clock stopped', d.now === c.now);
+  if (!d.paused || d.now !== c.now) throw new Error('Pause did not stop the game clock');
   await page.keyboard.press('KeyP'); await page.waitForTimeout(500);
   const e = await state(page); await page.waitForTimeout(500); const f = await state(page);
   console.log('carried on', JSON.stringify(f), 'clock runs', f.now > e.now);
+  if (f.paused || !(f.now > e.now)) throw new Error('The game did not resume');
   await page.close();
   // a tall window: the tall cover
   const tall = await browser.newPage({ viewport: { width: 700, height: 1100 }, deviceScaleFactor: 1 });
   watch(tall);
   await tall.goto(url);
-  await tall.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
+  await waitReady(tall);
   await tall.waitForTimeout(600);
   await tall.screenshot({ path: join(out, 'screen-6-title-tall.png') });
   await tall.close();
@@ -62,7 +73,7 @@ try {
   const test = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   watch(test);
   await test.goto(url + '&patch-test=1');
-  await test.waitForFunction(() => window.lab?.ready, null, { timeout: 90000 });
+  await waitReady(test);
   await test.waitForTimeout(800);
   const at = () => test.evaluate(() => [window.lab.walker.feet.x, window.lab.walker.feet.z, Boolean(document.getElementById('title'))]);
   const p0 = await at();
@@ -73,6 +84,7 @@ try {
   console.log(problems.length ? 'problems:\n' + [...new Set(problems)].join('\n') : 'no errors');
 } catch (e) {
   console.log('FAILED:', e.message.slice(0, 500), '\n', [...new Set(problems)].join('\n'));
+  process.exitCode = 1;
 } finally {
   await browser.close();
   server.close();

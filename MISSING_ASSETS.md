@@ -1,15 +1,13 @@
 # What is not in this repo
 
-**In one line:** two things the published game has are left out because their licences do not let anyone pass them
-on as files: the **wizard** (without him there is no duel, only the sandbox) and the **recordings** (without them
-the first spells still sound, more plainly, and what came later is silent). Both can be got again, free. Ask the person before either.
+**For this remix:** the original Mixamo wizard and Sonniss recordings are optional. A CC0 KayKit Mage with 12 gameplay animations supplies the local duel and target trial. Menu and basic duel cues have generated fallbacks. The original assets can still be added by following this guide.
 
 | | Without it | To get it |
 | --- | --- | --- |
-| The wizard and his moves (`public/people/`) | No duel, no menu: the page opens as the sandbox and says so at the foot of its first screen | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
-| 83 recordings (`public/audio/`) | The first spells, footsteps and the meadow are only their part made in code; the Cleave, Gather's, Zenith's and Doom's effects, the Shrine's water, a duel's sounds and the menus' are silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
+| The original wizard and moves (`public/people/wizard.glb`) | The CC0 KayKit Mage is used instead | The person signs in to Mixamo and downloads 17 files; then one Blender command. [The wizard](#the-wizard), below |
+| 83 recordings (`public/audio/`) | Generated menu and basic duel cues play; some later effects are quieter or silent | `node tools/sounds.mjs fetch` (about 1 GB down, 11 MB kept). [The recordings](#the-recordings), below |
 
-Rules for both: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
+Rules for the original Mixamo and Sonniss files: they are **not in this repo** and `.gitignore` keeps them out; **never commit them** to a repo other
 people can read, and never upload them anywhere as files of their own; a game you publish **may** contain them.
 
 ## The wizard
@@ -50,10 +48,10 @@ use them in a game, free, and do not let anyone pass them on as files.
 
    It writes `public/people/wizard.glb` (about 4 MB) and `wizard.json`, and prints `MISSING moves the game plays`
    if a file is not there or is named differently.
-5. `npm run build`, then `npm run serve`, then `node tools/portrait.mjs`: it takes his portrait for the duel's life
-   bar from the game itself, into `public/people/portrait.webp`. Build once more.
+5. `npm run build`, then `npm run serve`, then `node tools/portrait.mjs --mixamo`: it takes his portrait for the duel's life
+   bar from the game itself, into `public/people/portrait.png`. Build once more.
 
-Then the page opens on the title, with the duel. `node tools/duel-check.mjs` plays a round to check it.
+Open with `?mixamo` to use the original rig. Without that flag the remix uses the included KayKit Mage. `node tools/duel-check.mjs` plays a round to check it.
 
 ### Another figure
 
