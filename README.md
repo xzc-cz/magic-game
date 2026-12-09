@@ -173,9 +173,3 @@ All run the built page in a headless, muted browser that never takes the mouse (
 | `tools/wizard.py`, `tools/portrait.mjs` | make the wizard's file from Mixamo's (Blender), and take his portrait |
 | `tools/duel-check.mjs`, `rules-check.mjs`, `wall-check.mjs`, `move-check.mjs`, `pad-check.mjs` | play the duel by its rules, headless, and say what happened. Need `npm run serve` |
 | `tools/rig.mjs`, `tools/duel-net-check.mjs` | two players on one PC, and a check of a whole match between them. Only for those with a checkout of Patch's own game host (`PATCH_REPO`) |
-
-## Licence
-
-The game is under the Patch licence (`LICENSE`): anyone may play, read and remix it on Patch, with credit, and nobody
-may take it or a remix of it off Patch without leave. Versions up to 2.2.1 were published under MIT. Work by others
-inside it keeps its own licence. What everything is and where it came from: `LICENCE-NOTES.md`. Credits: `public/CREDITS.md`.

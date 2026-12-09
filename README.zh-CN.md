@@ -134,7 +134,3 @@ npm run serve      # 在 http://127.0.0.1:5550/ 提供 dist/ 页面
 | `tools/wizard.py`、`tools/portrait.mjs` | 从 Mixamo 文件制作法师模型（Blender），并生成肖像 |
 | `tools/duel-check.mjs`、`rules-check.mjs`、`wall-check.mjs`、`move-check.mjs`、`pad-check.mjs` | 在无界面浏览器中根据规则游玩决斗，并报告结果；需要 `npm run serve` |
 | `tools/rig.mjs`、`tools/duel-net-check.mjs` | 在一台电脑上运行两名玩家，并检查一整场双人对局；仅适用于持有 Patch 游戏主机代码检出版本（`PATCH_REPO`）的开发者 |
-
-## 许可
-
-游戏使用 Patch 许可（`LICENSE`）：任何人都可以在 Patch 上游玩、阅读并在注明原作者的情况下重混；未经许可，不得将游戏或其重混版本移出 Patch。2.2.1 及更早的版本曾以 MIT 许可发布。游戏内的第三方作品仍适用各自的许可。资源来源与许可详见 `LICENCE-NOTES.md`，致谢见 `public/CREDITS.md`。
