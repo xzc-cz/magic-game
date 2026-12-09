@@ -33,7 +33,7 @@ import { createNadir } from './nadir.js';
 import { createDoom } from './doom.js';
 import { createDomain } from './domain.js';
 import { createTwister } from './twister.js';
-import { createSpells, SPELLS, BOSS_SPELLS, HAND_SPELLS, HAND_MOVES, COLOSSUS, KEYS, CODES } from './spells.js';
+import { createSpells, SPELLS, BOSS_SPELLS, HAND_SPELLS, HAND_MOVES, COLOSSUS, KEYS, CODES, ARENA_SPELLS } from './spells.js';
 import { createSound } from './sound.js';
 import { createTime } from './time.js';
 import { spellBar } from './hud.js';
@@ -68,7 +68,7 @@ import { createStandings, timeOf, rankMoved } from './standings.js';
 import { emblem } from './badges.js';
 import { track, topOf, secs } from './events.js';
 import { createMusic, createHymn, createAnthem, createDirge, createChant, createGazeBeats, createBossTheme, createDescent } from './music.js';
-import { glyph, kindOf, padNow, KINDS } from './pads.js';
+import { glyph, kindOf, padNow, axis, KINDS } from './pads.js';
 import { createCleave } from './cleave.js';
 import { createGaze } from './gaze.js';
 import { createSmite } from './smite.js';
@@ -348,7 +348,7 @@ const keptBar = !capture && !testing && !q.has('versus') && !q.has('hands');
 const BAR_KEPT = q.has('boss') ? 'small-magic.bar.boss.5' : 'small-magic.bar';
 let carried = null;
 // (a fight in the meadow, ?versus: the bar is the fight's own few spells, and is not kept)
-if (q.has('versus')) carried = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth'].map((id) => SPELLS.findIndex((sp) => sp.key === id));
+if (q.has('versus')) carried = ARENA_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id));
 // (Hands, ?sandbox&hands: only what a hand can cast, and not kept)
 else if (q.has('hands') && !q.has('boss')) carried = HAND_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
 else if (q.has('boss')) carried = BOSS_SPELLS.map((id) => SPELLS.findIndex((sp) => sp.key === id)).filter((i) => i >= 0);
@@ -374,7 +374,7 @@ const ward = q.has('versus') && staff && !duelling ? createWard({ scene, camera,
 // (a fight's Constellation: constellation.js)
 const constellation = staff && !duelling ? createConstellation({ scene, camera, world, ruin, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
-const vermilion = !q.has('versus') && staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
+const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
@@ -416,13 +416,18 @@ if (sound && !capture) {
 
 if (sound && spells) spells.hear = (what, o) => sound.cue(what, o);
 
+// (against the boss the dash is not endless, nor in the arena: so many to spend, had back after a short rest; the boss
+// fight's bar is long and fills fast on the ground, the arena's is three, so that a dash spent is a dash missed)
+// (most: how many dashes a full bar is; fill: seconds for the whole bar to come back, on the ground; air: the same, in the air; rest: seconds after a dash before any does)
+const DASHES = q.has('versus') ? { most: 3, fill: 3.6, air: 7.2, rest: 0.6 } : { most: 6, fill: 2.2, air: 4.8, rest: 0.6 };
 // Versus (?sandbox&versus): a fight in the sandbox's own meadow, with its own spells, against the game's rival (versus.js).
 // (the Cleave's other button in a fight: flying slashes, pmar's; the rival throws them too)
 const slashes = q.has('versus') && spells && cleave ? createSlashes({ scene, ruin, world, fx, heard: (what, o) => sound?.cue(what, o) }) : null;
 if (slashes) spells.slashes = slashes;
-const versus = q.has('versus') && spells && other ? createVersus({ world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true) }) : null;
+const versus = q.has('versus') && spells && other ? createVersus({ air, fire, vermilion, smite, gaze, world, fx, scene, camera, walker, spells, ruin, other, ward, cleave, foeCleave, constellation, blast, zenith, heard: (what, o) => sound?.cue(what, o), skill: q.has('bot') ? Math.min(1, Math.max(0, Number(q.get('bot')))) : 1, dashes: DASHES, dash: () => hop, mode: q.get('mode') ?? 'fight', pads: !testing && !q.has('nopad') && !q.has('boss'), slashes, earth, restore: () => resetMeadow(true) }) : null;
 // (another player to fight, where the game is played on Patch: versus-net.js)
-const versusNet = versus && !testing && !capture ? createVersusNet({ versus }) : null;
+let onVersusNet = null;
+const versusNet = versus && !testing && !capture ? createVersusNet({ versus, onChange: (st) => onVersusNet?.(st) }) : null;
 // The boss (?sandbox&boss): the Titan, in the sandbox as it is played, every spell and the book (titan.js). He
 // stands across the stream from where you begin. (With &versus he is in the fight instead: its six spells, its dummy.)
 const titan = spells && q.has('boss') ? await loadTitan({ air, world, scene, tall: Number(q.get('tall')) || undefined }).catch((e) => { console.warn('no titan:', e?.message ?? e); return null; }) : null;
@@ -445,7 +450,6 @@ let woundLife = 1;
 // (his day: the heat rises as he is worn down: parched when a third of his life is gone, burnt out by his last third.
 // `&heat=0..1` holds it at one place)
 let heatAt = q.has('heat') ? Math.min(1, Math.max(0, Number(q.get('heat')) || 0)) : null, heat = heatAt ?? 0;
-const DASHES = { most: 6, fill: 2.2, air: 4.8, rest: 0.6 };
 // (how hard the fight is: what his blows take from you (`his`), and what yours take from him (`yours`), are so many
 // times what they are in the hardest, which is the fight as it was made. `?level=`; else the one last chosen on the
 // boss fights' page; else the middle one. 5 December: in its first hour one fight in two hundred was won.)
@@ -610,6 +614,10 @@ const titanDev = titanFight && q.has('dev') ? createTitanDev({ titan, fight: tit
 if (titanDev) audition.pads = false;
 // (a fight shows its spells in the sockets of your life: the sandbox's bar is put away)
 if (versus) document.getElementById('spells').style.display = 'none';
+// (the Spear thrown at the other wizard sticks in him, as in the boss; what the Gaze and the Spear tell is the fight's to judge)
+if (versus) { spells.foeBody = versus.foeBody; gazeTold = (o) => versus.gazeSaid(o); smiteTold = (o) => versus.smiteSaid(o); if (gaze) gaze.last = versus.rules.gaze.last; }
+// (each round begins with the bar of dashes full)
+if (versus) versus.onStand = () => { hop.left = hop.most; hop.no = 0; };
 if (versus) spells.versus = versus.fight;
 // (in a fight neither the Explosion nor Zenith stops or slows time)
 if (versus) { blast.fight = true; if (zenith) zenith.fight = true; }
@@ -751,7 +759,7 @@ function dropOn(dt, inp) {
   const casting = Boolean(gaze?.lifts) || Boolean(smite?.lifts) || ['form', 'rise', 'aloft'].includes(zenith?.phase) || Boolean(doom?.locked) || Boolean(giant?.locked) || Boolean(cleave?.locked);
   if (inp.drop && !walker.grounded && !casting && !paused && hop.t <= 0) {
     zenith?.letDown?.();
-    const barred = Boolean(bossHud);
+    const barred = Boolean(bossHud) || Boolean(versus);
     if (barred && hop.left < 1) hop.no = 0.35;
     else if (walker.aloft == null) {
       if (barred) { hop.left -= 1; hop.rest = DASHES.rest; }
@@ -770,7 +778,7 @@ const flying = () => Boolean(versus) || Boolean(titan);
 // another dash, out of the bar.)
 const falls = () => Boolean(titan) && !versus;
 function gustOn(dt, inp) {
-  const D = RULES.dash, barred = Boolean(bossHud);
+  const D = RULES.dash, barred = Boolean(bossHud) || Boolean(versus);
   hop.wait = Math.max(0, hop.wait - dt);
   // (the boss's bar of dashes: it comes back after a short rest from the last one, on the ground and, slower, in the air; asked for with none left, it is shown that there is none)
   if (barred) {
@@ -879,7 +887,8 @@ function tick(dt) {
   // (and the spell of time stops it, and winds it back)
   // (and the Cleave stops it for its instant)
   // (and the book of spells all but stops it for as long as it is up)
-  const pace = clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1), back = time.back;
+  // (in the arena nothing a spell does slows the world: the other player's page would not be slowed with it)
+  const pace = versus ? clock.pace * time.pace * (book?.pace ?? 1) : clock.pace * blast.pace * hole.pace * time.pace * (cleave?.pace ?? 1) * (giant?.pace ?? 1) * (gather?.pace ?? 1) * (zenith?.pace ?? 1) * (nadir?.pace ?? 1) * (doom?.pace ?? 1) * (gaze?.pace ?? 1) * (smite?.pace ?? 1) * (book?.pace ?? 1) * (titanSlam?.pace ?? 1), back = time.back;
   // (a singularity opens the eye wider)
   const fovNow = world.fov + hole.fov + (gaze?.fov ?? 0) + (smite?.fov ?? 0) + (gather?.fov ?? 0) + (zenith?.fov ?? 0) + (nadir?.fov ?? 0) + (titanShock?.fov ?? 0) + (titanFight?.zoom ?? 0) + (doom?.fov ?? 0) + (domain?.fov ?? 0) + (duel?.fov ?? 0) + (cleave?.fov ?? 0) + (giant?.fov ?? 0) + (constellation?.fov ?? 0) + (duel ? 0 : 9 * Math.sin(Math.PI * Math.min(1, hop.t / RULES.dash.takes)));
   if (Math.abs(camera.fov - fovNow) > 0.01) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
@@ -988,6 +997,8 @@ function tick(dt) {
   // (and the Gaze's mark stops him as the Cleave's brush does: in the air, he hangs)
   const own = (cleave?.pace ?? 1) * (book?.pace ?? 1) * (gaze?.stopping ? 0.08 : 1);
   if (spells && !duel && !versus) dropOn(dt * own, inp);
+  // (under the other wizard's Gaze you are borne down, and go slower)
+  if (versus?.slowYou < 1) { inp.move.x *= versus.slowYou; inp.move.y *= versus.slowYou; }
   walker.update(dt * own, inp);
   if (spells && !duel) gustOn(dt * own, inp);
   // (the title's eye: behind your own wizard and to his left, a little above his shoulder, swaying slowly. It looks
@@ -1573,8 +1584,8 @@ if (!capture) {
         { do: 'bosses', text: 'Boss fights', fresh: 'New' },
         { do: 'sandbox', text: 'Sandbox' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
-        // (the fight in the meadow against a wizard is a trial still: on the title only for whoever is making it)
-        dev && { do: 'fight', text: 'New fight' },
+        // (the arena: the old stones, a wide fight against a friend, a stranger or the game's own rival)
+        { do: 'arena', text: 'Arena', fresh: 'New' },
         { do: 'friend', text: 'Play a friend', off: !online },
         { do: 'quick', text: 'Quick match', off: !online },
         { do: 'practise', text: 'Practise' },
@@ -1586,12 +1597,13 @@ if (!capture) {
       ],
       after: online ? '' : '<p class="small">Duels against other players are played on Patch</p>',
     }),
+    arena: () => ({ title: 'Arena', lines: [{ do: 'afriend', text: 'Play a friend', off: !online }, { do: 'aquick', text: 'Quick match', off: !online }, { do: 'apractise', text: 'Practise' }, BACK] }),
     friend: () => ({ title: 'Play a friend', text: `<p>Send your friend the link</p>${copied && !copied.copied ? `<p class="link">${copied.link}</p>` : ''}`, lines: [{ do: 'copy', text: copied?.copied ? 'Link copied' : 'Copy link' }, BACK] }),
     // (nobody may be looking just then: the wait can be spent against the game's own rival, and the match begins
     // over it when someone comes)
     // (a match against another player decided: another against the same rival, if both ask; or away. Laid over its end)
     ended: () => {
-      const s = net?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
+      const s = (net ?? versusNet)?.state ?? {}, a = s.again ?? {}, who = plain(s.rival ?? 'Your rival');
       // (a guest's matches move no rating, Patch's rule for every match with a guest in it: they are told how theirs would)
       const say = (s.gone ? '<p><b>Your rival left</b></p>' : a.me ? `<p>Waiting for ${who}</p>` : a.them ? `<p><b>${who} wants a rematch</b></p>` : '') + (signedIn === false ? '<p class="small">Sign in to play ranked</p>' : '');
       return {
@@ -1666,7 +1678,7 @@ if (!capture) {
   };
   const menu = !testing ? createMenu({
     root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eleven spells', pages,
-    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'fight'].includes(l?.do) ? 'start' : what }); },
+    hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;
       if (act === 'resume') { dom.requestPointerLock?.()?.catch?.(() => {}); if (net?.playing) shut(); else setPaused(false); return; }
@@ -1677,11 +1689,11 @@ if (!capture) {
       // (another player is fought in the duel: the new fight in the meadow is not finished, and is not opened from here)
       else if (act === 'friend') { copied = null; net.friend(); }
       else if (act === 'quick') net.quick();
-      else if (act === 'rematch') { net.rematch(); menu.draw(); }
-      else if (act === 'requeue') { leave(); net.quick(); }
+      else if (act === 'rematch') { (net ?? versusNet).rematch(); menu.draw(); }
+      else if (act === 'requeue') { if (versusNet) { location.search = '?sandbox&versus&go=quick'; return; } leave(); net.quick(); }
+      else if (act === 'afriend' || act === 'aquick' || act === 'apractise') { track('mode_chosen', { mode: `arena_${act.slice(1)}` }); location.search = `?sandbox&versus${act === 'apractise' ? '' : `&go=${act.slice(1)}`}`; }
       else if (act === 'warmup') { warming = true; seekSay('Looking for a rival'); start(device === 'pad'); }
       else if (act === 'copy') net.invite().then((r) => { copied = r; menu.draw(); });
-      else if (act === 'fight') { location.search = '?sandbox&versus'; }
       else if (act === 'bosses') page('bosses');
       else if (act === 'handmode') { track('mode_chosen', { mode: 'hands' }); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
@@ -1763,7 +1775,15 @@ if (!capture) {
   };
   // A match against another player decided: once who won has been said, the mouse is let go and its end offers a
   // rematch, or away; the next match begun (both asked) takes it off again, and the mouse is taken up if it can be.
+  onVersusNet = () => { if (menu?.page === 'ended') menu.draw(); };
   afterDuel = () => {
+    // (the arena's: a match against another player decided, or the rival gone after it)
+    if (menu && versus && versusNet?.state.phase === 'playing' && versus.net) {
+      const ended = versus.game.phase === 'done';
+      if (ended && versus.game.t > 1.6 && menu.page !== 'ended' && !['controls', 'settings'].includes(menu.page)) { page('ended'); document.exitPointerLock?.(); }
+      else if (!ended && menu.page === 'ended') { shut(); dom.requestPointerLock?.()?.catch?.(() => {}); }
+      return;
+    }
     if (!menu || !duel || !net?.playing || !begun) return;
     const ended = duel.game.phase === 'done';
     if (ended && duel.game.t > 1.6 && menu.page !== 'ended' && !['controls', 'settings'].includes(menu.page)) { page('ended'); document.exitPointerLock?.(); }
@@ -1808,18 +1828,18 @@ if (!capture) {
     const pad = testing || q.has('nopad') ? null : padNow();
     const now = performance.now(), dt = (now - was.last) / 1000; was.last = now;
     const down = (i) => Boolean(pad?.buttons[i]?.pressed);
-    const any = Boolean(pad?.buttons.some((b, i) => i !== 16 && (b.pressed || b.value > 0.4))), tilt = pad ? Math.max(...pad.axes.slice(0, 4).map(Math.abs)) : 0;
+    const any = Boolean(pad?.buttons.some((b, i) => i !== 16 && (b.pressed || b.value > 0.4))), tilt = pad ? Math.max(...[0, 1, 2, 3].map((i) => Math.abs(axis(pad, i)))) : 0;
     if (pad && (any || tilt > 0.5)) { padKind = kindOf(pad.id); useDevice('pad'); if (begun) byPad = true; }
     if (any && !begun && !titleOn) start(true);
     const startDown = down(9), south = down(0), east = down(1);
     if (menu?.shown) {
       // (held, a way goes on being stepped: after a moment, and then quickly)
-      const ay = pad?.axes[1] ?? 0, way = down(12) || ay < -0.6 ? -1 : down(13) || ay > 0.6 ? 1 : 0;
+      const ay = axis(pad, 1), way = down(12) || ay < -0.6 ? -1 : down(13) || ay > 0.6 ? 1 : 0;
       if (way !== was.way) { was.since = 0; if (way) menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); }
       else if (way) { was.since += dt; if (was.since > 0.42) { was.since -= 0.13; menu.key({ code: way < 0 ? 'ArrowUp' : 'ArrowDown' }); } }
       was.way = way;
       // (and left or right moves a slider, a step at a time and then, held, quickly)
-      const ax = pad?.axes[0] ?? 0, side = way ? 0 : down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0;
+      const ax = axis(pad, 0), side = way ? 0 : down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0;
       if (side !== was.side) { was.sideSince = 0; if (side) menu.key({ code: side < 0 ? 'ArrowLeft' : 'ArrowRight' }); }
       else if (side) { was.sideSince += dt; if (was.sideSince > 0.36) { was.sideSince -= 0.07; menu.key({ code: side < 0 ? 'ArrowLeft' : 'ArrowRight' }); } }
       was.side = side;

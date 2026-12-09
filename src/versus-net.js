@@ -25,7 +25,9 @@ import { track, topOf, secs } from './events.js';
 export function createVersusNet({ versus, parent = document.body, onChange = () => {} }) {
   const patch = window.patch?.rooms ? window.patch : null;
   // off (no Patch), idle, joining, waiting (for the other player), playing
-  const state = { phase: patch ? 'idle' : 'off', code: null, rival: null, why: null, direct: false, lag: 0, quiet: false, copied: null };
+  const state = { phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why: null, direct: false, lag: 0, quiet: false, copied: null, again: { me: false, them: false }, gone: false };
+  // (the arena tells this side when who wants a rematch changes, and when a match is decided or begun again)
+  versus.onWant = () => change({ again: { me: versus.want.me, them: versus.want.them } });
   let room = null, link = null, going = false;
   // (the packets: events waiting to be known to have arrived; the last of theirs that did; the newest state seen)
   let out = [], seq = 0, got = 0, pn = 0, lastN = 0, heardAt = 0, since = 0, saidAt = 0, lag = 0, sent = 0, late = 0;
@@ -99,30 +101,46 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     if (was) duelled(why); else sought('gave_up');
     try { r?.leave(); } catch { /* gone already */ }
     if (was) versus.offline();
-    change({ phase: patch ? 'idle' : 'off', code: null, rival: null, why, direct: false, quiet: false, copied: null });
+    change({ phase: patch ? 'idle' : 'off', mode: null, code: null, rival: null, why, direct: false, quiet: false, copied: null, again: { me: false, them: false }, gone: false });
   }
   function enter(joined) {
     room = joined; going = false;
     // (a `go` that is not a fight's: this is a room of the old duel's. Said, and left: nobody is kept waiting.)
-    room.on('message', (m) => { if (m?.k === 'go') { if (m.v === 'fight') begin(m.at); else if (!going) end('old_duel'); } else if (m?.k === 'full') { if (!going) end('room_full'); } else hear(m); });
+    // (whoever comes is first asked whether they are in the arena (`hi`): an invite link opens the game at its title,
+    // whose duel hears it and opens the arena with the same room (net.js). Only once they say so (`ready`) does it begin.)
+    room.on('message', (m) => {
+      if (m?.k === 'go') { if (m.v === 'fight') begin(m.at); else if (!going) end('old_duel'); }
+      else if (m?.k === 'full') { if (!going) end('room_full'); }
+      else if (m?.k === 'hi' && m.v === 'fight') { const to = other(); if (to) try { room.send({ k: 'ready', v: 'fight' }, { to: to.id }); } catch { /* gone already */ } }
+      else if (m?.k === 'ready' && m.v === 'fight') {
+        const to = other();
+        if (going || !to || room.players.length < 2) return;
+        const at = room.now() + GO_IN;
+        room.send({ k: 'go', at, v: 'fight' }, { to: to.id });
+        begin(at);
+        room.link(to.id).then(use, () => {});
+      } else hear(m);
+    });
     room.on('join', (player) => {
       // (a third: the fight is two)
       if (going) { try { room.send({ k: 'full' }, { to: player.id }); } catch { /* gone already */ } return; }
       if (room.players.length < 2) return;
-      const at = room.now() + GO_IN;
-      room.send({ k: 'go', at, v: 'fight' }, { to: player.id });
-      begin(at);
-      room.link(player.id).then(use, () => {});
+      try { room.send({ k: 'hi', v: 'fight' }, { to: player.id }); } catch { /* gone already */ }
     });
     room.on('link', use);
-    room.on('leave', (player) => { if (going && (!player || player.id === rivalId || !other())) end('left'); });
+    room.on('leave', (player) => {
+      if (!going || !(!player || player.id === rivalId || !other())) return;
+      // (the rival gone once the match is decided: its end stays, and this player leaves it when they choose)
+      if (versus.game.phase === 'done') { duelled('left_after'); going = false; link = null; change({ gone: true, direct: false }); return; }
+      end('left');
+    });
     room.on('close', (why) => { if (room === joined) end(why?.code === 'left' ? null : 'lost'); });
     change({ phase: 'waiting', code: room.code, why: null });
   }
   const attempt = async (make, quick = false) => {
     if (!patch || room) return;
     if (quick) seekFrom = performance.now();
-    change({ phase: 'joining', why: null });
+    change({ phase: 'joining', mode: quick ? 'quick' : 'friend', why: null });
     // (a quick match that could not be had at all is neither found nor given up: nothing is said of it)
     try { enter(await make()); } catch (e) { seekFrom = 0; change({ phase: 'idle', why: e?.code ?? 'failed' }); }
   };
@@ -151,7 +169,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   function draw() {
     const s = state, free = !document.pointerLockElement;
     quietEl.classList.toggle('show', s.phase === 'playing' && s.quiet);
-    if (s.phase === 'off') { box.classList.remove('show'); return; }
+    // (practice says nothing: the title's Arena page is where a match is found; only why one failed is shown)
+    if (s.phase === 'off' || (s.phase === 'idle' && !s.why) || (s.phase === 'playing' && versus.game.phase === 'done')) { box.classList.remove('show'); return; }
     box.classList.toggle('show', s.phase === 'waiting' || s.phase === 'joining' || free);
     const why = s.why ? `<small>${WHY[s.why] ?? WHY.failed}</small>` : '';
     box.innerHTML = s.phase === 'idle' ? `${why}<div class="row"><button data-do="friend">Play a friend</button><button data-do="quick">Quick match</button></div>`
@@ -173,7 +192,10 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
   // (opened by an invite link: straight in)
   // (or opened from the title's "Play a friend" or "Quick match": that, at once)
   const asked = (() => { try { return new URLSearchParams(location.search).get('go'); } catch { return null; } })();
-  if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
+  // (or by the title, whose duel was opened with an arena's invite and handed its room on)
+  const handed = (() => { try { const c = sessionStorage.getItem('arena-room'); sessionStorage.removeItem('arena-room'); return c; } catch { return null; } })();
+  if (patch && handed) attempt(() => patch.rooms.join(handed));
+  else if (patch) Promise.resolve(patch.getLaunch?.()).then((l) => { if (l?.room) attempt(() => patch.rooms.join(l.room)); else if (asked === 'friend') attempt(() => patch.rooms.create({ max: SEATS })); else if (asked === 'quick') quick(); }, () => {});
 
   return {
     state,
@@ -185,6 +207,8 @@ export function createVersusNet({ versus, parent = document.body, onChange = () 
     quick,
     join: (code) => attempt(() => patch.rooms.join(code)),
     leave: () => end(null),
+    /** Another match against the same player: asked for, and begun once both have asked. */
+    rematch: () => versus.rematch(),
     /** Each frame (by the clock on the wall): a packet when it is time for one; and whether they have gone quiet. */
     update(realDt) {
       if (!going) return;

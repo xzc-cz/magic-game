@@ -1,6 +1,7 @@
 // Keyboard, mouse and gamepad, read once a frame into one plain state.
 //   move: {x, y} (x right, y forward, length 0..1), walk, sprint, strafe (held),
 //   jump (pressed this frame), look: {x, y} (radians this frame), zoom (wheel steps this frame)
+import { padNow, axis } from './pads.js';
 export class Input {
   constructor(el, { pads = true } = {}) {
     this.el = el;
@@ -79,15 +80,15 @@ export class Input {
 
     // gamepad: left stick moves (its tilt sets the speed), right stick looks, pressing the left stick sprints, the
     // bottom button jumps, the right trigger casts, the shoulders change spell, the touchpad is the book of spells, Start pauses
-    const pad = this.pads ? [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected) : null;
+    const pad = this.pads ? padNow() : null;
     if (pad) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : Math.sign(v) * (Math.abs(v) - 0.15) / 0.85);
-      let px = dz(pad.axes[0] ?? 0), py = -dz(pad.axes[1] ?? 0);
+      let px = dz(axis(pad, 0)), py = -dz(axis(pad, 1));
       const pl = Math.hypot(px, py);
       if (pl > 1) { px /= pl; py /= pl; }
       const btn = (i) => !!pad.buttons[i]?.pressed;
       if (pl > 0.01) { s.move = { x: px, y: py }; s.device = 'pad'; s.walk = false; }
-      const rx = dz(pad.axes[2] ?? 0), ry = dz(pad.axes[3] ?? 0);
+      const rx = dz(axis(pad, 2)), ry = dz(axis(pad, 3));
       s.look.x += rx * Math.abs(rx) * 3.2 * dt * this.padLook;
       s.look.y += ry * Math.abs(ry) * 2.2 * dt * this.padLook;
       // (buttons that were down when a menu went: nothing is made of them until every one is let go)
@@ -107,7 +108,7 @@ export class Input {
       { const b = btn(8) || btn(17); if (b && !this.pad.bookB) s.bookHit = true; this.pad.bookB = b; }
       // (`nav`: a step up, down, left or right, by the d-pad or the left stick pushed over: one as it is pushed,
       // and held on, another after a third of a second and then eight a second. The book is stepped through by it.)
-      { const lx = pad.axes[0] ?? 0, ly = pad.axes[1] ?? 0, far = Math.max(Math.abs(lx), Math.abs(ly)) > 0.6;
+      { const lx = axis(pad, 0), ly = axis(pad, 1), far = Math.max(Math.abs(lx), Math.abs(ly)) > 0.6;
         const way = btn(14) ? 1 : btn(15) ? 2 : btn(12) ? 3 : btn(13) ? 4 : !far ? 0 : Math.abs(lx) > Math.abs(ly) ? (lx < 0 ? 1 : 2) : ly < 0 ? 3 : 4;
         if (way !== this.pad.navWay) { this.pad.navWay = way; this.pad.navFor = 0; if (way) s.nav = way; }
         else if (way) { const was = this.pad.navFor; this.pad.navFor += dt; if (this.pad.navFor > 0.34 && Math.floor((this.pad.navFor - 0.34) / 0.125) !== Math.floor((Math.max(was, 0.34) - 0.34) / 0.125)) s.nav = way; }

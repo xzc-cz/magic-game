@@ -93,7 +93,11 @@ export function createNet({ duel, onChange = () => {}, onKept = () => {} }) {
   }
   function enter(joined, mode) {
     room = joined; going = false;
-    room.on('message', (m) => { if (m?.k === 'go') begin(m.at, m.set); else heard(m); });
+    room.on('message', (m) => {
+      // (an arena's room, opened here by its invite link: the arena is opened with it, and joins it there: versus-net.js)
+      if (m?.k === 'hi' && m.v === 'fight' && !going) { const r = room; room = null; try { sessionStorage.setItem('arena-room', r.code); } catch { /* nowhere to keep it */ } try { r.leave(); } catch { /* gone already */ } const u = new URL(location.href); u.searchParams.set('sandbox', ''); u.searchParams.set('versus', ''); location.href = u.toString().replace(/\b(sandbox|versus)=(?=&|$)/g, '$1'); return; }
+      if (m?.k === 'go') begin(m.at, m.set); else heard(m);
+    });
     // (the second player has come: whoever was here says when it begins, and links the two directly if that can be)
     room.on('join', (player) => {
       if (going || room.players.length < 2) return;

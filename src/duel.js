@@ -638,11 +638,14 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
     let far = hit.dist;
     eye.copy(camera.position).addScaledVector(dir, 90);
     const f = foe.feet;
-    if (!foe.dead && near(camera.position, eye, V(f.x, f.y + Rl.body.low, f.z), V(f.x, f.y + Rl.body.high, f.z)) < Rl.body.r) far = Math.min(far, c1.distanceTo(camera.position));
+    let onFoe = false;
+    if (!foe.dead && near(camera.position, eye, V(f.x, f.y + Rl.body.low, f.z), V(f.x, f.y + Rl.body.high, f.z)) < Rl.body.r) { const d = c1.distanceTo(camera.position); if (d < far) { far = d; onFoe = true; } }
     // (or a wall)
     const stop = walls.cross(camera.position, eye); if (stop) far = Math.min(far, stop.t * 90);
     want.at.copy(camera.position).addScaledVector(dir, far);
-    want.on.copy(hit.point);
+    // (where on the ground: under him, when it is him the middle of the view is on. The ground behind him, which the
+    // look goes on to, poured the frost past whoever it was aimed at.)
+    if (onFoe) want.on.set(f.x, world.ground(f.x, f.z), f.z); else want.on.copy(hit.point);
     // (a press shorter than a frame is still a press: it is held for the one frame after it, and no longer. Kept until
     // a spell could begin, a click made in the count before a round was cast by itself as the round began.)
     want.bolt = held.bolt || held.tap || Boolean(pad?.fire); held.tap = false;
@@ -841,7 +844,8 @@ export function createDuel({ world, air, fx, scene, camera, walker, staff, me, o
       }
 
       // you: where the walker has put you; your dash is added to it
-      if (you.dash > 0) { const sp = gust(you); walker.feet.x += you.dashWay[0] * sp * dt; walker.feet.z += you.dashWay[1] * sp * dt; walker.feet.y += you.dashUp * sp * dt; walker.hang = true; if (you.dashUp > 0) walker.grounded = false; }
+      // (in short steps, each kept out of walls: added in one, a slow frame's step went past a wall's middle, and out its far side)
+      if (you.dash > 0) { const sp = gust(you); walker.shove(you.dashWay[0] * sp * dt, you.dashWay[1] * sp * dt); walker.feet.y += you.dashUp * sp * dt; walker.hang = true; if (you.dashUp > 0) walker.grounded = false; }
       // (a jump made in the air is a step on a rune)
       if (walker.steps !== stepsSeen) { stepsSeen = walker.steps; for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; fx.spawn({ kind: 7, x: walker.feet.x + Math.cos(a) * 0.45, y: walker.feet.y - 0.05, z: walker.feet.z + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.2, vy: -0.4, vz: Math.sin(a) * 1.2, life: 0.45, size: [0.16, 0.24], colour: GUST.you }); } fx.spawn({ kind: 6, x: walker.feet.x, y: walker.feet.y, z: walker.feet.z, life: 0.3, size: [0.9, 0.3], colour: GUST.you, alpha: 0.35 }); }
 

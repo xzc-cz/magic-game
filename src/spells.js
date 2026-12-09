@@ -35,6 +35,8 @@ export const COLOSSUS = new URLSearchParams(location.search).has('colossus');
 export const HAND_SPELLS = ['cleave', 'smite', 'explosion', 'zenith', 'vermilion', 'gaze'];
 /** The move of the hand that begins each of them. */
 export const HAND_MOVES = { cleave: 'Point', smite: 'Fist up', explosion: 'Fist low', zenith: 'Open hand up', vermilion: 'Flick', gaze: 'Two fingers' };
+/** The arena's spells: its bar, and all its book offers (no Doom, Shrine or Time in a match: they take the meadow from both). */
+export const ARENA_SPELLS = ['cleave', 'ward', 'constellation', 'explosion', 'zenith', 'earth', 'vermilion', 'smite', 'gaze'];
 export const BOSS_SPELLS = ['cleave', 'constellation', 'vermilion', 'smite', 'zenith', 'domain', 'gaze', 'explosion', 'time'];
 // The bank: every spell there is. The staff carries as many of them as there are keys, one to a key (the bar); when
 // there are more spells than keys, which are carried is the player's to choose, in the book of spells (book.js), and
@@ -64,7 +66,7 @@ export const SPELLS = [
   { key: 'earth', name: 'Earth', art: '10', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: 'Circles written on the ground, and out of each a pillar of rock that goes after them.', cast: 'Hold and look over the ground, let go to raise them' },
   { key: 'vermilion', name: 'Vermilion', art: 'vermilion', colour: '#ff3b2f', pour: false, sides: 9, sandbox: true, says: BOSS ? 'A small red light for each press, eleven before a short wait. It goes after them.' : 'A small red light for each press, eleven before a short wait.', cast: 'Press, and press again' },
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
-].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (s.key !== 'earth' || VERSUS || BOSS) && (s.key !== 'vermilion' || !VERSUS) && (s.key !== 'nadir' || !VERSUS));
+].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (s.key !== 'earth' || VERSUS || BOSS) && (!VERSUS || ARENA_SPELLS.includes(s.key)));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
 /** The spells the staff carries as made, in the order of their keys. (Fire, Frost, Wind and Growth are in the book.) */
@@ -111,7 +113,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // (what is drawn in the air is drawn from the wizard's own eye, so that it is before him seen from behind as well)
   const wizEye = V(0, 0, 0), wizFrame = { eye: wizEye, quat: camera.quaternion };
   // (pmar's waits, each its own: after a volley, after the great one, after a ward, after a sphere)
-  const WAITS = { constellation: 2, great: 20, ward: 4, orb: 6, slash: 0.7, earth: 6, cleave: 0.9, explosion: 2.5, zenith: 3 }, cd = { constellation: 0, great: 0, ward: 0, orb: 0, slash: 0, earth: 0, cleave: 0, explosion: 0, zenith: 0 };
+  const WAITS = { constellation: 2, great: 20, ward: 4, orb: 6, slash: 0.7, earth: 6, cleave: 0.9, explosion: 2.5, zenith: 3, smite: 7, gaze: 9 }, cd = { constellation: 0, great: 0, ward: 0, orb: 0, slash: 0, earth: 0, cleave: 0, explosion: 0, zenith: 0, smite: 0, gaze: 0 };
+  // (in the arena the Cleave waits longer: it is quick and wide, and was the whole fight)
+  if (VERSUS) WAITS.cleave = 1.6;
   // (against the boss each spell waits on itself too, `apart`: what a spell asks the whole bar to wait is kept under its
   // own key, for as long as APART says (or as long as it asked), and all that the others wait is AMONG. `shared` is what
   // all of them wait; `loud`, that it is a wait worth showing (a cast broken), not the moment between two spells.)
@@ -212,7 +216,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** A fight in the meadow (versus.js: its `fight`), or none. */
     set versus(v) { fight = v; },
     /** Whether something is being gathered (a blow breaks it); and the bolts in the air, each with who threw it. */
-    get gathering() { return (down && hold > 0) || (Boolean(fight) && (Boolean(cleave?.locked) || constellation?.phase === 'draw' || constellation?.phase === 'great' || Boolean(earth?.drawing) || channel || noon)); }, get bolts() { return bolts; },
+    get gathering() { return (down && hold > 0) || (Boolean(fight) && (Boolean(cleave?.locked) || constellation?.phase === 'draw' || constellation?.phase === 'great' || Boolean(earth?.drawing) || channel || noon || wrath || stare)); }, get bolts() { return bolts; },
     /** A bolt thrown by someone else: from a place, at a speed, so big. */
     bolt(p, v, big, by) { heard?.('fireThrow', { charge: big }); bolts.push({ p: p.clone(), v: v.clone(), life: 0, big, by }); },
     /** What was being gathered is lost, the button is as good as let go, and nothing can be begun for so long. */
@@ -364,10 +368,10 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         const place = () => { if (him) return tmp.copy(him.point); const p = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 60) : tmp.copy(hit.point); { const dx = p.x - walker.feet.x, dz = p.z - walker.feet.z, far = Math.hypot(dx, dz); if (far > 45) { p.x = walker.feet.x + dx * 45 / far; p.z = walker.feet.z + dz * 45 / far; p.y = -1e9; } } p.y = hit.none || hit.ground || hit.water ? Math.max(world.ground(p.x, p.z), world.water) : Math.max(p.y, world.ground(p.x, p.z), world.water); return p; };
         // (what is built is marked where it is aimed at: on the ground the ground's own circle is the mark)
         const built = (at) => { if (him) { smite.mark(at, camera); foeBody.mark(him, dir, wrath ? 1.3 : 0.8); return; } if (block === null || at.y - world.ground(at.x, at.z) < 1.2) smite.mark(null); else smite.mark(at, camera); };
-        if (down && cooldown <= 0 && (wrath || smite.free)) {
+        if (down && cooldown <= 0 && (wrath || (smite.free && (!fight || cd.smite <= 0)))) {
           if (!wrath) { wrath = true; smite.begin(); }
           smite.hold(cdt, place());
-        } else if (wrath) { wrath = false; smite.release(place(), tip, him ? foeBody.pin(him) : null); cooldown = 0.05; }
+        } else if (wrath) { wrath = false; smite.release(place(), tip, him ? foeBody.pin(him) : null); cooldown = 0.05; if (fight) cd.smite = WAITS.smite; }
         if (wrath) { power = 2; circle = 0.5; target = smite.centre; seal = him ? 0 : smite.centre.y - world.ground(smite.centre.x, smite.centre.z) < 1.2 ? 0.7 : 0; U.uSeal.value.z = smite.reach; built(smite.centre, 3); }
         // (its mark lies where it would go, before it is called: so that it is aimed, and then thrown)
         else if (smite.free) { target = smiteAt.copy(place()); seal = him ? 0 : smiteAt.y - world.ground(smiteAt.x, smiteAt.z) < 1.2 ? 0.7 : 0; U.uSeal.value.z = 3; built(smiteAt, 3); }
@@ -390,9 +394,9 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         // staff points, the world going on about it; pressed, the eyes open over the mark at once; held, they stay
         // open and the weight comes on; let go, they shut. Pressed and let go at once: one blow.)
         if (stare) {
-          if (down) { if (gaze.hold(cdt)) { gaze.release(); stare = false; cooldown = 1.6; kick = 1.4; } }
-          else { stare = false; gaze.release(); kick = 1.4; cooldown = 0.7; }
-        } else if (cooldown <= 0 && !gaze.busy) {
+          if (down) { if (gaze.hold(cdt)) { gaze.release(); stare = false; cooldown = 1.6; kick = 1.4; if (fight) cd.gaze = WAITS.gaze; } }
+          else { stare = false; gaze.release(); kick = 1.4; cooldown = 0.7; if (fight) cd.gaze = WAITS.gaze; }
+        } else if (cooldown <= 0 && !gaze.busy && (!fight || cd.gaze <= 0)) {
           spotting = true; live = true;
           gaze.mark(spot(), true);
           if (down && !gazeDown) { spotting = false; stare = true; gaze.mark(null); gaze.begin(spot(), camera.position, dir); }

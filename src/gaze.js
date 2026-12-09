@@ -283,6 +283,7 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
   const G = new THREE.Vector3(), E = new THREE.Vector3(), tmp = new THREE.Vector3(), first = new THREE.Vector3(0, 0, -1);
   let reach = 30;
   const light = { x: 0, y: -999, z: 0, r: 1, c: [2.4, 0.3, 0.2], power: 0 }, look = new THREE.Vector2(), lookTo = new THREE.Vector2();
+  let lastFor = null;
   let phase = 'idle', held = 0, age = 0, since = 0, r = RMIN, rWant = RMIN, strength = 0, stage = 0, pulse = 0, open = 0, on = 0, last = 0, glance = 0;
   let dark = 0, shake = 0, fov = 0, shockR = 0, shockP = 0, bore = 0, pushing = false;
   const AMBER = [1, 0.7, 0.25], RED = [1, 0.12, 0.08], DUST = [0.78, 0.72, 0.62];
@@ -486,7 +487,9 @@ export function createGaze({ air, world, fx, fire, ruin, scene, heard }) {
     },
     /** Which way is down in it; and how far the look has been turned to make it so. */
     get way() { return way; }, get drag() { return drag; }, get stomped() { return stomped; },
-    hold(dt) { if (phase !== 'open') return true; held += dt; return held >= LAST; },
+    hold(dt) { if (phase !== 'open') return true; held += dt; return held >= (lastFor ?? LAST); },
+    /** How long it can be held at the most (s): a fight's is shorter (versus.js); null, as made. */
+    set last(v) { lastFor = v; },
     release() {
       // (let go before its instant was over: it is a tap. The blow falls as the instant ends, and they shut.)
       if (phase === 'open' && hit >= 0) { tapped = true; return; }

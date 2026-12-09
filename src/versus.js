@@ -15,12 +15,17 @@ import { Walker } from './player.js';
 import { createWard } from './ward.js';
 import { createEarth } from './earth.js';
 import { createDuelHud } from './duel-hud.js';
+import { createDashMeter } from './dash-meter.js';
 import { createConstellation } from './constellation.js';
+import { createVermilion } from './vermilion.js';
+import { createSmite } from './smite.js';
+import { createGaze } from './gaze.js';
 import { RULES } from './duel.js';
 import { ARENA } from './structures.js';
 
 export const FIGHT = {
-  hp: 100, back: 3.2,
+  // a match is won by the first to win `rounds` rounds (best of three); each round begins `ready` seconds after both stand
+  hp: 100, back: 3.2, rounds: 2, ready: 1.6,
   // fire: held `least` before there is anything to throw, then `full` more to be as big as it gets; what it takes at
   // the middle of its burst, small to big, and how wide that is; at the edge, `edge` of it; of whoever threw it, `self`
   fire: { least: 0.5, full: 1.1, damage: [14, 36], wide: [1.8, 4.2], edge: 0.3, self: 0.5, throw: [5, 11] },
@@ -46,13 +51,26 @@ export const FIGHT = {
   // (let go after `least` seconds it goes off part gathered: from `small` of its reach and of what it takes, up to all)
   blast: { wide: 11, damage: [60, 22], self: 0.5, throw: 13, least: 0.6, small: [0.4, 0.25], takes: 2.8 },
   sun: { base: 16, each: 6.5, most: 75, over: 0.75, edge: 0.3, self: 0.5, throw: 12 },
-  cleave: { least: 0.5, pace: 2.5, damage: 34, thick: 0.22, throw: 7, every: 0.9, span: 4.5 },
+  // (the Cleave was the whole fight: it reached across the arena, took a third, and was ready again in under a second.
+  // Now it reaches `reach` m, takes less, and waits longer: spells.js's wait, and the rival's `every`)
+  cleave: { least: 0.5, pace: 2.5, damage: 28, thick: 0.22, throw: 7, every: 1.6, span: 4.5, reach: 40 },
   // the flying slash (pmar's numbers): what it takes from the rival and from them, how near its edge must pass each,
   // how hard it throws each; how long the rival's crystal burns before he throws one, and how long before another
   slash: { damage: [16, 14], near: [1.4, 1.2], throw: [11, 8], tell: 0.35, every: 6.5 },
   // Earth (pmar's numbers): what each pillar that strikes takes; how many circles the rival writes, over how long,
   // and how long before he writes again
   earth: { damage: 8, circles: 4, writes: 0.75, every: 6 },
+  // Vermilion (the boss's, 4 a shot there): eleven small homing shots, so each takes little, and the eleventh more; how
+  // near a shot must pass. A ward stops each.
+  vermilion: { shot: 2, last: 6, near: 0.85 },
+  // Zeus's Spear: thrown into the other wizard it sticks in him (aimed at him, within `grow` m of his edge), and what it
+  // takes as it goes in and what the sky brings down it are his, by how far it was gathered; missed, the sky strikes the
+  // ground where it stands, over `wide` m by how far it was gathered, so much at its middle, less to its edge, and of
+  // whoever threw it `self`. (Against the boss it cannot miss; here the throw must be true, and is paid for.)
+  spear: { grow: 0.35, into: [5, 12], strike: [16, 36], wide: [2.5, 6], ground: [8, 24], edge: 0.4, self: 0.5 },
+  // the Gaze: what its opening blow takes, and each beat after it, from whoever stands under it; how much slower they
+  // go there at its full weight; how long it can be held (the boss's: 10, 20 a beat, held nine seconds)
+  gaze: { wake: 5, pulse: 7, slows: 0.3, last: 4 },
 };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -70,7 +88,7 @@ function nearBody(a, b, feet, B) {
   return best;
 }
 
-export function createVersus({ world, fx, scene, camera, walker, spells, ruin, other, ward = null, cleave = null, foeCleave = null, constellation = null, blast = null, zenith = null, heard, parent = document.body, skill = 1, mode = 'fight', pads = true, slashes = null, earth = null, restore = null }) {
+export function createVersus({ air = null, fire = null, vermilion = null, smite = null, gaze = null, world, fx, scene, camera, walker, spells, ruin, other, ward = null, cleave = null, foeCleave = null, constellation = null, blast = null, zenith = null, heard, parent = document.body, skill = 1, mode = 'fight', pads = true, slashes = null, earth = null, restore = null, dashes = null, dash = null }) {
   const F = FIGHT;
   // (each has a ward of their own to draw: theirs is spells.js's to hold, his is his mind's)
   const foeWard = ward ? createWard({ scene, camera, fx, heard, tint: [1, 0.5, 0.95], brushDot: false }) : null;
@@ -85,14 +103,16 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
   // (both move as wizards in a duel do: a jump as high as it is held, and one more in the air)
   walker.kit = RULES.move; foe.w.kit = RULES.move;
   foe.feet = foe.w.feet; foe.w.place(home.x, home.z, start.yaw + Math.PI);
+  foe.dashes = dashes?.most ?? 0; foe.dashRest = 0;
   // (`mode`: fight; train, where they lose nothing; dummy, where he stands and is counted)
   const MODES = ['fight', 'train', 'dummy'], NAMES = { fight: '', train: 'Training', dummy: 'Dummy' };
-  const game = { phase: 'fight', mode: MODES.includes(mode) ? mode : 'fight', t: 0, won: { you: 0, foe: 0 }, heard: [], shake: 0, hurt: 0, dealt: 0, last: 0, since: 9 };
+  // (the first round is made ready as the page opens, as every round after it is: `again`)
+  const game = { phase: mode === 'fight' || !MODES.includes(mode) ? 'ready' : 'fight', round: 1, mode: MODES.includes(mode) ? mode : 'fight', t: 0, won: { you: 0, foe: 0 }, heard: [], shake: 0, hurt: 0, dealt: 0, last: 0, since: 9 };
   let clock = 0;
   // (another player in the rival's place, while there is one: versus-net.js; all of it is further down)
   let net = null;
-  const their = { s: null, at: 0, lock: false, zb: false, blast: false, sun: false }, cuts = [];
-  const was = { constellation: 'idle', blast: 'idle', sun: 'idle' }, mineAt = { blast: 0, sun: 0 };
+  const their = { s: null, at: 0, lock: false, zb: false, blast: false, sun: false, smite: false, gaze: false }, cuts = [];
+  const was = { constellation: 'idle', blast: 'idle', sun: 'idle', smite: 'idle', gaze: 'idle' }, mineAt = { blast: 0, sun: 0 };
   const say = (what) => { game.heard.push(`${clock.toFixed(2)} ${what}`); if (game.heard.length > 80) game.heard.shift(); };
 
   // ---- what is seen of it: two bars and the count ----
@@ -143,8 +163,9 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     { k: 'cleave', art: '9', c: '#fff1c9', key: '1', alt: slashes ? OTHER : null }, { k: 'ward', art: 'ward', c: '#7fd8ff', key: '2', alt: OTHER },
     { k: 'constellation', art: 'constellation', c: '#c9a8ff', key: '3', alt: OTHER }, { k: 'explosion', art: '5', c: '#ff6a2a', key: '4' },
     { k: 'zenith', art: '11', c: '#ffb42a', key: '5' }, { k: 'earth', art: '10', c: '#d9933f', key: '6' },
-  ].filter((b) => ({ ward: ward, constellation: constellation, explosion: blast, zenith: zenith, earth: earth, cleave: cleave }[b.k]));
-  const INKS = { cleave: 'cleave', slash: 'cleave', constellation: 'constellation', 'great constellation': 'constellation', earth: 'earth', fire: 'fire', blast: 'blast', explosion: 'blast', sun: 'sun', zenith: 'sun' };
+    { k: 'vermilion', art: 'vermilion', c: '#ff3b2f', key: '7' }, { k: 'smite', art: 'smite', c: '#3a9cff', key: '8' }, { k: 'gaze', art: 'gaze', c: '#ff3d3d', key: '9' },
+  ].filter((b) => ({ ward: ward, constellation: constellation, explosion: blast, zenith: zenith, earth: earth, cleave: cleave, vermilion, smite, gaze }[b.k]));
+  const INKS = { cleave: 'cleave', slash: 'cleave', constellation: 'constellation', 'great constellation': 'constellation', earth: 'earth', fire: 'fire', blast: 'blast', explosion: 'blast', sun: 'sun', zenith: 'sun', vermilion: 'red', spear: 'spear', gaze: 'red' };
   /** How a spell stands: how long before it can be cast (its own wait, or the wait a great spell leaves on all of
    *  them; the Explosion and the sun are shut while the rival's is out), whether it is being cast, how far gathered. */
   const stateOf = (k) => {
@@ -155,9 +176,15 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     if (k === 'explosion') return { left: own.blast === 'foe' ? Math.max(all, cdw.explosion, 1) : Math.max(all, cdw.explosion), sel, on: own.blast === 'you', g: blast.charge ?? 0 };
     if (k === 'zenith') return { left: own.sun === 'foe' ? Math.max(all, cdw.zenith, 1) : Math.max(all, cdw.zenith), sel, on: own.sun === 'you' && sel, g: zenith.heat ?? 0 };
     if (k === 'earth') return { left: Math.max(all, cdw.earth), sel, on: Boolean(earth?.drawing), g: earth?.charge ?? 0 };
+    if (k === 'vermilion') return { left: Math.max(all, vermilion.wait), sel, on: false, g: 1 - vermilion.left / vermilion.clip };
+    if (k === 'smite') return { left: Math.max(all, cdw.smite ?? 0), sel, on: sel && smite.phase === 'charge', g: smite.heat ?? 0 };
+    if (k === 'gaze') return { left: Math.max(all, cdw.gaze ?? 0), sel, on: sel && gaze.phase === 'open', g: gaze.strength ?? 0 };
     return { left: 0, sel };
   };
-  const hud = createDuelHud({ rules: { health: F.hp, spark: { on: false } }, camera, spells: BAR, state: stateOf });
+  const hud = createDuelHud({ rules: { health: F.hp, spark: { on: false }, rounds: F.rounds }, camera, spells: BAR, state: stateOf });
+  // (your bar of dashes under your life, as against the boss: `dashes` is main.js's DASHES, `dash()` how yours stand)
+  const pips = dashes && dash ? createDashMeter({ dashes: dashes.most, dash }) : null;
+  if (pips) { hud.el.appendChild(pips.el); hud.el.classList.add('dashed'); }
   const hudAt = V();
 
   // ---- where he is: a mark over him, seen through anything, the plainer the further off he is ----
@@ -212,7 +239,7 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
   function again() {
     // (two players: the meadow whole again on both pages, so that what differs between them never builds up; `restore` comes back here)
     if (net && restore && !restoring) { restoring = true; try { restore(); } finally { restoring = false; } return; }
-    you.hp = foe.hp = F.hp; you.dead = foe.dead = false; game.phase = 'fight'; game.t = 0;
+    you.hp = foe.hp = F.hp; you.dead = foe.dead = false; game.phase = 'fight'; game.t = 0; game.round = game.won.you + game.won.foe + 1;
     if (net?.side === 1) { walker.place(home.x, home.z, start.yaw + Math.PI); foe.w.place(start.x, start.z, start.yaw); }
     else { walker.place(start.x, start.z, start.yaw); foe.w.place(home.x, home.z, start.yaw + Math.PI); }
     if (net) {
@@ -220,17 +247,35 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       if (net.overAt > 0) net.fightAt = net.overAt + F.back * 1000 + 1600;
       net.overAt = 0; game.phase = 'ready'; game.round = game.won.you + game.won.foe + 1;
       spells.broken(Math.max(0.1, (net.fightAt - net.now()) / 1000));
-      Object.assign(their, { s: null, zb: false, blast: false, sun: false }); cuts.length = 0; was.constellation = was.blast = was.sun = 'idle';
+      Object.assign(their, { s: null, zb: false, blast: false, sun: false }); cuts.length = 0; heldB.length = heldS.length = 0; was.constellation = was.blast = was.sun = 'idle';
     }
     you.knock.set(0, 0, 0); foe.knock.set(0, 0, 0);
     Object.assign(foe, { hold: -1, kick: 0, cool: 1.5, stun: 0, dashT: 0, dashWait: 0, dashUp: 0, glide: 0, chain: 0, air: 2, plan: null, draws: null, wardWait: 0 }); foe.w.hang = false;
     cleave?.clear(); foeCleave?.clear(); constellation?.clear(); foeConstellation?.clear(); spells.rested();
     if (own.blast === 'foe') blast.cancel(); if (own.sun === 'foe') zenith.clear(); own.blast = own.sun = null;
     ward?.clear(); foeWard?.clear(); slashes?.clear(); foe.slashWait = 0; earth?.clear(); foeEarth?.clear(); foe.earthWait = 0;
+    vermilion?.clear(); foeVermilion?.clear(); smite?.clear(); foeSmite?.clear(); gaze?.clear(); foeGaze?.clear(); foeBody.pinned = null; their.smite = their.gaze = false; was.smite = was.gaze = 'idle';
     mind.forget(); saidEl.style.opacity = 0; game.dealt = 0; game.last = 0; bars(); label();
+    if (dashes) { foe.dashes = dashes.most; foe.dashRest = 0; } api.onStand?.();
+    // (against the game's own rival a round is made ready too, but not in training or with the dummy)
+    if (!net && game.mode === 'fight') { game.phase = 'ready'; spells.broken(F.ready); }
   }
   /** To the next way of being here (or to one asked for): and both begin again. */
-  function turn(to = null) { if (net) return; game.mode = MODES.includes(to) ? to : MODES[(MODES.indexOf(game.mode) + 1) % MODES.length]; say(`mode ${game.mode}`); again(); }
+  function turn(to = null) { if (net) return; game.mode = MODES.includes(to) ? to : MODES[(MODES.indexOf(game.mode) + 1) % MODES.length]; game.won.you = game.won.foe = 0; say(`mode ${game.mode}`); again(); }
+  // ---- the match: best of three, then (against another player) another only if both ask for it ----
+  // (`want`: who has asked for a rematch; `called`: the announcer's last line, so each is said once)
+  const want = { me: false, them: false, sent: false };
+  let called = '';
+  /** Whether the match is decided: someone has won its rounds (both down at the last makes it go on). */
+  const decided = () => game.mode === 'fight' && Math.max(game.won.you, game.won.foe) >= F.rounds && game.won.you !== game.won.foe;
+  function done() { game.phase = 'done'; game.t = 0; Object.assign(want, { me: false, them: false, sent: false }); say(`match ${game.won.you}-${game.won.foe}`); api.onWant?.(); }
+  /** Another match against the same player, beginning at `at` by the room's clock: both pages are told the same moment. */
+  function rematch(at) {
+    if (!net) return;
+    game.won.you = game.won.foe = 0; net.overAt = 0; net.fightAt = at; dealt = {};
+    Object.assign(want, { me: false, them: false, sent: false });
+    again(); api.onWant?.();
+  }
   addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && document.pointerLockElement) turn(); });
   let padUp = false;
 
@@ -274,7 +319,7 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     for (let k = 0; k <= 8; k++) {
       cp.set(feet.x, feet.y + lerp(F.body.low, F.body.high, k / 8), feet.z).sub(c.eye);
       const off = cp.dot(c.n);
-      if (Math.abs(off) > F.cleave.thick + 0.11 || cp.length() > c.reach) continue;
+      if (Math.abs(off) > F.cleave.thick + 0.11 || cp.length() > Math.min(c.reach, F.cleave.reach)) continue;
       cd.copy(cp).addScaledVector(c.n, -off).normalize();
       if (cd.angleTo(c.e1) + cd.angleTo(c.e2) < span + 0.1) return true;
     }
@@ -371,6 +416,94 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
   if (zenith) zenith.onLand = ({ at, might, reach }) => { const by = own.sun ?? 'you', most = Math.min(F.sun.most, F.sun.base + F.sun.each * might); own.sun = null; say(`${by} sun ${might.toFixed(1)}`); wide(at, reach * F.sun.over, most, most * F.sun.edge, F.sun.self, by, 'sun', F.sun.throw); };
   // (what spells.js asks: whose each is just now)
   fight.blastBy = () => own.blast; fight.sunBy = () => own.sun;
+
+  // ---- Vermilion, Zeus's Spear and the Gaze: theirs strike the rival, his (another player's, shown here) strike them ----
+  // (each has a copy of its own for the other player, as the Constellation and the Cleave have: driven by what their page says)
+  const foeVermilion = vermilion ? createVermilion({ air, world, fx, ruin, scene, heard }) : null;
+  const foeSmite = smite ? createSmite({ air, world, fx, fire, ruin, scene, heard: (what, o) => { heard?.(what, o); smiteSaid(o, 'foe'); } }) : null;
+  const foeGaze = gaze ? createGaze({ air, world, fx, fire, ruin, scene, heard: (what, o) => { heard?.(what, o); gazeSaid(o, 'foe'); } }) : null;
+  if (foeGaze) foeGaze.last = F.gaze.last;
+  /** A wizard as a thing to aim at (the Spear sticks in him, as in the boss): his upright body, where his feet are. */
+  function bodyOf(w) {
+    const B = F.body, h = { dist: 0, point: V(), normal: V(), part: { name: 'body' }, near: false }, p = V();
+    const off = (ro, rd, t) => { p.copy(ro).addScaledVector(rd, t); const y = clamp(p.y, w.feet.y + B.low, w.feet.y + B.high); return Math.hypot(p.x - w.feet.x, p.y - y, p.z - w.feet.z); };
+    const body = {
+      tall: B.high, pinned: null,
+      ray(ro, rd, far = 160, grow = 0) {
+        if (w.dead) return null;
+        const hh = rd.x * rd.x + rd.z * rd.z, t0 = hh > 1e-6 ? ((w.feet.x - ro.x) * rd.x + (w.feet.z - ro.z) * rd.z) / hh : 0;
+        let best = 1e9, bt = -1;
+        for (let t = Math.max(0, t0 - 3); t <= Math.min(far, t0 + 3); t += 0.1) { const d = off(ro, rd, t); if (d < best) { best = d; bt = t; } }
+        if (bt < 0 || best > B.r + Math.max(grow, F.spear.grow)) return null;
+        h.dist = bt; h.point.copy(ro).addScaledVector(rd, bt); h.near = best > B.r; h.normal.set(h.point.x - w.feet.x, 0, h.point.z - w.feet.z).normalize();
+        return h;
+      },
+      /** A place on him, kept as he moves. (Remembered: the side that threw it says where it went in.) */
+      pin(hit) {
+        const local = V().copy(hit.point).sub(w.feet);
+        body.pinned = { local, at: clock };
+        return { part: 'body', at: (out) => out.copy(w.feet).add(local), keep() {}, way: (out) => out, ray: (ro, rd, far) => body.ray(ro, rd, far)?.dist ?? null };
+      },
+      mark() {},
+    };
+    return body;
+  }
+  const foeBody = bodyOf(foe), youBody = bodyOf(you);
+  // (Vermilion: the shot's way from a to b past a wizard, or into a ward in front of him: then it bursts there, and takes nothing)
+  let vWarded = false;
+  function vHits(w, wd, a, b) {
+    vWarded = false;
+    if (w.dead || game.phase !== 'fight') return null;
+    // (a ward stops what is small, and is not worn by it: a burst that took a patch of it let the rest of a volley through the hole)
+    const cell = wd ? wd.between(a, b) : -1;
+    if (cell >= 0) { vWarded = true; return wd.where(cell, V()); }
+    return nearBody(a, b, w.feet, F.body) < F.vermilion.near ? chest(w, V()) : null;
+  }
+  function vImpact(w, by, p, on, s) {
+    if (!on) return;
+    if (vWarded) { sparks(p, [1, 0.35, 0.3], 6, 2.5); say(`${w.who} warded vermilion`); return; }
+    hurt(w, s?.last ? F.vermilion.last : F.vermilion.shot, by, 'vermilion');
+  }
+  if (vermilion) {
+    vermilion.spare = true;
+    vermilion.target = () => (!foe.dead && camera.getWorldDirection(lookAt).angleTo(aimAt.copy(chest(foe, tgtFoe)).sub(camera.position)) < 0.5 ? tgtFoe : null);
+    vermilion.hits = (a, b) => vHits(foe, foeWard, a, b);
+    vermilion.impact = (p, on, s) => vImpact(foe, 'you', p, on, s);
+    vermilion.onShot = (from, v, lock, last, n, told) => { if (net && !told) net.send({ k: 'vs', p: r3(from), d: r3(v), l: last ? 1 : 0, n }); };
+  }
+  if (foeVermilion) {
+    foeVermilion.spare = true;
+    foeVermilion.target = () => (you.dead || (net && !their.lock) ? null : chest(you, tgtYou));
+    foeVermilion.hits = (a, b) => vHits(you, ward, a, b);
+    foeVermilion.impact = (p, on, s) => vImpact(you, 'foe', p, on, s);
+  }
+  /** What a Spear has told (`by` whom it was thrown): planted, it takes as it goes in; the sky's answer takes the rest. */
+  function smiteSaid(o, by = 'you') {
+    if (!o || (o.what !== 'plant' && o.what !== 'strike')) return;
+    say(`${by} spear ${o.what}${o.onHim ? ' in him' : ''} ${o.might?.toFixed?.(2)}`);
+    const w = by === 'you' ? foe : you, S = F.spear, k = clamp((o.might - 0.2) / 0.8, 0, 1);
+    if (o.what === 'plant') { if (o.onHim) hurt(w, lerp(S.into[0], S.into[1], k), by, 'spear'); return; }
+    if (o.onHim) { hurt(w, lerp(S.strike[0], S.strike[1], k), by, 'spear', V(0, 6, 0)); return; }
+    // (missed: the ground where it stands, and whoever is near it, the thrower too)
+    const wide = lerp(S.wide[0], S.wide[1], o.might), most = lerp(S.ground[0], S.ground[1], k);
+    for (const v of [you, foe]) {
+      const d = Math.hypot(v.feet.x - o.p.x, v.feet.z - o.p.z);
+      if (d > wide || v.dead) continue;
+      const away = tmp.set(v.feet.x - o.p.x, 0, v.feet.z - o.p.z); if (away.lengthSq() < 1e-4) away.set(rnd(1), 0, rnd(1));
+      away.normalize().multiplyScalar(9 * (1 - 0.6 * d / wide)); away.y = 5;
+      hurt(v, most * lerp(1, S.edge, d / wide) * (v.who === by ? S.self : 1), by, 'spear', away.clone());
+    }
+  }
+  /** What a Gaze has told: its opening blow and each beat take from whoever stands under it. */
+  function gazeSaid(o, by = 'you') {
+    if (!o || (o.what !== 'wake' && o.what !== 'pulse')) return;
+    const g = by === 'you' ? gaze : foeGaze, w = by === 'you' ? foe : you;
+    if (!g || w.dead || Math.hypot(w.feet.x - o.p.x, w.feet.z - o.p.z) > g.foot) return;
+    hurt(w, o.what === 'wake' ? F.gaze.wake : F.gaze.pulse, by, 'gaze');
+  }
+  /** How much slower someone goes, standing under the other's Gaze (1: not at all). */
+  const slowUnder = (g, w) => (g && g.phase === 'open' && g.foot > 1 && !w.dead && Math.hypot(w.feet.x - g.ground.x, w.feet.z - g.ground.z) < g.foot ? 1 - F.gaze.slows * Math.min(1, g.strength * 1.15) : 1);
+  const smTip = V(), smGrip = V();
   // (how far the Explosion must be gathered, of the whole, before letting go makes anything of it)
   fight.blastLeast = F.blast.least / F.blast.takes;
   // ---- the rival's own doing ----
@@ -443,6 +576,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     if (foe.plan?.kind === 'sun' && own.sun === 'foe') { zenith.drop(); own.sun = null; }
   }
   function foeDash(dx, dz, up = false) {
+    // (he has the same bar of dashes they have, and waits for it as they must)
+    if (dashes) { if (foe.dashes < 1) return; foe.dashes -= 1; foe.dashRest = dashes.rest; }
     const D = RULES.dash, l = Math.hypot(dx, dz);
     if (up) { foe.dashUp = l > 0.1 ? 0.87 : 1; foe.dashDir.set(l > 0.1 ? (dx / l) * 0.5 : 0, 0, l > 0.1 ? (dz / l) * 0.5 : 0); foe.dashFar = D.up; }
     else { foe.dashUp = 0; foe.dashDir.set(l > 0.1 ? dx / l : Math.sin(foe.w.yaw), 0, l > 0.1 ? dz / l : Math.cos(foe.w.yaw)); foe.dashFar = D.far; }
@@ -598,6 +733,7 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
 
   // ---- another player in the rival's place (versus-net.js) ----
   // `net`: { side, now() the room's clock (ms), send(event), fightAt, rival, lag() }, while there is one.
+  const gLook = V();
   const rFrame = { eye: V(), quat: new THREE.Quaternion() }, exact = { eye: V(), quat: new THREE.Quaternion() }, rq = new THREE.Quaternion(), rv = V(), FWD = V(0, 0, -1);
   const r3 = (v) => [Math.round(v.x * 1000) / 1000, Math.round(v.y * 1000) / 1000, Math.round(v.z * 1000) / 1000], r2 = (v) => Math.round(v * 100) / 100;
   const myLock = () => Boolean(constellation && !foe.dead && camera.getWorldDirection(lookAt).angleTo(aimAt.copy(chest(foe, tgtFoe)).sub(camera.position)) < 0.5);
@@ -606,7 +742,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     const w = walker, st = cleave?.phase === 'draw' ? cleave.stroke : null;
     return { p: [r2(w.feet.x), r2(w.feet.y), r2(w.feet.z)], v: [r2(w.vel.x), r2(w.vel.z)], y: r2(w.yaw), q: camera.quaternion.toArray().map((x) => Math.round(x * 1000) / 1000), g: w.grounded ? 1 : 0, hp: r2(you.hp),
       hand: spells.cast?.key ?? '', ch: r2(spells.cast?.charge ?? 0), lk: myLock() ? 1 : 0, m: constellation?.phase === 'draw' ? r3(constellation.mark) : null,
-      c: st ? [...r3(st.eye), ...r3(st.from), ...r3(st.to)] : null, away: document.hidden ? 1 : 0 };
+      c: st ? [...r3(st.eye), ...r3(st.from), ...r3(st.to)] : null, away: document.hidden ? 1 : 0,
+      sm: smite?.phase === 'charge' ? r3(smite.centre) : null, gd: gaze?.phase === 'open' ? r3(camera.getWorldDirection(gLook)) : null };
   }
   /** How the other player's wizard is, as his page last said. */
   function stateIn(m) { if (!net || !m) return; m.at = clock; their.s = m; their.lock = m.lk === 1; }
@@ -631,6 +768,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     if (their.blast && own.blast === 'foe' && blast.phase === 'gather') blast.gather(dt);
     if (their.sun && own.sun === 'foe') zenith.hold(dt);
     foeWard?.sphereAt(chest(foe, tmp));
+    if (their.smite && foeSmite && m?.sm) foeSmite.hold(dt, tmp.set(m.sm[0], m.sm[1], m.sm[2]));
+    if (their.gaze && foeGaze) { if (m?.gd) foeGaze.aim(tmp.set(m.gd[0], m.gd[1], m.gd[2])); foeGaze.hold(dt); }
     if (cuts.length && foeCleave && !foeCleave.busy) { const c = cuts.shift(); foeCleave.strike(V(...c.eye), V(...c.a), V(...c.b), { stops: false, after: false, pace: F.cleave.pace, hold: false, circle: false, shove: 5 }); foe.kick = 1.3; }
   }
   /** What this page's own wizard has done since the last frame, said to the other page (what has no hook of its own). */
@@ -639,11 +778,25 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       if (ph !== was.constellation) { if (ph === 'draw') net.send({ k: 'zb', m: r3(constellation.mark) }); else if (was.constellation === 'draw') net.send({ k: ph === 'fire' ? 'zf' : 'zd' }); if (ph === 'great') net.send({ k: 'zg' }); was.constellation = ph; } }
     if (blast) { const ph = own.blast === 'foe' ? 'idle' : blast.phase;
       if (ph !== was.blast) { if (ph === 'gather') { mineAt.blast = net.now(); net.send({ k: 'bb', p: r3(blast.centre) }); } else if (was.blast === 'gather') net.send(ph === 'fall' ? { k: 'bf', m: r2(blast.might) } : { k: 'bc' }); was.blast = ph; } }
+    if (smite) { const ph = smite.phase === 'charge' ? 'charge' : smite.phase === 'idle' ? 'idle' : 'out';
+      if (ph !== was.smite) {
+        if (ph === 'charge') net.send({ k: 'mb' });
+        else if (was.smite === 'charge') {
+          // (thrown: where, and, if it went into him, where in him, from his feet)
+          const pin = foeBody.pinned && clock - foeBody.pinned.at < 0.25 ? r3(foeBody.pinned.local) : null; foeBody.pinned = null;
+          net.send(ph === 'out' ? { k: 'mr', at: r3(smite.centre), pin } : { k: 'mc' });
+        }
+        was.smite = ph; } }
+    if (gaze) { const ph = gaze.phase === 'open' ? 'open' : 'idle';
+      if (ph !== was.gaze) { if (ph === 'open') net.send({ k: 'gb', c: r3(gaze.centre), e: r3(camera.position), d: r3(camera.getWorldDirection(gLook)) }); else net.send({ k: 'gx' }); was.gaze = ph; } }
     if (zenith) { const zp = own.sun === 'foe' ? 'idle' : zenith.phase, ph = zp === 'form' || zp === 'rise' || zp === 'aloft' ? 'held' : zp === 'flight' ? 'flight' : 'idle';
       if (ph !== was.sun) { if (ph === 'held') { mineAt.sun = net.now(); net.send({ k: 'sb' }); } else if (was.sun === 'held') net.send(ph === 'flight' ? { k: 'sr', aim: r3(zenith.ground), g: zenith.grown.map(r2) } : { k: 'sd' }); was.sun = ph; } }
   }
   /** Of the one Explosion and the one sun: both begun at once, whose stands (the earlier by the room's clock; side 0 if the same). */
   const theirsFirst = (mine, at) => at < mine || (at === mine && net.side === 1);
+  // (his Explosion or sun begun while this page's own was still on its way: what he said of it, kept until it can be)
+  const heldB = [], heldS = [];
+  const sunHeld = () => zenith.phase === 'flight' || (zenith.phase === 'after' && own.sun !== 'foe' && walker.aloft != null);
   // (what each kind of spell of yours took from the other player, as their page said, over the whole duel: for the game's numbers)
   let dealt = {};
   /** What a spell did to the other player's wizard, as his page judged it. */
@@ -662,6 +815,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     if (!net || !m) return;
     const k = m.k, lateS = Math.min(0.25, late / 1000);
     if (k === 'h') toldHurt(m);
+    else if (k === 'again') { if (game.phase === 'done' && !want.them) { want.them = true; api.onWant?.(); } }
+    else if (k === 're') rematch(m.at);
     else if (k === 'cut') cuts.push(m);
     else if (k === 'sl' && slashes) { const sl = slashes.fire(V(...m.p), V(...m.d), m.r, 'rival'); slashes.hurry(sl, lateS); foe.kick = 1; }
     else if (k === 'ws') foeWard?.adopt(m.cells, m.more === 1);
@@ -679,18 +834,35 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       const mineOn = own.blast !== 'foe' && blast.phase === 'gather';
       if (mineOn && !theirsFirst(mineAt.blast, m.t)) return;
       if (mineOn) { spells.broken(0.3); was.blast = 'idle'; }
-      if (!blast.busy) { own.blast = 'foe'; their.blast = true; blast.begin(V(...m.p)); }
+      // (this page's own still falling: his waits until it has landed, then begins. One that has landed is put out for his.)
+      if (blast.phase === 'fall') { heldB.push(m); return; }
+      own.blast = 'foe'; their.blast = true; blast.begin(V(...m.p));
     }
+    else if ((k === 'bf' || k === 'bc') && heldB.length) heldB.push(m);
     else if (k === 'bf') { if (their.blast && own.blast === 'foe') { blast.fire(m.m); foe.kick = 1.6; } their.blast = false; }
     else if (k === 'bc') { if (their.blast && own.blast === 'foe') { blast.cancel(); own.blast = null; } their.blast = false; }
     else if (k === 'sb' && zenith) {
       const mineOn = own.sun !== 'foe' && zenith.phase !== 'idle' && zenith.phase !== 'flight' && zenith.phase !== 'after';
       if (mineOn && !theirsFirst(mineAt.sun, m.t)) return;
       if (mineOn) { spells.broken(0.3); was.sun = 'idle'; }
-      if (!zenith.busy) { own.sun = 'foe'; their.sun = true; zenith.begin(foe.w); }
+      // (the same of the sun: this page's own in flight, or its caster still held up after it, and his waits; else it is put out for his)
+      if (sunHeld()) { heldS.push(m); return; }
+      if (zenith.busy) zenith.clear();
+      own.sun = 'foe'; their.sun = true; zenith.begin(foe.w);
     }
+    else if ((k === 'sr' || k === 'sd') && heldS.length) heldS.push(m);
     else if (k === 'sr') { if (their.sun && own.sun === 'foe') { zenith.grown = m.g; zenith.aim.set(...m.aim); zenith.release(); foe.kick = 1.7; } their.sun = false; }
     else if (k === 'sd') { if (their.sun && own.sun === 'foe') { zenith.drop(); own.sun = null; } their.sun = false; }
+    else if (k === 'vs' && foeVermilion) { foeVermilion.shoot(V(...m.p), V(...m.d), { last: m.l === 1, n: m.n }); foe.kick = Math.max(foe.kick, 0.6); }
+    else if (k === 'mb' && foeSmite) { foeSmite.clear(); foeSmite.begin(); their.smite = true; }
+    else if (k === 'mr' && foeSmite) {
+      their.smite = false; foe.kick = 1.6;
+      const pin = m.pin && !you.dead ? youBody.pin({ point: V(you.feet.x + m.pin[0], you.feet.y + m.pin[1], you.feet.z + m.pin[2]) }) : null;
+      foeSmite.release(pin ? pin.at(V()) : V(...m.at), smTip, pin);
+    }
+    else if (k === 'mc') { foeSmite?.clear(); their.smite = false; }
+    else if (k === 'gb' && foeGaze) { foeGaze.clear(); foeGaze.begin(V(...m.c), V(...m.e), V(...m.d)); their.gaze = true; }
+    else if (k === 'gx') { foeGaze?.release(); their.gaze = false; }
     else if (k === 'ec') foeEarth?.circleAt({ x: m.x, z: m.z });
     else if (k === 'el') { foeEarth?.loose(); foe.kick = 1; }
     else if (k === 'ed') foeEarth?.drop();
@@ -719,6 +891,18 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       again();
     },
     get net() { return net; }, get dealt() { return dealt; }, stateOut, stateIn, told,
+    /** The other wizard, as the Spear aims at him (spells.js `foeBody`); and what this page's own Gaze and Spear tell. */
+    foeBody, gazeSaid: (o) => gazeSaid(o, 'you'), smiteSaid: (o) => smiteSaid(o, 'you'), foeVermilion, foeSmite, foeGaze,
+    /** How much slower this page's own wizard goes just now (under the other's Gaze). */
+    get slowYou() { return slowUnder(foeGaze, you); },
+    /** Who has asked for another match, once one is decided. */
+    get want() { return want; },
+    /** This player asks for another match against the same one (the other is told). */
+    rematch() { if (!net || game.phase !== 'done' || want.me) return; want.me = true; net.send({ k: 'again' }); api.onWant?.(); },
+    /** Told when who wants a rematch changes, and when a match is decided or begun again (versus-net.js). */
+    onWant: null,
+    /** Told as both stand again for a round (main.js fills the bar of dashes). */
+    onStand: null,
     fight, game, you, foe, rules: F, foeWard, foeCleave, foeConstellation, foeEarth, own,
     get shake() { return game.shake + (constellation?.shake ?? 0) + (foeConstellation?.shake ?? 0) * 0.5 + (earth?.shake ?? 0) + (foeEarth?.shake ?? 0) * 0.5; },
     /** The meadow is put back (R): the fight begins again with it, the count kept. */
@@ -729,6 +913,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
     set device(v) { hud.device = v; }, hud,
     /** Zenith has let go of the rival, his sun thrown: he glides from there, as his dash ends. */
     freed(w) { if (w === foe.w) { foe.dashDir.set(0, 0, 0); foe.glide = F.dash.glide; foe.chain = Math.max(foe.chain, 1); w.hang = false; } },
+    /** For a check: this page's own wizard takes `n`, as if the rival's fire had struck. */
+    strike(n) { hurt(you, n, 'foe', 'fire'); },
     /** For a check: the next thing the rival casts is this ('blast' or 'sun'), wherever they are. */
     set next(k) { forced = k; },
     update(dt, realDt = dt) {
@@ -736,15 +922,30 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       game.shake = Math.max(0, game.shake - realDt * 2.2); game.hurt = Math.max(0, game.hurt - realDt * 2.4);
       hurtEl.style.opacity = (game.hurt * 0.8).toFixed(3);
       { const m = game.mode, down = game.phase === 'down';
-        hud.update(realDt, { you, foe, mind: {}, biting: false, game: { won: game.won, hurt: game.hurt, phase: 'fight', round: game.won.you + game.won.foe + 1,
-          rival: net ? game.rival : m === 'dummy' ? 'Dummy' : 'Rival', say: down ? (you.dead && foe.dead ? 'Both down' : you.dead ? 'Down' : 'Rival down') : net && game.phase === 'ready' ? `Round ${game.round ?? 1}` : '',
+        hud.update(realDt, { you, foe, mind: {}, biting: false, game: { won: game.won, hurt: game.hurt, phase: down ? 'fight' : game.phase, round: game.round ?? 1,
+          rival: net ? game.rival : m === 'dummy' ? 'Dummy' : 'Rival', say: down ? (you.dead && foe.dead ? 'Both down' : you.dead ? 'Down' : 'Rival down') : game.phase === 'ready' || game.phase === 'done' ? undefined : '',
           rules: net ? '' : m === 'fight' ? 'T: mode' : m === 'train' ? 'Training · T: mode' : game.dealt ? `Dummy · last ${game.last.toFixed(0)} · total ${game.dealt.toFixed(0)}` : 'Dummy · T: mode' } }); }
       brokeT = Math.max(0, brokeT - realDt); brokeEl.style.opacity = brokeT > 0 ? 1 : 0;
       if (net) {
         if (game.phase === 'ready' && net.now() >= net.fightAt) { game.phase = 'fight'; game.t = 0; }
-        if (game.phase === 'down' && net.overAt > 0 && net.now() >= net.overAt + F.back * 1000) again();
+        if (game.phase === 'down' && net.overAt > 0 && net.now() >= net.overAt + F.back * 1000) { if (decided()) done(); else again(); }
+        // (both have asked for another: whoever was in the room first says when it begins, for both)
+        if (game.phase === 'done' && want.me && want.them && net.side === 0 && !want.sent) { want.sent = true; const at = net.now() + 3500; net.send({ k: 're', at }); rematch(at); }
+        if (net && heldB.length && blast.phase !== 'fall') for (const m of heldB.splice(0)) told(m);
+        if (net && heldS.length && !sunHeld()) for (const m of heldS.splice(0)) told(m);
         if (net) sayMine();
-      } else if (game.phase === 'down' && game.t > F.back) again();
+      } else if (game.phase === 'ready' && game.t > F.ready) { game.phase = 'fight'; game.t = 0; }
+      else if (game.phase === 'down' && game.t > F.back) { if (decided()) done(); else again(); }
+      // (against the game's own rival a decided match is shown a while, and another begins)
+      else if (game.phase === 'done' && game.t > 4.5) { game.won.you = game.won.foe = 0; again(); }
+      // (the announcer: the round as it is made ready, the call as it begins, and who won as the match is decided)
+      { const call = game.mode !== 'fight' ? '' : game.phase === 'ready' ? `ready ${game.round}` : game.phase === 'fight' ? `fight ${game.round}` : game.phase === 'done' ? 'done' : '';
+        if (call !== called) {
+          called = call;
+          const last = game.won.you === F.rounds - 1 && game.won.foe === F.rounds - 1;
+          const line = game.phase === 'ready' ? (last && game.round > 1 ? 'final-round' : game.round <= 3 ? `round-${game.round}` : null) : game.phase === 'fight' && call ? 'fight' : game.phase === 'done' ? (game.won.you > game.won.foe ? 'you-win' : 'you-lose') : null;
+          if (line) heard?.('announce', { say: line });
+        } }
       { const pad = pads && !net ? [...(navigator.getGamepads?.() ?? [])].find(Boolean) : null, up = Boolean(pad?.buttons[12]?.pressed); if (up && !padUp) turn(); padUp = up; }
       if (game.mode === 'dummy') { game.since += dt; if (game.since > 2 && foe.hp < F.hp) { foe.hp = F.hp; bars(); } }
       // thrown about: both, by what struck them
@@ -755,6 +956,8 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       // the rival: his mind, his feet, his figure
       const w = foe.w;
       foe.stun = Math.max(0, foe.stun - dt); foe.dashWait = Math.max(0, foe.dashWait - dt); foe.kick = Math.max(0, foe.kick - dt * 2.5);
+      pips?.update(realDt);
+      if (dashes) { foe.dashRest = Math.max(0, (foe.dashRest ?? 0) - dt); if (foe.dashT <= 0 && foe.dashRest <= 0) foe.dashes = Math.min(dashes.most, (foe.dashes ?? dashes.most) + (dashes.most / (foe.w.grounded ? dashes.fill : dashes.air)) * dt); }
       if (net) { showRemote(dt); driveRemote(dt); } else mind.think(dt);
       if (foe.draws) {
         const d = foe.draws, u = Math.min(1, d.t / d.T); d.t += dt;
@@ -767,6 +970,10 @@ export function createVersus({ world, fx, scene, camera, walker, spells, ruin, o
       if (!net && own.blast === 'foe' && foe.plan?.kind !== 'blast' && blast.phase === 'gather') { blast.cancel(); own.blast = null; }
       if (!net && own.sun === 'foe' && foe.plan?.kind !== 'sun' && (zenith.phase === 'form' || zenith.phase === 'rise' || zenith.phase === 'aloft')) { zenith.drop(); own.sun = null; }
       foeCleave?.update(realDt);
+      foeVermilion?.update(dt, realDt, camera.position);
+      if (foeSmite) { if (foeSmite.busy) { const y = foe.w.yaw; smTip.set(foe.feet.x + Math.sin(y) * 0.35, foe.feet.y + 2.4, foe.feet.z + Math.cos(y) * 0.35); smGrip.set(foe.feet.x + Math.sin(y) * 0.3, foe.feet.y + 1.6, foe.feet.z + Math.cos(y) * 0.3); foeSmite.who(foe.feet, smTip, smGrip); } foeSmite.update(dt, realDt); }
+      if (foeGaze) { if (foeGaze.busy) foeGaze.who(foe.feet); foeGaze.update(dt, realDt, camera, true); }
+      if (!net && gaze) { const k = slowUnder(gaze, foe); if (k < 1) { mind.inp.move.x *= k; mind.inp.move.y *= k; } }
       if (foe.hold >= 0 && foe.plan?.kind === 'constellation') { const u = foe.hold / foe.plan.until; eye.set(foe.feet.x, foe.feet.y + 1.66, foe.feet.z); foeConstellation.brushTo(Math.sin(u * Math.PI * 3) * 0.45, Math.cos(u * Math.PI * 2.3) * 0.28); foeConstellation.hold(true, dt, zFrame, chest(you, tmp)); }
       // (he gave up what he was drawing, to get out of something's way: its circles go out)
       if (!net && foe.hold < 0 && foeConstellation?.phase === 'draw') foeConstellation.drop();

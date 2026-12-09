@@ -66,22 +66,31 @@ export function createVermilion({ air, world, fx, ruin, scene, heard }) {
     set spare(v) { hooks.spare = Boolean(v); },
     /** With no wait after the last of them: they are all there again at once (cast by hand, hands.js). */
     set endless(v) { hooks.endless = Boolean(v); },
+    /** Told each time one is loosed: fn(from, way, lock, last, n, told). */
+    set onShot(fn) { hooks.shot = fn; },
     /** How many are left before the wait, and out of how many; how long the wait still is (s), and out of how long. */
     get left() { return left; }, get clip() { return CLIP; }, get wait() { return wait; }, get waits() { return WAIT; },
     get count() { return shots.length; }, get shots() { return shots; },
-    /** One loosed from `from` along dir. Says whether it went. */
-    shoot(from, dir) {
-      if (wait > 0 || gap > 0 || left <= 0 || shots.length >= MOST) return false;
-      left--; gap = GAP; rest = REST;
-      const last = left === 0;
-      if (last) { if (hooks.endless) left = CLIP; else wait = WAIT; }
+    /** One loosed from `from` along dir. Says whether it went. (`told`: { last, n }, one the other player loosed, as
+     *  their page said: it goes whatever is left here, for this copy of it is only theirs, shown.) */
+    shoot(from, dir, told = null) {
+      if (!told && (wait > 0 || gap > 0 || left <= 0 || shots.length >= MOST)) return false;
+      let last;
+      if (told) last = Boolean(told.last);
+      else {
+        left--; gap = GAP; rest = REST;
+        last = left === 0;
+        if (last) { if (hooks.endless) left = CLIP; else wait = WAIT; }
+      }
       const v = dir.clone().normalize(), mark = hooks.target?.() ?? null;
       // (it goes after them unless the look was well wide of them)
       const lock = Boolean(mark) && (hooks.wide ? hooks.wide(from, v) : v.angleTo(tmp.copy(mark).sub(from))) < LOCK;
       // (going after them, it is loosed a little off the straight, its own way, and comes round) (pmar's)
       if (lock) { const side = V().crossVectors(v, UP); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize().applyAxisAngle(v, Math.random() * Math.PI * 2); if (side.y < 0) side.y = -side.y; v.addScaledVector(side, Math.tan(0.25 + 0.35 * Math.random())).normalize(); }
-      shots.push({ p: from.clone(), v, went: 0, t: 0, lock, last, n: CLIP - left });
-      heard?.('vermilion', { what: 'shot', n: CLIP - left, last });
+      const n = told ? told.n ?? 1 : CLIP - left;
+      shots.push({ p: from.clone(), v, went: 0, t: 0, lock, last, n });
+      heard?.('vermilion', { what: 'shot', n, last, told: Boolean(told) });
+      hooks.shot?.(from, tmp.copy(dir).normalize(), lock, last, n, Boolean(told));
       shake = Math.max(shake, 0.3);
       for (let i = 0; i < 24; i++) fx.spawn({ kind: 1, x: from.x, y: from.y, z: from.z, vx: dir.x * 10 + rnd(5), vy: dir.y * 10 + rnd(5), vz: dir.z * 10 + rnd(5), life: 0.25, size: [0.06, 0.02], colour: [1, 0.3, 0.2], drag: 3 });
       return true;

@@ -9,6 +9,7 @@
 //   - his life is not there until he is met: his name comes, and the life runs along to full;
 //   - nothing else. No numbers on him but those, no markers, no boxes.
 import { createDuelHud } from './duel-hud.js';
+import { createDashMeter } from './dash-meter.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** How long what was lost waits before it burns down (s); how long a string of blows is kept after its last (s); how long his life takes to run to full when he is met (s). */
@@ -42,18 +43,6 @@ const CSS = `
   /* a string of blows, added up: small, over the right end of his life */
   #duel.boss .his .dealt { position: absolute; right: calc(var(--u) * 2); bottom: calc(var(--u) * 5); font-size: calc(var(--u) * 15); font-weight: 400; letter-spacing: .04em; color: #fff3cf; opacity: 0; transition: opacity .35s; text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(11,7,22,.95); font-variant-numeric: tabular-nums; }
   #duel.boss .his .dealt.on { opacity: 1; transition: opacity .08s; }
-  /* your dashes: one bar under your life, a part of it for each dash; what was just spent is seen a moment, white */
-  #duel.boss .dashes { position: absolute; left: calc(var(--u) * 14 + var(--lw) * .03); top: calc(var(--u) * 8 + var(--lw) * .32); width: calc(var(--lw) * .6); height: calc(var(--lw) * .032); border-radius: calc(var(--lw) * .016); background: linear-gradient(#fff8dc, #f3d58c 35%, #c99a45 65%, #7d5a22); box-shadow: 0 0 0 calc(var(--u) * 1) #2a1a08, 0 calc(var(--u) * 1) calc(var(--u) * 4) rgba(6,4,16,.85); }
-  #duel.boss .dashes .in { position: absolute; inset: calc(var(--lw) * .006); border-radius: calc(var(--lw) * .01); overflow: hidden; background: linear-gradient(#05030c, #1b1235 62%, #140d29); box-shadow: inset 0 calc(var(--u) * 2) calc(var(--u) * 3) rgba(0,0,0,.85); transition: background .2s; }
-  #duel.boss .dashes .in > i { position: absolute; top: 0; bottom: 0; left: 0; }
-  #duel.boss .dashes .lost { background: #fff; opacity: .7; }
-  #duel.boss .dashes .left { background: linear-gradient(#f4fdff, #a9e4f7 40%, #4fa3c6 85%, #2f6f8e); }
-  #duel.boss .dashes.low .left { background: linear-gradient(#c3ced3, #7f97a2 40%, #4b6470 85%, #33464f); }
-  #duel.boss .dashes .in > i.tick { width: calc(var(--u) * 1.4); margin-left: calc(var(--u) * -.7); background: rgba(11,7,22,.75); }
-  #duel.boss .dashes.full { box-shadow: 0 0 0 calc(var(--u) * 1) #2a1a08, 0 0 calc(var(--u) * 6) rgba(150,225,255,.6); }
-  #duel.boss .dashes.no { animation: boss-dash-no .35s; }
-  #duel.boss .dashes.no .in { background: #7a1616; transition: none; }
-  @keyframes boss-dash-no { 0%, 100% { transform: none; } 20% { transform: translateX(calc(var(--u) * -4)); } 50% { transform: translateX(calc(var(--u) * 4)); } 80% { transform: translateX(calc(var(--u) * -2)); } }
   /* (fallen: how to have the fight again, under what is said; and the dark that comes over it all as it begins again) */
   #duel.boss .again { position: absolute; top: calc(27% + clamp(28px, 5.4vh, 64px) * 1.9); left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: .55em; line-height: 1; font-size: clamp(15px, 2.4vh, 28px); font-weight: 400; letter-spacing: .08em; color: #f6ead0; opacity: 0; transition: opacity .6s ease; }
   #duel.boss .again.on { opacity: 1; }
@@ -86,18 +75,16 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
   his.innerHTML = `<div class="over"><span class="kick"></span><span class="name"></span><span class="hp"></span><span class="dealt"></span></div>
     <div class="track"><i class="rule t"></i><i class="rule b"></i><div class="bar"><i class="bed"></i><i class="lost"></i><i class="left"><i class="flow"></i><i class="gloss"></i><i class="foot"></i></i><i class="edge"></i><i class="shine"></i></div>${jewel('l')}${jewel('r')}</div>`;
   // (`dashes`: how many dashes a full bar is; `dash()`: { left: how many are had, no: over nought while one was asked for and there was none })
-  const pips = document.createElement('div'); pips.className = 'dashes';
-  pips.innerHTML = `<div class="in"><i class="lost"></i><i class="left"></i>${Array.from({ length: Math.max(0, dashes - 1) }, (_, i) => `<i class="tick" style="left:${(100 * (i + 1) / dashes).toFixed(3)}%"></i>`).join('')}</div>`;
+  const pips = dashes && dash ? createDashMeter({ dashes, dash }) : null;
   const again = document.createElement('div'); again.className = 'again'; let againIs = '';
   const took = document.createElement('div'); took.className = 'took'; let tookIs = '';
   const veil = document.createElement('div'); veil.className = 'veil';
-  const meter = { left: pips.querySelector('.left'), lost: pips.querySelector('.lost'), had: -1, shown: dashes, hold: 0, w: '', lw: '' };
   /** Your life, made with the spells now carried (made again whenever they are changed in the book). */
   const build = () => {
     const list = carried();
     hud?.el.remove();
     hud = createDuelHud({ rules: { health: you, spark: { on: false } }, camera, spells: list, state });
-    el = hud.el; el.classList.add('boss'); el.appendChild(style); el.appendChild(his); if (dashes && dash) el.appendChild(pips); el.appendChild(took); el.appendChild(again); el.appendChild(veil);
+    el = hud.el; el.classList.add('boss'); el.appendChild(style); el.appendChild(his); if (pips) el.appendChild(pips.el); el.appendChild(took); el.appendChild(again); el.appendChild(veil);
     built = list.map((b) => b.k).join();
   };
   build();
@@ -157,18 +144,7 @@ export function createBossHud({ camera, name, kicker = '', health, you = 100, ca
       if (B.since > STRING) B.string = 0;
       E.dealt.classList.toggle('on', B.string >= 1 && B.since < STRING - 0.4);
       if (B.string >= 1) E.dealt.textContent = String(Math.round(B.string));
-      if (dashes && dash) {
-        const d = dash();
-        // (what was spent stays white a moment, then runs down to what is left)
-        if (meter.had >= 0 && d.left < meter.had - 0.5) meter.hold = 0.3;
-        meter.had = d.left; meter.hold -= dt;
-        if (d.left >= meter.shown) meter.shown = d.left; else if (meter.hold <= 0) meter.shown = Math.max(d.left, meter.shown - dashes * 1.5 * dt);
-        const w = `${(100 * clamp(d.left / dashes, 0, 1)).toFixed(1)}%`, lw = `${(100 * clamp(meter.shown / dashes, 0, 1)).toFixed(1)}%`;
-        if (w !== meter.w) { meter.w = w; meter.left.style.width = w; }
-        if (lw !== meter.lw) { meter.lw = lw; meter.lost.style.width = lw; }
-        pips.classList.toggle('low', d.left < 1); pips.classList.toggle('full', d.left >= dashes - 1e-3);
-        pips.classList.toggle('no', d.no > 0);
-      }
+      pips?.update(dt);
       me.hurt = Math.max(0, me.hurt - dt * 2.2);
       hud.update(dt, { you: { hp: me.hp, chilled: 0 }, foe: { hp: 0, dead: false }, mind: {}, biting: false, game: { won: { you: 0, foe: 0 }, hurt: me.hurt, phase: 'fight', round: 1, rules: '', rival: '', say: said } });
     },

@@ -31,7 +31,21 @@ export function glyph(kind, button) {
   return `<span class="pb pill">${name}</span>`;
 }
 
-/** The first pad plugged in, or null. */
+/** The pad to play with, or null: a true controller first (the browser knows its buttons), else the first plugged in. */
 export function padNow() {
-  return [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected) ?? null;
+  const all = [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected);
+  return all.find((p) => p.mapping === 'standard') ?? all[0] ?? null;
+}
+
+// (wheels, pedals, flight sticks and some headsets call themselves pads, with an axis that rests at one end: read
+// as it stands, it looked up and turned the view for ever. So a stick counts only once it has been seen at rest.)
+const rested = new Map();
+/** A pad's axis i, or 0 until that axis has once been seen near the middle. */
+export function axis(pad, i) {
+  if (!pad) return 0;
+  const v = pad.axes?.[i] ?? 0, key = `${pad.index} ${pad.id}`;
+  let seen = rested.get(key);
+  if (!seen) rested.set(key, (seen = new Set()));
+  if (Math.abs(v) < 0.2) seen.add(i);
+  return seen.has(i) ? v : 0;
 }
