@@ -55,6 +55,8 @@ export class Input {
       sprint: k.has('ShiftLeft') || k.has('ShiftRight'),
       strafe: (this.mouse.right && document.pointerLockElement === this.el) || k.has('KeyF'),
       jump: this.pressed.has('Space'), jumpHeld: k.has('Space'),
+      fly: this.pressed.has('KeyG'),
+      descend: k.has('ControlLeft') || k.has('ControlRight'),
       // (the sandbox: Shift pressed is a dash, and held on is a sprint; a duel reads its own keys)
       dash: this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight'), resetHold: 0,
       // (in the air: Ctrl, or a pad's left stick pressed in, is to come straight down)
@@ -120,6 +122,7 @@ export class Input {
       if (btn(0) && !this.pad.a) s.jump = true;
       if (btn(0)) s.jumpHeld = true;
       if ((pad.buttons[6]?.value ?? 0) > 0.4) s.strafe = true;
+      if ((pad.buttons[6]?.value ?? 0) > 0.4) s.descend = true;
       if (btn(12)) s.zoom -= 4 * dt;
       if (btn(13)) s.zoom += 4 * dt;
       // A duel: the right trigger is a dash, the left the ward; the right shoulder is fire (let go at once,

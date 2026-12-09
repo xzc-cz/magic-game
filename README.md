@@ -58,6 +58,7 @@ The sandbox:
 | Move a spell to another key, the book left open | hold the right button on it: the wheel of keys comes up round it, with what is on each key now. Flick to a key and let go. Or point at it and press that key | hold a trigger on it, push the right stick toward a key, let go of the trigger |
 | Dash (upward with jump held) | Shift | right one of the four |
 | Sprint, jump | Shift held on, Space | press the left stick, bottom button |
+| Free flight (sandbox and Arcane Trial) | G toggles flight; or press Space again in the air to take off. Hold Space to rise, Ctrl to descend, and Q to dive | press the jump button again in the air to take off; hold it to rise, hold the left trigger to descend, and press the left stick to dive |
 | The Cleave (key 7 as made) | click to stop time, then drag a line and let go; right button to put it away | right trigger, then right trigger held and the right stick; left trigger |
 | Gather (key 8 as made) | face the sun and hold; let go and it falls | right trigger held; let go |
 | Zenith (key 9 as made) | hold: a sun grows, then you are carried up; look where it should go and let go | right trigger held; aim with the right stick; let go |
@@ -72,6 +73,7 @@ with either. Two players need Patch (rooms are Patch's: `src/net.js`), so a matc
 test link; locally the title offers practice and the sandbox.
 
 Fire and wind are gathered while held and thrown when let go. Frost and growth pour for as long as they are held.
+In the sandbox and Arcane Trial, movement responds more quickly on the ground and in the air. Sprint also speeds up flight; flight ends when you descend to the ground or dive.
 The explosion is held until it goes; the singularity stays open while held; the tornado follows where you aim.
 Time: a press stops everything where it is (you walk on); held, time winds back and what was broken mends; a press
 lets it go again from there.
