@@ -134,7 +134,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // What is being cast, for whoever makes the sound of it: which spell; whether one is being gathered to throw and how far;
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
-  let heard = null;
+  let heard = null, onSwarm = null;
   const cast = { key: 'fire', holding: false, charge: 0, pour: null, target: null, spread: 0, water: false };
   const lamp = (i, x, y, z, r, c, power) => { if (power > 0.004) lit = true; U.uLamp.value[i].set(x, y, z, r); U.uLampCol.value[i].set(c[0] * power, c[1] * power, c[2] * power); };
 
@@ -149,6 +149,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   }
   function burst(p, big, by = 'you') {
     const onWater = world.ground(p.x, p.z) < world.water, r = 1.5 + 2.3 * big;
+    if (by === 'you') onSwarm?.('fire', p, r);
     heard?.('fireBurst', { p, big, water: onWater });
     for (let i = 0, n = 70 + 150 * big; i < n; i++) {
       const a = Math.random() * 6.283, up = Math.random(), sp = (2 + 7 * Math.random()) * (1 + big);
@@ -213,6 +214,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** And they leave from here, not from the staff's head (their own hand: hands.js). */
     from(v) { origin = v ? (origin ?? new THREE.Vector3()).copy(v) : null; },
     get busy() { return bolts.length + gusts.length; },
+    /** Optional local targets for the sandbox's area and projectile spells. */
+    set swarmHit(fn) { onSwarm = fn; },
     /** A fight in the meadow (versus.js: its `fight`), or none. */
     set versus(v) { fight = v; },
     /** Whether something is being gathered (a blow breaks it); and the bolts in the air, each with who threw it. */
@@ -609,12 +612,14 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       cast.pour = spell.pour && down ? spell.key : null; cast.target = cast.pour && target ? target : null;
       cast.spread = spell.key === 'frost' ? 1.2 + 4.3 * (1 - Math.exp(-hold * 0.55)) : 1.4 + 4.4 * (1 - Math.exp(-hold * 0.5));
       cast.water = Boolean(cast.target) && world.ground(target.x, target.z) < world.water;
+      if (cast.pour === 'frost' && cast.target) onSwarm?.('frost', cast.target, cast.spread);
 
       // --- what has been thrown ---
       let carried = null;
       for (let i = bolts.length - 1; i >= 0; i--) {
         const b = bolts[i];
         b.life += dt; b.v.y -= 3.2 * dt; boltFrom.copy(b.p); b.p.addScaledVector(b.v, dt);
+        if (b.by === 'you') onSwarm?.('fireFlight', boltFrom, b.p);
         const n = (130 + 150 * b.big) * dt;
         for (let q = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); q > 0; q--) fx.spawn({ kind: 0, x: b.p.x + rnd(0.1 + 0.2 * b.big), y: b.p.y + rnd(0.1 + 0.2 * b.big), z: b.p.z + rnd(0.1 + 0.2 * b.big), vx: b.v.x * 0.12 + rnd(0.6), vy: b.v.y * 0.12 + 0.8, vz: b.v.z * 0.12 + rnd(0.6), life: 0.22 + 0.25 * Math.random(), size: [(0.13 + 0.2 * b.big) * Math.min(1, 0.25 + b.life * 3), (0.24 + 0.34 * b.big) * Math.min(1, 0.25 + b.life * 3)], colour: [1, 1, 1], rot: Math.random() * 6.283 });
         fx.spawn({ kind: 1, x: b.p.x, y: b.p.y, z: b.p.z, vx: b.v.x, vy: b.v.y, vz: b.v.z, life: 0.05, size: [(0.12 + 0.14 * b.big) * Math.min(1, 0.2 + b.life * 3), 0.1 + 0.1 * b.big], colour: [1, 0.72, 0.3], alpha: 0.9 });
@@ -630,6 +635,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       for (let i = gusts.length - 1; i >= 0; i--) {
         const g = gusts[i];
         g.t += dt; g.x += g.dx * g.speed * dt; g.z += g.dz * g.speed * dt;
+        onSwarm?.('wind', { x: g.x, y: world.ground(g.x, g.z) + 1, z: g.z }, g.wide);
         const u = Math.min(1, g.t / g.life), fade = Math.min(1, g.t / 0.12) * (1 - Math.max(0, (u - 0.55) / 0.45) ** 2), y = world.ground(g.x, g.z);
         // lines of moving air, and what it tears loose: blades of grass, petals
         const n = 150 * dt * (0.3 + 0.7 * fade) * (g.wide / 4.5);

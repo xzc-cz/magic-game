@@ -6,6 +6,7 @@
 //   ?marks         a burnt patch and a frozen one by the start
 //   ?noruin        no ruin (the thing there is to break), and so no physics
 //   ?sandbox       no duel: the meadow, its spells and buildings, and a wizard who rehearses
+//   ?sandbox&swarm timed waves of fragile enemies in the meadow
 //   ?bot=0..1      how well the other wizard fights (0.2)
 //   ?calm          the other wizard begins calm: he moves and never attacks
 //   ?asleep        he begins still: he stands where he is and does nothing (T goes round: fights, calm, still)
@@ -387,6 +388,7 @@ const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, 
 const swarm = swarmMode ? createSwarm({ scene, world, walker, fx }) : null;
 // Swarm targets are intentionally one-hit enemies. Every spell that exposes a spatial hit hook can feed it here.
 if (swarm) {
+  if (spells) spells.swarmHit = (kind, a, b) => kind === 'fireFlight' ? swarm.segment(a, b, 0.5) : swarm.point(a, kind === 'wind' ? Math.min(4, b) : b);
   blast.onImpact = (p, might = 1) => swarm.point(p, 1.8 + 2.4 * might);
   if (cleave) cleave.onCut = (cut) => swarm.cleave(cut);
   if (constellation) constellation.passed = (a, b, great, shot) => { if (!shot?.hit && swarm.segment(a, b, great ? 1.5 : 1.05) && shot) shot.hit = true; };

@@ -45,8 +45,8 @@ export function createSwarm({ scene, world, walker, fx = null }) {
     title.textContent = translate(ended ? 'You fell' : 'Swarm mode');
     waveText.textContent = `${translate('Wave')} ${wave}`;
     killsText.textContent = `${translate('Kills')} ${kills}`;
-    const upcoming = enemies.length ? translate('Enemies') : (wave ? translate('Next wave') : translate('Prepare'));
-    nextText.textContent = enemies.length ? `${upcoming}: ${enemies.length}` : `${upcoming}: ${Math.max(0, next).toFixed(1)}s`;
+    const upcoming = wave ? translate('Next wave') : translate('Prepare');
+    nextText.textContent = `${upcoming}: ${Math.max(0, next).toFixed(1)}s · ${translate('Enemies')}: ${enemies.length}`;
     bar.style.width = `${Math.max(0, Math.min(1, hp / 100)) * 100}%`;
     root.classList.toggle('ended', ended);
     root.classList.toggle('banner', banner > 0);
@@ -75,7 +75,7 @@ export function createSwarm({ scene, world, walker, fx = null }) {
 
   const spawnWave = () => {
     wave++;
-    const count = Math.min(30, 4 + wave * 2);
+    const count = Math.min(30, 4 + wave * 2, Math.max(0, 64 - enemies.length));
     const centre = walker.feet;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
@@ -126,7 +126,7 @@ export function createSwarm({ scene, world, walker, fx = null }) {
       next = Math.max(0, next - dt);
       banner = Math.max(0, banner - dt);
       sinceHit = Math.max(0, sinceHit - dt);
-      if (next <= 0 && enemies.every((enemy) => !enemy.alive)) spawnWave();
+      if (next <= 0) spawnWave();
       const target = walker.feet;
       for (const enemy of enemies) {
         if (!enemy.alive) continue;
@@ -158,7 +158,7 @@ export function createSwarm({ scene, world, walker, fx = null }) {
     },
   };
   const style = document.createElement('style');
-  style.textContent = `#swarm-hud{position:fixed;right:3.4vh;top:3.5vh;z-index:4;min-width:18vh;color:#f6ead0;font:1.55vh/1.45 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;letter-spacing:.13em;text-transform:uppercase;text-shadow:0 0 .8vh #110c22;pointer-events:none;transition:opacity .25s}#swarm-hud.ended{color:#ff9ca7}#swarm-hud.banner .swarm-title{color:#fff3cf;text-shadow:0 0 1.2vh #ffad58}.swarm-title{font-size:2.1vh;color:#f1d9a4;margin-bottom:.35vh}.swarm-line{display:flex;justify-content:space-between;gap:1.8vh}.swarm-next{opacity:.8}.swarm-bar{height:.45vh;margin-top:.75vh;background:rgba(15,9,25,.75);border:1px solid rgba(241,217,164,.4)}.swarm-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#d93e64,#ffcf78);transition:width .18s}`;
+  style.textContent = `#swarm-hud{position:fixed;right:3.4vh;top:15vh;z-index:4;min-width:18vh;color:#f6ead0;font:1.55vh/1.45 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;letter-spacing:.13em;text-transform:uppercase;text-shadow:0 0 .8vh #110c22;pointer-events:none;transition:opacity .25s}#swarm-hud.ended{color:#ff9ca7}#swarm-hud.banner .swarm-title{color:#fff3cf;text-shadow:0 0 1.2vh #ffad58}.swarm-title{font-size:2.1vh;color:#f1d9a4;margin-bottom:.35vh}.swarm-line{display:flex;justify-content:space-between;gap:1.8vh}.swarm-next{opacity:.8}.swarm-bar{height:.45vh;margin-top:.75vh;background:rgba(15,9,25,.75);border:1px solid rgba(241,217,164,.4)}.swarm-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#d93e64,#ffcf78);transition:width .18s}`;
   document.head.appendChild(style);
   updateHud();
   return api;
