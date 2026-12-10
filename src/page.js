@@ -237,7 +237,8 @@ export function createPage(renderer, samples = 4) {
           vec2 ld = normalize(cAB + vec2(1e-5)), ln = vec2(-ld.y, ld.x) * uCutDraw.z;
           float sd = dot(cP, ln), hh = dot(cP, ld) / max(length(cAB), 1e-4), win = 1.0 - smoothstep(0.0, 0.1, max(-hh, hh - 1.0));
           float dz = textureLod(tDepth, vUv, 0.0).r, zz = 0.12 * uCutDraw.w / (uCutDraw.w - dz * (uCutDraw.w - 0.12));
-          float lift = 0.024 * uCutStep.w * win * smoothstep(4.5, 6.5, zz) * (1.0 - smoothstep(85.0, 95.0, zz));
+          // The Cleave has no distance falloff. Keep only the near-camera guard so the split does not cover the eye itself.
+          float lift = 0.024 * uCutStep.w * win * smoothstep(4.5, 6.5, zz);
           if (sd > 0.0 && lift > 0.0002) { at -= (ln * lift + ld * lift * 0.15) / asp0; cGap = 1.0 - smoothstep(lift * 0.7, lift, sd); }
         }
         // (in the dark of the instant the picture itself is knocked about: each beat it is somewhere else, and a

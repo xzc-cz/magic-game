@@ -53,7 +53,8 @@ export const FIGHT = {
   sun: { base: 16, each: 6.5, most: 75, over: 0.75, edge: 0.3, self: 0.5, throw: 12 },
   // (the Cleave was the whole fight: it reached across the arena, took a third, and was ready again in under a second.
   // Now it reaches `reach` m, takes less, and waits longer: spells.js's wait, and the rival's `every`)
-  cleave: { least: 0.5, pace: 2.5, damage: 28, thick: 0.22, throw: 7, every: 1.6, span: 4.5, reach: 40 },
+  // A Cleave is a sheet through the whole arena. Its line and angle still decide the hit; distance does not.
+  cleave: { least: 0.5, pace: 2.5, damage: 28, thick: 0.22, throw: 7, every: 1.6, span: 4.5, reach: 1e6 },
   // the flying slash (pmar's numbers): what it takes from the rival and from them, how near its edge must pass each,
   // how hard it throws each; how long the rival's crystal burns before he throws one, and how long before another
   slash: { damage: [16, 14], near: [1.4, 1.2], throw: [11, 8], tell: 0.35, every: 6.5 },
@@ -319,7 +320,7 @@ export function createVersus({ air = null, fire = null, vermilion = null, smite 
     for (let k = 0; k <= 8; k++) {
       cp.set(feet.x, feet.y + lerp(F.body.low, F.body.high, k / 8), feet.z).sub(c.eye);
       const off = cp.dot(c.n);
-      if (Math.abs(off) > F.cleave.thick + 0.11 || cp.length() > Math.min(c.reach, F.cleave.reach)) continue;
+      if (Math.abs(off) > F.cleave.thick + 0.11) continue;
       cd.copy(cp).addScaledVector(c.n, -off).normalize();
       if (cd.angleTo(c.e1) + cd.angleTo(c.e2) < span + 0.1) return true;
     }

@@ -76,6 +76,7 @@ import { createCleave } from './cleave.js';
 import { createGaze } from './gaze.js';
 import { createSmite } from './smite.js';
 import { createGiant } from './giant.js';
+import { createSwarm } from './swarm.js';
 
 const q = new URLSearchParams(location.search);
 // (how much of the meadow this machine is given: quality.js)
@@ -86,9 +87,10 @@ const capture = q.has('capture'), testing = q.has('patch-test');
 // under the round), the rival calmed or stilled with T, and Settings' menu sounds and looking about.
 const dev = q.has('dev');
 if (dev) document.body.classList.add('dev');
-// A duel, unless the sandbox is asked for: no buildings to break, and the duel's own spells in place of the sandbox's.
+// A duel, unless the sandbox or timed swarm mode is asked for: no buildings to break, and the duel's own spells in place of the sandbox's.
 // (And unless there is no wizard to fight as: a copy of the repository has none, and is the sandbox. Said further down.)
-let duelling = !q.has('sandbox') && !q.has('nowizard');
+const swarmMode = q.has('swarm');
+let duelling = !q.has('sandbox') && !swarmMode && !q.has('nowizard');
 // What is missing from this copy, said where it is seen: one line at the foot of the page.
 const lacking = [];
 const lack = (text) => { lacking.push(text); const note = document.getElementById('note'); if (note) { note.textContent = lacking.join(' · '); note.hidden = false; } };
@@ -163,7 +165,7 @@ const staff = q.has('nostaff') ? null : createStaff({ air, atlas: world.atlas })
 if (staff) { staff.resize(innerWidth / innerHeight); fitting.push(() => staff.resize(innerWidth / innerHeight)); }
 // Wizards: the figure every player is seen as. One is your own, seen only when the view is from behind him (V);
 // the other stands for another player, and for now goes through what a player does by himself, a few paces along the way.
-const wizards = q.has('nowizard') ? null : await (async () => {
+const wizards = q.has('nowizard') || swarmMode ? null : await (async () => {
   try { return q.has('mixamo') ? await loadWizard({ air, world, scene }) : await loadKaykitWizard({ air, world, scene }); }
   catch (e) { console.warn('no wizard:', e?.message ?? e); return null; }
 })();
@@ -382,6 +384,22 @@ const constellation = staff && !duelling ? createConstellation({ scene, camera, 
 // (the fight with the boss: Vermilion, pmar's small red shot: vermilion.js)
 const vermilion = staff && !duelling ? createVermilion({ air, world, fx, ruin, scene, heard: (what, o) => sound?.cue(what, o) }) : null;
 const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, beam, ruin, blast, hole, twister, time, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite, ward, constellation: constellation, earth, vermilion, camera, walker, dom: renderer.domElement, carried, only: q.has('versus') || (q.has('hands') && !q.has('boss')), onBar, own: () => !book?.shown, onSelect: (i) => { spellsBar.select(i); book?.show(i); if (SPELLS[i]?.key === 'gather') hymn?.ready(); if (SPELLS[i]?.key === 'domain') chant?.ready(); if (SPELLS[i]?.key === 'zenith') anthem?.ready(); if (SPELLS[i]?.key === 'nadir') descent?.ready(); if (SPELLS[i]?.key === 'doom') dirge?.ready(); if (SPELLS[i]?.key === 'gaze') gazeBeats?.ready(); } }) : null;
+const swarm = swarmMode ? createSwarm({ scene, world, walker, fx }) : null;
+// Swarm targets are intentionally one-hit enemies. Every spell that exposes a spatial hit hook can feed it here.
+if (swarm) {
+  blast.onImpact = (p, might = 1) => swarm.point(p, 1.8 + 2.4 * might);
+  if (cleave) cleave.onCut = (cut) => swarm.cleave(cut);
+  if (constellation) constellation.passed = (a, b, great, shot) => { if (!shot?.hit && swarm.segment(a, b, great ? 1.5 : 1.05) && shot) shot.hit = true; };
+  if (vermilion) {
+    vermilion.spare = true;
+    vermilion.hits = (a, b) => { const hit = swarm.segment(a, b, 0.75); return hit ? b : null; };
+    vermilion.impact = () => {};
+  }
+  if (zenith) zenith.onLand = ({ at: p, reach, might }) => swarm.point(p, Math.max(2.5, reach * (0.7 + 0.55 * might)));
+  if (earth) earth.impact = (p) => swarm.point(p, 2.5);
+  gazeTold = (o) => { if (o?.p && (o.what === 'wake' || o.what === 'pulse')) swarm.point(o.p, o.what === 'wake' ? 3.8 : 2.5 + (o.n ?? 1) * 0.7); };
+  smiteTold = (o) => { if (o?.p && (o.what === 'strike' || o.what === 'plant')) swarm.point(o.p, o.what === 'strike' ? 3.4 + 5 * (o.might ?? 0) : 1.4); };
+}
 // The sandbox's Constellation and Vermilion are aimed: neither goes after the wizard who rehearses. Each that passes
 // through him is a blow to him (wizard.js, rehearse).
 if (drill && (constellation || vermilion)) {
@@ -905,6 +923,7 @@ function tick(dt) {
   air.uniforms.uNow.value += dt * pace - dt * back;
   input.airborne = !walker.grounded && Boolean(spells) && !duel && !versus;
   const inp = input.read(dt);
+  if (swarm?.ended) { inp.move.x = inp.move.y = 0; inp.look.x = inp.look.y = 0; inp.jump = inp.jumpHeld = false; inp.fly = inp.descend = false; inp.sprint = false; inp.dash = false; inp.cast = null; inp.spell = 0; }
   hands?.update(dt);
   if (hands) handsSaid('still');
   // (Hands: no spell is chosen but by what the hand does)
@@ -1160,6 +1179,7 @@ function tick(dt) {
   // (what the Cleave cut off the land: hung by the clock on the wall, slid by the world's)
   world.slide?.(dt * pace, dt, fx, ruin?.heave);
   if (spells) spells.update(dt * pace, dt); else { blast.update(dt * pace, dt, camera.position); hole.update(dt * pace, dt, camera.position); twister.update(dt * pace, dt, camera.position); }
+  swarm?.update(dt, begun && !paused && !menuUp);
   // (Doom's end: the meadow is put back in the dark)
   if (doom?.wants) { doom.took(); resetMeadow(); }
   fire.step(dt * pace, camera.position);
@@ -1599,6 +1619,7 @@ if (!capture) {
       lines: [
         { do: 'bosses', text: 'Boss fights', fresh: 'New' },
         { do: 'sandbox', text: 'Sandbox' },
+        { do: 'swarm', text: 'Swarm mode', fresh: 'New' },
         { do: 'challenge', text: 'Arcane Trial', fresh: 'New' },
         { do: 'handmode', text: 'Hand casting', fresh: 'Webcam' },
         // (the arena: the old stones, a wide fight against a friend, a stranger or the game's own rival)
@@ -1715,6 +1736,7 @@ if (!capture) {
       else if (act === 'bosses') page('bosses');
       else if (act === 'handmode') { track('mode_chosen', { mode: 'hands' }); location.search = '?sandbox&hands'; }
       else if (act === 'sandbox') { const u = new URL(location.href); u.searchParams.set('sandbox', ''); location.href = u.toString().replace('sandbox=', 'sandbox'); }
+      else if (act === 'swarm') location.search = '?sandbox&swarm';
       else if (act === 'challenge') location.search = '?sandbox&challenge';
       else if (act === 'pick') pickRules(l.rules);
       else if (act === 'sound') { SET.sound = !SET.sound; settle(); menu.draw(); }
