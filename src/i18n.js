@@ -69,15 +69,31 @@ const ZH = {
   'Shrine': '领域', 'Gaze': '凝视', "Zeus's Spear": '宙斯之矛',
   'Colossus': '巨像', 'Ward': '护盾', 'Constellation': '星座',
   'Earth': '大地', 'Vermilion': '朱红', 'Nadir': '天底',
-  'Point': '指向', 'Fist up': '举起拳头', 'Fist low': '放低拳头',
-  'Open hand up': '向上张开手掌', 'Flick': '弹指', 'Two fingers': '伸出两指',
   'Pinch, and draw': '捏合并画线', 'Let go': '松开',
   'Fist by your head': '拳头靠近头部', 'Tilt to aim': '倾斜以瞄准',
   'Throw': '投掷', 'Fist at your chest': '拳头靠近胸口',
   'Open your hand': '张开手掌', 'Open hand by your head': '手掌在头侧张开',
   'Look, and throw': '看向目标并投掷', 'Finger under thumb': '手指压在拇指下',
-  'Two fingers up': '举起两根手指', 'Move your hand to aim': '移动手掌瞄准',
+  'Move your hand to aim': '移动手掌瞄准',
   'Make a fist': '握拳', 'Asking for the camera': '正在请求摄像头权限',
+  'Hold a hand up': '请举起手', 'Point': '食指指向', 'Fist up': '高举拳头',
+  'Fist low': '胸前握拳', 'Open hand up': '举掌张开', 'Flick': '弹指',
+  'Two fingers': '双指', 'Two fingers up': '举起双指',
+  'Drag, and let go to cut': '拖动后松开以切割', 'Pinch to draw the cut': '捏合并移动以画线',
+  'Point to bring out the cut': '伸出食指以显示切割线', 'Flick again': '再次弹指',
+  'Throw it': '瞄准后投掷', 'Thrown': '已投掷', 'Put away': '已收起',
+  'Tilt to aim, then throw': '倾斜手掌瞄准后投掷',
+  'Hold, then open your hand': '按住后张开手掌',
+  'Look where it goes, then throw': '看向目标后投掷',
+  'Move your hand to aim, then make a fist': '移动手掌瞄准，再握拳',
+  'Open your hand to stop': '张开手掌停止', 'Open your hand to aim again, or lower it': '张开手掌重新瞄准，或放低手掌',
+  'Point, two fingers, fist, open hand or flick': '食指、双指、握拳、张开手掌或弹指',
+  'Point, fist, open hand or flick': '食指、握拳、张开手掌或弹指',
+  'Point: cut. Fist up: spear. Fist low: explosion. Open hand up: sun': '食指：切割；高举拳头：雷矛；胸前握拳：爆裂；头顶张开手掌：天顶',
+  'Point: cut. Fist up: spear. Fist low: explosion': '食指：切割；高举拳头：雷矛；胸前握拳：爆裂',
+  'Point to cut. Raise a fist for the spear': '食指切割；举拳施放雷矛',
+  'The camera’s picture stays on this computer': '摄像头画面只在这台设备上处理',
+  'Your hand': '手势', 'Mouse': '鼠标',
   'Cast with a hand held up to your camera': '把手举到摄像头前施法',
   'Fire, larger the longer': '火焰，蓄力越久越大', 'Lightning': '闪电',
   'Wall of stone': '石墙', 'The book of spells': '法术书',
@@ -240,6 +256,8 @@ Object.assign(ZH, {
 
 let language = 'en';
 export const currentLanguage = () => language;
+const languageListeners = new Set();
+export function onLanguageChange(listener) { languageListeners.add(listener); return () => languageListeners.delete(listener); }
 const original = new WeakMap();
 const translated = new WeakMap();
 
@@ -320,6 +338,7 @@ export function setLanguage(next) {
   language = valid;
   document.documentElement.lang = valid;
   localize();
+  for (const listener of languageListeners) listener(valid);
 }
 
 // A change made by the game is normally a fresh English string. Observe those

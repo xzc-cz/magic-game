@@ -9,6 +9,7 @@
 // A fist, or a hand at rest, is nothing: only a finger held out straight with the others folded is pointing.
 import * as THREE from 'three';
 import { shadowed } from './air.js';
+import { onLanguageChange, translate } from './i18n.js';
 
 // (each finger: its knuckle, its two joints, its tip)
 const FINGERS = [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
@@ -118,9 +119,10 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   let onFor = 0, ranAt = 0;
   // (under each spell on the bar, the move that begins it)
   const MOVES = { [cleaveAt]: 'Point', [smiteAt]: 'Fist up', [blastAt]: 'Fist low', [sunAt]: 'Open hand up', [redAt]: 'Flick', [gazeAt]: 'Two fingers' };
-  const moves = (on) => { document.querySelectorAll('#spells .row .spell').forEach((it, slot) => { const m = on ? MOVES[spells.bar?.[slot]] : null; if (m) it.dataset.move = m; else delete it.dataset.move; }); };
+  const moves = (on) => { document.querySelectorAll('#spells .row .spell').forEach((it, slot) => { const m = on ? MOVES[spells.bar?.[slot]] : null; if (m) it.dataset.move = translate(m); else delete it.dataset.move; }); };
+  const unlistenLanguage = onLanguageChange(() => moves(true));
   moves(true);
-  const gone = () => { view.remove(); word.remove(); hush.remove(); moves(false); };
+  const gone = () => { unlistenLanguage(); view.remove(); word.remove(); hush.remove(); moves(false); };
   if (!fake) try {
     // (the camera is asked for at once, and the tracker, begun with the page, is waited for with it)
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera here'), { name: 'NotFoundError' });
@@ -146,8 +148,8 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   say('Hold a hand up');
 
   // ---- the hand, as the game has it ----
-  const hand = { seen: false, doing: 'rest', nip: 0, u: 0, v: 0, pu: 0, pv: 0, side: 1, right: true, body: null, lost: 9, cost: 0, runs: 0, found: 0 };
-  let joints = null, shape = null, lastRun = 0, lastTime = -1, want = 'rest', wantAt = 0, forced = null, sure = 0;
+  const hand = { seen: false, doing: 'rest', nip: 0, u: 0, v: 0, pu: 0, pv: 0, side: 1, right: true, body: null, lost: 9, cost: 0, runs: 0, found: 0, two: false };
+  let joints = null, shape = null, lastRun = 0, lastTime = -1, want = 'rest', wantAt = 0, forced = null, sure = 0, twoWant = false, twoAt = 0;
   // (where the brush and the palm are to be: the camera says, some thirty times a second; they are brought there every frame)
   const goal = { u: 0, v: 0, pu: 0, pv: 0 };
   // (a filter for where the brush is, of the kind made for pointing with a shaky hand: it follows a slow value slowly
@@ -194,7 +196,10 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     // (and how fast it is going down the picture, of that: a throw goes down it, a fist raised goes up)
     hand.fall = hand.quick > 0 ? (r.palm[1] - rawPalm[1]) / (body?.h ?? 0.2) / since : 0; hand.takes = (hand.takes ?? 0) + 1;
     rawPalm = [r.palm[0], r.palm[1]]; hand.span = r.span ?? hand.span ?? 0; hand.raw = r.doing;
-    hand.lean = r.lean ?? 0; hand.tip = r.tip ?? 0; hand.two = Boolean(r.two);
+    hand.lean = r.lean ?? 0; hand.tip = r.tip ?? 0;
+    const two = Boolean(r.two);
+    if (two !== twoWant) { twoWant = two; twoAt = now; }
+    if (now - twoAt >= (two ? 150 : 120)) hand.two = twoWant;
     // (a flick: the middle finger curled, its tip by the thumb's, and two of the other three fingers not folded
     // away, is one drawn back; seen so twice, and the finger then straight and well off the thumb within a third
     // of a second, it is flicked)
@@ -386,12 +391,12 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     if (hand.takes !== spear.take) { spear.take = hand.takes; spear.falls = seen && hand.quick > SPEAR.fast && hand.fall > 0.5 * hand.quick ? spear.falls + 1 : 0; }
     const flung = spear.falls >= 2 || (spear.falls === 1 && hand.quick > SPEAR.sure);
     const fast = now - spear.fastAt < 300, grown = seen && spear.base > 0 && hand.span > spear.base * SPEAR.grown;
-    const open = !spear.sun && seen && (g === 'open' || hand.raw === 'open'), dropped = seen && hand.pv < spear.top - SPEAR.drop;
+    const open = !spear.sun && seen && g === 'open', dropped = seen && hand.pv < spear.top - SPEAR.drop;
     // (how big the hand is while it is held: followed slowly, so that leaning in is not a throw)
     if (seen && !fast && hand.span > 0) spear.base += (hand.span - spear.base) * (spear.base ? Math.min(1, dt * 1.5) : 1);
     if (seen && !fast) spear.top = Math.max(spear.top - dt * 0.5, hand.pv);
     const votes = (fast ? 1 : 0) + (grown ? 1 : 0) + (open ? 1 : 0) + (dropped ? 1 : 0);
-    if (flung || (votes >= 2 && (fast || grown)) || (fast && !seen)) {
+    if (flung || (votes >= 2 && (fast || grown))) {
       spear.why = [flung && 'flung', fast && 'fast', grown && 'bigger', open && 'open', dropped && 'dropped', !seen && 'gone'].filter(Boolean).join(' ');
       // (thrown where it was aimed before the arm came through)
       if (!spear.sun) steer(spear.was[0][1], spear.was[0][2]);
@@ -413,7 +418,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
   const gathering = (dt) => {
     const g = hand.seen ? hand.doing : 'none', c = spells.blast?.charge ?? 0;
     // (the hand opened: it goes, as great as it has grown; before it is anything, it comes to nothing)
-    if (hand.seen && (g === 'open' || hand.raw === 'open')) { tally[c >= BLAST.least ? 'explosion' : 'put_away']++; spells.release(); burst.held = false; burst.why = c >= BLAST.least ? 'let go' : 'nothing'; say(c >= BLAST.least ? 'Let go' : 'Put away'); return; }
+    if (hand.seen && g === 'open') { tally[c >= BLAST.least ? 'explosion' : 'put_away']++; spells.release(); burst.held = false; burst.why = c >= BLAST.least ? 'let go' : 'nothing'; say(c >= BLAST.least ? 'Let go' : 'Put away'); return; }
     // (raised to the head while it is still nothing: it was the Spear that was meant)
     if (g === 'fist' && hand.pv > SPEAR.up && c < BLAST.least) { spells.broken(0); burst.held = false; burst.why = 'raised'; return; }
     // (the fist undone with no opening in it, or gone: put away)
@@ -560,7 +565,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
     /** Where the fist that holds the Spear is, in the meadow (into `out`); null when no spear is held by a hand. */
     grip(out) { if (!gripped || !(spear.held || performance.now() - spear.letAt < 900)) return null; camera.updateMatrixWorld(); return out.copy(gripC).applyMatrix4(camera.matrixWorld); },
     /** For trying it with no camera: the hand is said to be doing this, here (in the camera's picture, 0 to 1, as the player sees it); null gives it back. */
-    force(doing, x = 0.5, y = 0.5, gap = undefined, tipY = y, span = 0.1, lean = 0, tip = 0, more = null) { forced = doing ? { doing, nip: doing === 'pinch' ? 1 : 0, gap, span, lean, tip, at: [x, tipY], palm: [x, y], ...(more ?? {}) } : null; if (!doing) { hand.seen = false; hand.doing = 'rest'; } },
+    force(doing, x = 0.5, y = 0.5, gap = undefined, tipY = y, span = 0.1, lean = 0, tip = 0, more = null) { forced = doing ? { doing, nip: doing === 'pinch' ? 1 : 0, gap, span, lean, tip, at: [x, tipY], palm: [x, y], ...(more ?? {}) } : null; if (!doing) { hand.seen = false; hand.doing = 'rest'; hand.two = twoWant = false; } },
     /** For trying the arm with no camera: the 21 joints of a hand, as the tracker gives them (metres, about the hand's middle), and which hand it is. */
     wear(j, right = true) { shape = j; hand.right = right; },
     update(dt) {
@@ -569,7 +574,7 @@ export async function createHands({ camera, spells, cleave, scene = null, air = 
       hand.lost += dt;
       // (a hand gone from the picture is gone after a moment; in the middle of a stroke, when a quick hand is a blur the
       // camera cannot read, it is waited for a second, the brush where it was, before the stroke is taken to be over)
-      if (hand.lost > (cleave?.phase === 'draw' ? 1.0 : 0.45) && !forced) { hand.seen = false; hand.doing = 'rest'; joints = null; shape = null; }
+      if (hand.lost > (cleave?.phase === 'draw' ? 1.0 : 0.45) && !forced) { hand.seen = false; hand.doing = 'rest'; hand.two = twoWant = false; joints = null; shape = null; }
       // (the brush is brought to where the hand is every frame, not only when the camera has looked: at the camera's
       // thirty a second it went in steps. Quicker the further it has to go: a still hand is steady, a quick one not left behind)
       // (the camera missed a look or two, as it does of a quick hand: the brush goes on as it was going for a fifth of a
