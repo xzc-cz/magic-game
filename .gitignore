@@ -1,6 +1,7 @@
 node_modules
 dist
 shots
+covers
 # recordings that may not be passed on as files (MISSING_ASSETS.md)
 public/audio/*.ogg
 public/audio/manifest.json
