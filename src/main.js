@@ -388,7 +388,7 @@ const spells = staff && !duelling ? createSpells({ world, air, fx, fire, staff, 
 const swarm = swarmMode ? createSwarm({ scene, world, walker, fx }) : null;
 // Swarm targets are intentionally one-hit enemies. Every spell that exposes a spatial hit hook can feed it here.
 if (swarm) {
-  if (spells) spells.swarmHit = (kind, a, b) => kind === 'fireFlight' ? swarm.segment(a, b, 0.5) : swarm.point(a, kind === 'wind' ? Math.min(4, b) : b);
+  if (spells) spells.swarmHit = (kind, a, b) => kind === 'fireFlight' ? swarm.segment(a, b, 0.5) : kind === 'radiant-lance' ? swarm.segment(a, b, 0.9) : swarm.point(a, kind === 'wind' ? Math.min(4, b) : b);
   blast.onImpact = (p, might = 1) => swarm.point(p, 1.8 + 2.4 * might);
   if (cleave) cleave.onCut = (cut) => swarm.cleave(cut);
   if (constellation) constellation.passed = (a, b, great, shot) => { if (!shot?.hit && swarm.segment(a, b, great ? 1.5 : 1.05) && shot) shot.hit = true; };
@@ -1718,7 +1718,7 @@ if (!capture) {
     toTitle('main');
   };
   const menu = !testing ? createMenu({
-    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and eighteen spells', pages,
+    root: lobby, name: '<span class="logo" role="img" aria-label="Small Magic"></span>', under: duel ? 'a duel of wizards' : 'a meadow, and twenty-four spells', pages,
     hear: (what, l) => { if (l?.do !== 'menus') sound?.cue('menu', { set: SET.menu, what: what === 'choose' && ['practise', 'friend', 'quick', 'sandbox', 'afriend', 'aquick', 'apractise'].includes(l?.do) ? 'start' : what }); },
     act: (l) => {
       const act = l.do;

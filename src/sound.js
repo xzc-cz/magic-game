@@ -1964,6 +1964,24 @@ export function createSound({ offline = 0 } = {}) {
     if (what === 'titanStep') { titanStep(o); return; }
     if (what.startsWith('nadir')) { nadirCue(what, o); return; }
     const at = t();
+    if (what === 'openSpell') {
+      const h = o?.p ? hear(o.p) : { near: 1, pan: 0 };
+      const gain = 0.3 + 0.7 * h.near, pan = h.pan * 0.7;
+      if (o.what === 'cast') {
+        play('glint', { at, gain: 0.2, rate: o.key === 'meteor' ? 0.7 : 1.35, to: head })?.stop(at + 0.24);
+        if (o.key === 'radiant-lance') play('shing', { at, gain: 0.22, rate: 1.5, to: head })?.stop(at + 0.35);
+      } else if (o.what === 'beam') {
+        play('zap', { at, gain: 0.09, rate: 1.8 + 0.15 * R(), to: head })?.stop(at + 0.16);
+      } else if (o.what === 'hit') {
+        const heardAt = at + Math.min((o.p ? hear(o.p).d : 0) / 343, 0.12);
+        if (o.key === 'thunderstrike') { play('crack', { at: heardAt, gain: 0.65 * gain, pan, air: 0.3 }); play('thunder', { at: heardAt + 0.04, gain: 0.55 * gain, rate: 0.8, pan, hills: 0.3 }); }
+        else if (o.key === 'glacial-spike') { play('ice', { at: heardAt, gain: 0.65 * gain, pan, air: 0.45 }); play('crack', { at: heardAt + 0.04, gain: 0.22 * gain, rate: 1.4, pan }); }
+        else if (o.key === 'meteor') { play('thump', { at: heardAt, gain: 0.9 * gain, rate: 0.65, pan, hills: 0.25 }); play('crack', { at: heardAt, gain: 0.55 * gain, rate: 0.8, pan }); }
+        else if (o.key === 'toxic-bloom') { play('bubbles', { at: heardAt, gain: 0.55 * gain, rate: 0.75, pan, air: 0.3 }); }
+        else if (o.key === 'arcane-barrage') { play('zap', { at: heardAt, gain: 0.18 * gain, rate: 1.35 + 0.25 * R(), pan, air: 0.25 }); }
+      }
+      return;
+    }
     if (what === 'gaze') { gazeCue(o); return; }
     if (what === 'smite') { smiteCue(o); return; }
     if (what === 'dragon') { dragonCue(o); return; }

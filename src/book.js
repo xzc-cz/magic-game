@@ -320,7 +320,22 @@ export function createBook({ box: root, spells, bar: bar0, keys = ['1', '2', '3'
     if (N.gold) { const e = scrawl(R, N.gold, 45.8, 34.6, { size: 1.6, rot: -2, c: 'gold', w: 15.6 }); y = Math.max(y, 34.6 + where(e, R).h + 0.7); }
     // his drawing of what it does (one he has not drawn yet has a word instead)
     const down = Math.max(32.4, top + 1.2);
-    { const d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4, down, { w: 46, rot: -0.8 }), none = scrawl(R, '(not drawn yet. ask me later.)', 5, 44, { size: 2.2, rot: -4, w: 30 }); none.hidden = true; d.addEventListener('error', () => { none.hidden = false; }); }
+    if (s.openSource) {
+      const sketches = {
+        thunderstrike: 'M7 43 Q17 35 29 43 M13 45 L17 51 L13 52 L20 61 L19 53 L24 51 L19 44 M7 61 Q18 58 31 61',
+        'glacial-spike': 'M5 60 L12 43 L17 60 M12 43 L12 59 M15 60 L23 39 L29 60 M23 39 L23 59 M26 60 L33 47 L37 60 M5 61 Q20 64 37 61',
+        meteor: 'M5 42 L14 47 M5 47 L13 49 M8 38 L17 45 M25 44 A9 9 0 1 1 25 62 A9 9 0 1 1 25 44 M7 62 Q23 66 39 62',
+        'toxic-bloom': 'M21 53 Q4 37 6 53 Q9 61 21 53 Q35 36 38 51 Q38 61 21 53 M21 53 Q16 38 21 39 Q27 39 21 53 M21 53 L21 63 M13 63 Q21 60 29 63',
+        'arcane-barrage': 'M6 52 A7 7 0 1 1 20 52 A7 7 0 1 1 6 52 M11 47 L16 57 M11 57 L16 47 M22 45 L35 39 M23 47 L39 44 M23 49 L37 48 M23 51 L39 52 M23 53 L37 56 M22 55 L35 61',
+        'radiant-lance': 'M6 50 L37 50 M6 52 L37 52 M11 44 L13 51 L11 58 M18 46 L19 51 L18 56 M30 45 L28 51 L30 57 M37 47 L40 51 L37 55',
+      };
+      stroke(svg, sketches[s.key], { w: 0.32, c: INK2, o: 0.8 });
+      scrawl(R, translate('from the open spellbook'), 5, 64, { size: 1.5, rot: -2, c: 'blue' });
+    } else {
+      const none = scrawl(R, '(not drawn yet. ask me later.)', 5, 44, { size: 2.2, rot: -4, w: 30 }); none.hidden = true;
+      const d = put(picture(R, `study-${s.key}`, 'drawing'), -1.4, down, { w: 46, rot: -0.8 });
+      d.addEventListener('error', () => { none.hidden = false; });
+    }
     // down the edge of the page: his warning, what he added, what he stuck in, his second thought, his tally
     if (N.warn) { const e = scrawl(R, N.warn, 42, y, { size: 2.05, rot: 3, c: 'red', w: 18.6 }); lined(svg, R, e, 3, RED); y += where(e, R).h + 1.7; }
     if (N.after) { const e = scrawl(R, N.after, 44.2, y, { size: 1.5, rot: 2, w: 17 }); y += where(e, R).h + 0.6; }

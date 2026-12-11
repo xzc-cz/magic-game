@@ -23,6 +23,7 @@
 //         (gaze.js). Turning the look away from the middle while it is held widens the circle. Let go, they shut.
 // Every spell is a light, and where a poured one works it draws its seal on the ground.
 import * as THREE from 'three';
+import { createOpenSpells, OPEN_SPELL_KEYS } from './open-spells.js';
 
 /** A fight in the meadow (versus.js) is a trial: it and its spells are in the game only when the address says ?versus. */
 export const VERSUS = new URLSearchParams(location.search).has('versus');
@@ -66,6 +67,12 @@ export const SPELLS = [
   { key: 'earth', name: 'Earth', art: '10', colour: '#d9933f', pour: false, sides: 3, sandbox: true, says: 'Circles written on the ground, and out of each a pillar of rock that goes after them.', cast: 'Hold and look over the ground, let go to raise them' },
   { key: 'vermilion', name: 'Vermilion', art: 'vermilion', colour: '#ff3b2f', pour: false, sides: 9, sandbox: true, says: BOSS ? 'A small red light for each press, eleven before a short wait. It goes after them.' : 'A small red light for each press, eleven before a short wait.', cast: 'Press, and press again' },
   { key: 'nadir', name: 'Nadir', colour: '#9fd6ff', pour: false, sides: 8, sandbox: true, art: 'nadir', says: 'Power is drawn in out of the meadow. It takes you up past the clouds, and you are what comes down.', cast: 'Hold to gather it and rise; look where to land; let go, or click again, to fall' },
+  { key: 'thunderstrike', name: 'Thunderstrike', colour: '#7fb4ff', pour: false, sides: 7, sandbox: true, openSource: true, says: 'A warning circle calls lightning straight down from the sky.', cast: 'Aim and press to strike' },
+  { key: 'glacial-spike', name: 'Glacial Spike', colour: '#9ff0ff', pour: false, sides: 6, sandbox: true, openSource: true, says: 'Ice spears erupt from the ground and freeze the grass around them.', cast: 'Aim and press to raise the spikes' },
+  { key: 'meteor', name: 'Meteor', colour: '#ff8a31', pour: false, sides: 8, sandbox: true, openSource: true, says: 'A burning stone falls on the marked spot, scattering fire and breaking walls.', cast: 'Aim and press; the meteor falls after a moment' },
+  { key: 'toxic-bloom', name: 'Toxic Bloom', colour: '#84e842', pour: false, sides: 5, sandbox: true, openSource: true, says: 'A poisonous bloom bursts open and keeps hurting enemies in its pool.', cast: 'Aim and press to plant the bloom' },
+  { key: 'arcane-barrage', name: 'Arcane Barrage', colour: '#ec65e7', pour: false, sides: 9, sandbox: true, openSource: true, says: 'Eight runic shots fly at the target in quick succession.', cast: 'Aim and press to fire a volley' },
+  { key: 'radiant-lance', name: 'Radiant Lance', colour: '#ffe08a', pour: true, sides: 10, sandbox: true, openSource: true, says: 'A narrow beam of light reaches across the meadow and cuts through enemies.', cast: 'Hold to keep the beam on your target' },
 ].map((s, i) => ({ art: String(i + 1), ...s })).filter((s) => (!BOSS || BOSS_SPELLS.includes(s.key)) && (s.key !== 'colossus' || COLOSSUS) && (s.key !== 'ward' || VERSUS) && (s.key !== 'earth' || VERSUS || BOSS) && (!VERSUS || ARENA_SPELLS.includes(s.key)));
 /** The keys spells are carried on, in their order: as each is written on a bead, and as a keyboard calls it. */
 export const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'], CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
@@ -94,7 +101,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   if (!only) for (let i = 0; bar.length < Math.min(CARRIED, SPELLS.length); i++) if (!bar.includes(i)) bar.push(i);
   // (whoever is fought, as something a spell can be aimed at: titan-body.js. Given by the page, when there is one.)
   let foeBody = null;
-  const select = (i) => { if (doom?.locked || nadir?.locked) return; ward?.cancel(); constellation?.cancel(); earth?.cancel(); const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
+  const select = (i) => { if (doom?.locked || nadir?.locked) return; if (radiantWas && ((i % SPELLS.length + SPELLS.length) % SPELLS.length) !== selected) { radiantWas = false; radiantSound = 0; cooldown = Math.max(cooldown, 0.6); } ward?.cancel(); constellation?.cancel(); earth?.cancel(); const was = selected; if (time && !time.only && time.phase !== 'idle' && ((i % SPELLS.length) + SPELLS.length) % SPELLS.length !== selected) time.end(); if (channel) { channel = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } if (wrath) { wrath = false; smite.clear(); } if (stare) { stare = false; gaze.release(); } if (spotting) { spotting = false; gaze.mark(null); } gazeDown = false; if (moon) { moon = false; gather.release(); } if (noon) { noon = false; zenith.release(); } if (dove) { dove = false; if (nadir.phase === 'form') nadir.clear(); else nadir.release(); } cleave?.cancel(); domain?.cancel(); if (giant?.busy && giant.phase !== 'after') giant.clear(); selected = ((i % SPELLS.length) + SPELLS.length) % SPELLS.length; hold = 0; if (!bar.includes(selected)) { bar[Math.max(0, bar.indexOf(was))] = selected; onBar?.(bar); } onSelect?.(selected); };
   /** To the next spell carried, or the one before. */
   const step = (by) => select(bar[(bar.indexOf(selected) + Math.sign(by) + bar.length) % bar.length]);
   if (dom) {
@@ -135,6 +142,8 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
   // whether one is being poured, where it lands, how wide it has spread there, whether that is water. And `heard` is
   // told of what happens at an instant (a thing thrown, a thing landing, a tree shaken).
   let heard = null, onSwarm = null;
+  const openSpells = createOpenSpells({ world, fx, fire, ruin, hit: (kind, a, b) => onSwarm?.(kind, a, b), hear: (what, o) => heard?.(what, o) });
+  let radiantWas = false, radiantSound = 0;
   const cast = { key: 'fire', holding: false, charge: 0, pour: null, target: null, spread: 0, water: false };
   const lamp = (i, x, y, z, r, c, power) => { if (power > 0.004) lit = true; U.uLamp.value[i].set(x, y, z, r); U.uLampCol.value[i].set(c[0] * power, c[1] * power, c[2] * power); };
 
@@ -256,7 +265,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
     /** The waits are over (a fight begun again). */
     rested() { for (const k of Object.keys(cd)) cd[k] = 0; for (const k of Object.keys(mine)) mine[k] = 0; shared = 0; timeWas = 'idle'; domainWas = 'idle'; vermilion?.rested(); },
     /** Whatever is being cast or is in the air comes to nothing (the world is being put back). */
-    reset() { bolts.length = 0; gusts.length = 0; vermilion?.clear(); if (channel || primed) { channel = false; primed = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; if (apart) { shared = 0.4; loud = false; } flash.power = 0; shock.power = 0; },
+    reset() { openSpells.clear(); radiantWas = false; radiantSound = 0; bolts.length = 0; gusts.length = 0; vermilion?.clear(); if (channel || primed) { channel = false; primed = false; blast.cancel(); } if (tether) { tether = false; hole.release(); } if (leash) { leash = false; twister.release(); } moon = false; gather?.clear(); noon = false; zenith?.clear(); dove = false; nadir?.clear(); doom?.clear(); domain?.clear(); wrath = false; smite?.clear(); stare = false; spotting = false; gaze?.mark(null); gaze?.clear(); cleave?.clear(); giant?.clear(); down = false; hold = 0; cooldown = 0.4; if (apart) { shared = 0.4; loud = false; } flash.power = 0; shock.power = 0; },
     /** How bright the last burst still is to the eye, 0 to 1. */
     get glare() { return flash.power * flash.power * Math.max(0, 1 - Math.hypot(flash.x - camera.position.x, flash.z - camera.position.z) / 50); },
     blast, hole, twister, cleave, giant, gather, zenith, nadir, doom, domain, gaze, smite,
@@ -505,6 +514,23 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         } else if (channel) { channel = false; if (byHand ? blast.charge >= 0.2 : fight && blast.charge >= fight.blastLeast) { kick = 0.8 + 0.8 * blast.charge; blast.fire(byHand ? blast.charge : null); lock('explosion', WAITS.explosion); } else blast.cancel(); }
         if (blast.charge > 0) { power = 2.4 + 0.4 * Math.sin(U.uNow.value * 18); circle = 0.4 + 0.6 * blast.charge; target = blast.centre; seal = blast.charge; U.uSeal.value.z = 4 + 8 * blast.charge; }
         hold = 0;
+      } else if (OPEN_SPELL_KEYS.has(spell.key)) {
+        const point = hit.none ? tmp.copy(camera.position).addScaledVector(dir, 45) : tmp.copy(hit.point);
+        if (spell.key === 'radiant-lance') {
+          if (down && cooldown <= 0) {
+            openSpells.beam(tip, point, cdt);
+            radiantSound -= cdt;
+            if (radiantSound <= 0) { heard?.('openSpell', { key: spell.key, what: radiantWas ? 'beam' : 'cast', p: point }); radiantSound = 0.28; }
+            radiantWas = true; power = 2.2; circle = 0.75; target = point; seal = 0.65;
+            U.uSeal.value.z = 1.4;
+          } else if (radiantWas) { radiantWas = false; radiantSound = 0; cooldown = 0.6; }
+        } else if (down && !redWas && cooldown <= 0) {
+          openSpells.cast(spell.key, tip, point);
+          cooldown = spell.key === 'meteor' ? 1.7 : spell.key === 'toxic-bloom' ? 1.8 : 0.9;
+          kick = 0.75; power = 2; circle = 0.8; target = point; seal = 0.85;
+          U.uSeal.value.z = spell.key === 'meteor' ? 5.2 : 3;
+        }
+        hold = 0;
       } else if (!spell.pour) {
         // gathered while the button is held, and thrown when it is let go
         if (down && cooldown <= 0) {
@@ -659,6 +685,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
         if (g.t >= g.life) gusts.splice(i, 1);
       }
       if (blowing) { U.uGust.value.set(blowing.g.x, blowing.g.z, blowing.g.wide * 1.4, 1.9 * blowing.fade); U.uGustDir.value.set(blowing.g.dx, blowing.g.dz); U.uGustTail.value = Math.min(blowing.g.t * blowing.g.speed, 16); } else U.uGust.value.w = 0;
+      openSpells.update(cdt);
       // (a tree a gust has struck goes on shaking for a moment)
       for (let t = 1; t < world.trees.length; t++) { const tree = world.trees[t]; if (tree.shake > 0) { tree.shake = Math.max(0, tree.shake - dt * 0.8); world.treeChanged(tree); } }
 
@@ -698,7 +725,7 @@ export function createSpells({ world, air, fx, fire, staff, beam, ruin, blast, h
       staff.cast(col, power, circle, kick, dt, spell.sides);
       // the stream from the staff, for a spell that is poured
       // (a whirlwind is on a lead only once it stands: until then nothing goes from the staff, it all happens over there)
-      const pouring = (spell.pour && down) || tether || moon || (leash && twister.down);
+      const pouring = (spell.pour && down && spell.key !== 'radiant-lance') || tether || moon || (leash && twister.down);
       beamPower += ((pouring ? 1 : 0) - beamPower) * Math.min(1, dt * (pouring ? 10 : 7));
       if (pouring) { beamKind = spell.key; if (moon) beamTo.copy(gather.centre); else if (tether) beamTo.copy(hole.centre); else if (leash) beamTo.copy(twister.base).setY(twister.base.y + 5); else if (target) beamTo.copy(target); else beamTo.copy(tip).addScaledVector(dir, Math.min(hit.dist, reach)); }
       const span = tip.distanceTo(beamTo);
