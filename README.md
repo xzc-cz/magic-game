@@ -13,7 +13,7 @@ Staff magic in a painted meadow, with duels, sandbox spells and a timed target t
   against a rival the game makes. Lightning, fire, a ward, a wall of stone, an explosion, frost and a dash; best of
   three rounds.
 - **The Arcane Trial:** hit the moving practice mage six times in 60 seconds. Press R to restart.
-- **The sandbox:** alone, with 18 spells, from a fire bolt to a tornado, a black hole, the stopping and winding
+- **The sandbox:** alone, with 24 spells, from a fire bolt to a tornado, a black hole, the stopping and winding
   back of time, the Cleave, a line drawn across the view that cuts everything along it, and Gather, which stands
   a bead before the sun and draws the meadow up to it into a ball of rock that falls when it is let go, and Zenith,
   which makes a sun over the staff, carries whoever cast it into the sky and is thrown at where they look, and the Gaze, a pair of
@@ -23,6 +23,10 @@ Staff magic in a painted meadow, with duels, sandbox spells and a timed target t
   leaves a small ravine where it meets the meadow, and on the hill at the north end it takes the whole top off:
   that slides away with its grass still on it and breaks into blocks that can be climbed,
   cut again and blasted. R puts it all back.
+
+Six additional spells from Patch's open Elements collection are in the sandbox spellbook: Thunderstrike, Glacial Spike, Meteor, Toxic Bloom, Arcane Barrage and Radiant Lance. Aim and click for the first five; hold for Radiant Lance. They use this game's particle and terrain systems, and each can defeat enemies in Swarm mode. Equip them from the spellbook with Tab.
+
+These spells adapt the designs of [Patch Elements](https://patch.gg/patch/elements), based on [Ultra Elements by Humpalumps](https://github.com/Humpalumps/ultra-elements) (MIT). Their implementation here is written for Small Magic's renderer and combat rules; the original collection also offers other effects that require its own GPU simulation and rendering pipeline.
 
 The meadow is drawn by code. This remix includes a CC0 KayKit Mage and its 12 gameplay animations, so local duels work without the original Mixamo files. Optional Sonniss recordings are absent; generated menu and duel cues cover the essentials.
 

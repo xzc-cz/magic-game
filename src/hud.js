@@ -85,6 +85,12 @@ const EMBLEMS = {
   ],
   // a funnel: bands of it, narrowing and leaning as they go down
   tornado: [{ d: 'M-9 -8 Q0 -5.4 9 -8 M-7 -4.2 Q0.4 -1.8 7.4 -4.4 M-4.6 -0.4 Q0.8 1.6 5.6 -0.6 M-2.4 3.4 Q1 5 4 3.2 M-0.4 7 Q1.2 8.2 2.6 7' }],
+  thunderstrike: [{ d: 'M2-10L-4 0H0L-3 10L5-2H1L4-10Z', fill: true }],
+  'glacial-spike': [{ d: 'M0-10L5 3L0 10L-5 3Z M-8 6L-5-2L-2 6 M8 6L5-2L2 6' }],
+  meteor: [{ d: 'M-3-9Q8-10 8 0A8 8 0 1 1 -3-9Z M-10-8L-6-5 M-11-3L-7-2 M-8-11L-4-7' }],
+  'toxic-bloom': [{ d: 'M0 0C-8-10-12-3-5 2C-10 8-3 12 0 4C3 12 10 8 5 2C12-3 8-10 0 0Z M0-3V5', fill: true }],
+  'arcane-barrage': [{ d: 'M-8-7L-3-2 M-8 0L-2 0 M-8 7L-3 2 M0-8L2-2 M0 8L2 2 M5-7L9-3 M5 0H11 M5 7L9 3' }],
+  'radiant-lance': [{ d: 'M-10 0H9 M5-4L10 0L5 4 M-6-5L-4 0L-6 5 M-2-8V8', thin: true }],
 };
 
 const el = (tag, at, to) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); to?.appendChild(e); return e; };
@@ -108,12 +114,14 @@ export function medallion(s, i, art = 'ui/', key = KEYS[i]) {
   for (const p of EMBLEMS[s.key] ?? []) el('path', { d: p.d, class: p.fill ? 'full' : p.dark ? 'dark' : p.thin ? 'thin' : '' }, g);
   it.appendChild(svg);
   // The painted medallion, over what is drawn here. If its picture is not there, the drawn one stands in for it.
-  const img = document.createElement('img');
-  img.alt = ''; img.draggable = false; img.decoding = 'async';
-  img.addEventListener('load', () => it.classList.add('painted'));
-  img.addEventListener('error', () => img.remove());
-  img.src = `${art}${s.art ?? i + 1}.webp`;
-  it.appendChild(img);
+  if (!s.openSource) {
+    const img = document.createElement('img');
+    img.alt = ''; img.draggable = false; img.decoding = 'async';
+    img.addEventListener('load', () => it.classList.add('painted'));
+    img.addEventListener('error', () => img.remove());
+    img.src = `${art}${s.art ?? i + 1}.webp`;
+    it.appendChild(img);
+  }
   const bead = document.createElement('i'); bead.textContent = key ?? ''; it.appendChild(bead);
   return it;
 }
